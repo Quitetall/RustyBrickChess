@@ -256,7 +256,8 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       const exited = once(browser, "exit");
       if (browser.kill()) await exited;
     }
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome helpers may finish a profile write after the parent exits.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 

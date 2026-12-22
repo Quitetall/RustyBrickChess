@@ -39,10 +39,10 @@ fn bar_seat(play: Play, top: bool) -> (Player, Side, Option<i64>, bool) {
                     Side::White => "White",
                     Side::Black => "Black",
                 }),
-                Opponent::Watch => model(match side {
-                    Side::White => play.setup.watch_white.get(),
-                    Side::Black => play.setup.ai.get(),
-                }),
+                Opponent::Watch => {
+                    let key = play.setup.custom_key(side);
+                    custom_player(&key, side).unwrap_or_else(|| model(key))
+                }
                 _ if side == you => person("You"),
                 Opponent::Engine => engine_seat(play.setup.elo.get()),
                 Opponent::Ai => model(play.setup.ai.get()),
@@ -60,6 +60,25 @@ fn bar_seat(play: Play, top: bool) -> (Player, Side, Option<i64>, bool) {
 pub(super) fn player_bar(play: Play, top: bool) -> impl IntoView {
     let (seat, side, clock, running) = bar_seat(play, top);
     let lang = play.language.get();
+    let name = match &seat {
+        Player::Engine { engine, .. } => {
+            let path = if engine.is_empty() {
+                play.ctx.settings.settings_engine.get()
+            } else {
+                engine.clone()
+            };
+            play.ctx
+                .settings
+                .engines
+                .with(|list| {
+                    list.iter()
+                        .find(|entry| entry.path == path)
+                        .map(|entry| entry.name.clone())
+                })
+                .unwrap_or_else(|| seat_name(&lang, &seat))
+        }
+        _ => seat_name(&lang, &seat),
+    };
     let piece = seat_piece(&seat, side);
     let low = clock.is_some_and(|ms| ms < LOW_TIME_MS);
     let clock_class = match (running, low) {
@@ -71,7 +90,7 @@ pub(super) fn player_bar(play: Play, top: bool) -> impl IntoView {
         <div class=if top { "player-bar top" } else { "player-bar bottom" } data-color=side.as_str()>
             <span class="player-avatar" inner_html=crate::board::piece_icon(&piece)></span>
             <span class="player-who">
-                <b class="player-name">{seat_name(&lang, &seat)}</b>
+                <b class="player-name">{name}</b>
                 <small class="player-detail">{seat_detail(&lang, &seat)}</small>
             </span>
             {clock.map(|ms| view! {

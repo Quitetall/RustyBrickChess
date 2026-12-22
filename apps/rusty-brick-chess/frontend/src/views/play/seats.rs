@@ -26,7 +26,7 @@ pub enum Opponent {
     Engine,
     /// A language model, which may talk about the game.
     Ai,
-    /// Nobody: two models play each other and you watch.
+    /// Custom seats. Keep the stored watch key for existing setups.
     Watch,
 }
 
@@ -185,15 +185,32 @@ pub fn key_for_seat(seat: &SeatRef, knightlm: Option<&str>) -> String {
     }
 }
 
-/// Two models playing each other, each side keeping its reasoning if asked.
-/// Games between models are rated.
+pub fn custom_player(key: &str, side: Side) -> Option<Player> {
+    if key == "human" {
+        return Some(person(if side == Side::White {
+            "White"
+        } else {
+            "Black"
+        }));
+    }
+    key.strip_prefix("engine:").map(|path| Player::Engine {
+        engine: path.to_owned(),
+        elo: None,
+    })
+}
+
+/// Only the existing model-versus-model mode participates in ratings.
 pub fn watch_config(white: Player, black: Player, watch: WatchSettings) -> MatchConfig {
+    let rated = matches!(
+        (&white, &black),
+        (Player::Model { .. }, Player::Model { .. })
+    );
     MatchConfig {
         start_fen: START_FEN.into(),
         white,
         black,
         max_plies: 300,
-        rated: true,
+        rated,
         time_control: None,
         watch,
         ..MatchConfig::default()
@@ -217,7 +234,11 @@ pub fn seat_name(lang: &str, seat: &Player) -> String {
             _ => name.clone(),
         },
         Player::Engine { engine, .. } if engine.trim().is_empty() => "Stockfish".into(),
-        Player::Engine { engine, .. } => engine.clone(),
+        Player::Engine { engine, .. } => engine
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(engine)
+            .to_owned(),
         Player::Model { provider, model }
             if provider == LAMU_PROVIDER && model == LAMU_KNIGHTLM_MODEL =>
         {

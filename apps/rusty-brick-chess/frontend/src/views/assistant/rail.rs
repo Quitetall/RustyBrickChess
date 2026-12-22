@@ -115,9 +115,18 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
                     let restored = remembered
                         .filter(|id| list.iter().any(|session| &session.id == id))
                         .or_else(|| list.first().map(|session| session.id.clone()));
-                    sessions.set(list);
                     if selected.get_untracked().is_none() {
+                        sessions.set(list);
                         selected.set(restored);
+                    } else {
+                        // A new chat may already be open when the initial list arrives.
+                        sessions.update(|rows| {
+                            for entry in list {
+                                if !rows.iter().any(|row| row.id == entry.id) {
+                                    rows.push(entry);
+                                }
+                            }
+                        });
                     }
                 }
                 Err(e) => error.set(e),
@@ -130,230 +139,211 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
         crate::model::write_active_ai_session(selected.get().as_deref());
     });
 
-    let new_chat = move || {
-        if in_flight.with_untracked(Option::is_some) {
-            return;
-        }
-        let title = i18n::t(&language.get_untracked(), "assistant.new_chat").to_string();
-        error.set(String::new());
-        // Outlives the view: a write is finished even if the view closes.
-        spawn_detached(async move {
-            match ai_api::create_ai_session(&title, rbc_wire::SessionMode::Chat).await {
-                Ok(session) => {
-                    let id = session.id.clone();
-                    sessions.update(|list| list.insert(0, session));
-                    selected.set(Some(id));
-                }
-                Err(e) => error.set(e),
-            }
-        });
-    };
-
     view! {
-        <aside class="engine-pane" style="min-height:0;overflow:hidden;">
-            <div class="panel-head">
-                <h2>{move || i18n::t(&language.get(), "assistant.sessions")}</h2>
-            </div>
-            <button on:click=move |_| new_chat()>
-                {move || i18n::t(&language.get(), "assistant.new_chat")}
-            </button>
-            <button
-                class="rail-archived"
-                aria-pressed=move || show_archived.get().to_string()
-                on:click=move |_| toggle_archived()
-            >
-                {move || i18n::t(&language.get(), "assistant.archived")}
-            </button>
-            <input
-                type="search"
-                placeholder=move || i18n::t(&language.get(), "assistant.search")
-                aria-label=move || i18n::t(&language.get(), "assistant.search")
-                prop:value=move || query.get()
-                on:input=move |event| query.set(event_target_value(&event))
-                class="assistant-field"
-            />
-            {move || match renaming.get() {
-                Some(id) => {
-                    let id_save = id.clone();
-                    let sessions = sessions;
-                    view! {
-                        <div style="display:flex;gap:.3rem;">
-                            <input
-                                type="text"
-                                aria-label=move || i18n::t(&language.get(), "common.rename")
-                                prop:value=move || rename_text.get()
-                                on:input=move |event| rename_text.set(event_target_value(&event))
-                                class="assistant-field"
-                                style="flex:1 1 auto;min-width:0;"
-                            />
-                            <button
-                                on:click=move |_| {
-                                    let id = id_save.clone();
-                                    let title = rename_text.get_untracked().trim().to_string();
-                                    if title.is_empty() {
-                                        return;
-                                    }
-                                    // The editor stays open until the rename lands, so a
-                                    // refused one can be corrected and saved again.
-                                    // Outlives the view: a write is finished even if the view closes.
-                                    spawn_detached(async move {
-                                        match ai_api::rename_ai_session(&id, &title).await {
-                                            Ok(_) => {
-                                                sessions.update(|list| {
-                                                    if let Some(session) = list.iter_mut().find(|s| s.id == id) {
-                                                        session.title = title;
+        <button class="chat-new" disabled=move || chat.creating.get() || in_flight.with(Option::is_some) on:click=move |_| chat.start_session(|_| {})>
+            {move || i18n::t(&language.get(), "assistant.new_chat")}
+        </button>
+        <details class="chat-history" name="assistant-menu">
+            <summary>{move || i18n::t(&language.get(),"assistant.sessions")}</summary>
+            <div class="history-list">
+                <button
+                    class="rail-archived"
+                    aria-pressed=move || show_archived.get().to_string()
+                    on:click=move |_| toggle_archived()
+                >
+                    {move || i18n::t(&language.get(), "assistant.archived")}
+                </button>
+                <input
+                    type="search"
+                    placeholder=move || i18n::t(&language.get(), "assistant.search")
+                    aria-label=move || i18n::t(&language.get(), "assistant.search")
+                    prop:value=move || query.get()
+                    on:input=move |event| query.set(event_target_value(&event))
+                    class="assistant-field"
+                />
+                {move || match renaming.get() {
+                    Some(id) => {
+                        let id_save = id.clone();
+                        let sessions = sessions;
+                        view! {
+                            <div style="display:flex;gap:.3rem;">
+                                <input
+                                    type="text"
+                                    aria-label=move || i18n::t(&language.get(), "common.rename")
+                                    prop:value=move || rename_text.get()
+                                    on:input=move |event| rename_text.set(event_target_value(&event))
+                                    class="assistant-field"
+                                    style="flex:1 1 auto;min-width:0;"
+                                />
+                                <button
+                                    on:click=move |_| {
+                                        let id = id_save.clone();
+                                        let title = rename_text.get_untracked().trim().to_string();
+                                        if title.is_empty() {
+                                            return;
+                                        }
+                                        // The editor stays open until the rename lands, so a
+                                        // refused one can be corrected and saved again.
+                                        // Outlives the view: a write is finished even if the view closes.
+                                        spawn_detached(async move {
+                                            match ai_api::rename_ai_session(&id, &title).await {
+                                                Ok(_) => {
+                                                    sessions.update(|list| {
+                                                        if let Some(session) = list.iter_mut().find(|s| s.id == id) {
+                                                            session.title = title;
+                                                        }
+                                                    });
+                                                    if alive.current() && renaming.get_untracked().as_deref() == Some(id.as_str()) {
+                                                        renaming.set(None);
                                                     }
-                                                });
-                                                if alive.current() && renaming.get_untracked().as_deref() == Some(id.as_str()) {
-                                                    renaming.set(None);
+                                                }
+                                                Err(failure) => {
+                                                    let _ = error.try_set(failure);
                                                 }
                                             }
-                                            Err(failure) => {
-                                                let _ = error.try_set(failure);
-                                            }
-                                        }
-                                    });
-                                }
-                            >
-                                {move || i18n::t(&language.get(), "common.save")}
-                            </button>
-                            <button on:click=move |_| renaming.set(None)>
-                                {move || i18n::t(&language.get(), "common.cancel")}
-                            </button>
-                        </div>
-                    }.into_any()
-                }
-                None => ().into_any(),
-            }}
-            {move || show_archived.get().then(|| view! {
-                <div class="rail-archived-list" style="display:flex;flex-direction:column;gap:.3rem;overflow-y:auto;min-height:0;flex:1 1 auto;">
-                    {move || archived
-                        .get()
-                        .into_iter()
-                        .filter(|session| matches(session))
-                        .map(|session| {
-                            let id = session.id.clone();
-                            let (delete_id, title) = (session.id.clone(), session.title.clone());
-                            view! {
-                                <div class="archived-session" style="display:flex;gap:.2rem;align-items:center;">
-                                    <span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title=session.title.clone()>
-                                        {session.title.clone()}
-                                    </span>
-                                    <button class="session-restore" on:click=move |_| restore(id.clone())>
-                                        {move || i18n::t(&language.get(), "assistant.restore")}
-                                    </button>
-                                    <button class="session-delete" on:click=move |_| delete(delete_id.clone(), title.clone())>
-                                        {move || i18n::t(&language.get(), "assistant.delete")}
-                                    </button>
-                                </div>
-                            }
-                        })
-                        .collect_view()}
-                    {move || archived.with(Vec::is_empty).then(|| view! {
-                        <div class="muted">{move || i18n::t(&language.get(), "assistant.no_archived")}</div>
-                    })}
-                </div>
-            })}
-            <div
-                style="display:flex;flex-direction:column;gap:.3rem;overflow-y:auto;min-height:0;flex:1 1 auto;"
-                hidden=move || show_archived.get()
-            >
-                {move || {
-                    sessions
-                        .get()
-                        .into_iter()
-                        .filter(|session| matches(session))
-                        .map(|session| {
-                            let id_class = session.id.clone();
-                            let id_click = session.id.clone();
-                            let title = session.title.clone();
-                            let mode = session.mode.clone();
-                            let id_rename = session.id.clone();
-                            let id_archive = session.id.clone();
-                            let id_pin = session.id.clone();
-                            let title_for_rename = title.clone();
-                            let sessions_for_archive = sessions;
-                            let selected_for_archive = selected;
-                            view! {
-                                <div style="display:flex;gap:.2rem;align-items:center;">
-                                    <button
-                                        class=move || {
-                                            if selected.get().as_deref() == Some(id_class.as_str()) {
-                                                "dock-tab active"
-                                            } else {
-                                                "dock-tab"
-                                            }
-                                        }
-                                        style="flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:.4rem;text-align:left;"
-                                        title=title.clone()
-                                        on:click=move |_| selected.set(Some(id_click.clone()))
-                                    >
-                                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                                            {title.clone()}
+                                        });
+                                    }
+                                >
+                                    {move || i18n::t(&language.get(), "common.save")}
+                                </button>
+                                <button on:click=move |_| renaming.set(None)>
+                                    {move || i18n::t(&language.get(), "common.cancel")}
+                                </button>
+                            </div>
+                        }.into_any()
+                    }
+                    None => ().into_any(),
+                }}
+                {move || show_archived.get().then(|| view! {
+                    <div class="rail-archived-list" style="display:flex;flex-direction:column;gap:.3rem;overflow-y:auto;min-height:0;flex:1 1 auto;">
+                        {move || archived
+                            .get()
+                            .into_iter()
+                            .filter(|session| matches(session))
+                            .map(|session| {
+                                let id = session.id.clone();
+                                let (delete_id, title) = (session.id.clone(), session.title.clone());
+                                view! {
+                                    <div class="archived-session" style="display:flex;gap:.2rem;align-items:center;">
+                                        <span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title=session.title.clone()>
+                                            {session.title.clone()}
                                         </span>
-                                        <span class="muted">{mode}</span>
-                                    </button>
-                                    <button
-                                        title=move || i18n::t(&language.get(), "common.rename")
-                                        aria-label=move || i18n::t(&language.get(), "common.rename")
-                                        on:click=move |_| {
-                                            rename_text.set(title_for_rename.clone());
-                                            renaming.set(Some(id_rename.clone()));
-                                        }
-                                    >
-                                        "✎"
-                                    </button>
-                                    <button
-                                        title=move || i18n::t(&language.get(), "assistant.pin")
-                                        aria-label=move || i18n::t(&language.get(), "assistant.pin")
-                                        on:click=move |_| pin_session(id_pin.clone())
-                                    >
-                                        "⧉"
-                                    </button>
-                                    <button
-                                        title=move || i18n::t(&language.get(), "assistant.archive")
-                                        aria-label=move || i18n::t(&language.get(), "assistant.archive")
-                                        on:click=move |_| {
-                                            let id = id_archive.clone();
-                                            // Outlives the view: a write is finished even if the view closes.
-                                            spawn_detached(async move {
-                                                match ai_api::archive_ai_session(&id).await {
-                                                    Ok(()) if alive.current() => {
-                                                        sessions_for_archive.update(|list| list.retain(|s| s.id != id));
-                                                        if selected_for_archive.get_untracked().as_deref() == Some(id.as_str()) {
-                                                            let next = sessions_for_archive
-                                                                .get_untracked()
-                                                                .first()
-                                                                .map(|s| s.id.clone());
-                                                            selected_for_archive.set(next);
+                                        <button class="session-restore" on:click=move |_| restore(id.clone())>
+                                            {move || i18n::t(&language.get(), "assistant.restore")}
+                                        </button>
+                                        <button class="session-delete" on:click=move |_| delete(delete_id.clone(), title.clone())>
+                                            {move || i18n::t(&language.get(), "assistant.delete")}
+                                        </button>
+                                    </div>
+                                }
+                            })
+                            .collect_view()}
+                        {move || archived.with(Vec::is_empty).then(|| view! {
+                            <div class="muted">{move || i18n::t(&language.get(), "assistant.no_archived")}</div>
+                        })}
+                    </div>
+                })}
+                <div
+                    style="display:flex;flex-direction:column;gap:.3rem;overflow-y:auto;min-height:0;flex:1 1 auto;"
+                    hidden=move || show_archived.get()
+                >
+                    {move || {
+                        sessions
+                            .get()
+                            .into_iter()
+                            .filter(|session| matches(session))
+                            .map(|session| {
+                                let id_class = session.id.clone();
+                                let id_click = session.id.clone();
+                                let title = session.title.clone();
+                                let mode = session.mode.clone();
+                                let id_rename = session.id.clone();
+                                let id_archive = session.id.clone();
+                                let id_pin = session.id.clone();
+                                let title_for_rename = title.clone();
+                                let sessions_for_archive = sessions;
+                                let selected_for_archive = selected;
+                                view! {
+                                    <div style="display:flex;gap:.2rem;align-items:center;">
+                                        <button
+                                            class=move || {
+                                                if selected.get().as_deref() == Some(id_class.as_str()) {
+                                                    "dock-tab active"
+                                                } else {
+                                                    "dock-tab"
+                                                }
+                                            }
+                                            style="flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:.4rem;text-align:left;"
+                                            title=title.clone()
+                                            on:click=move |_| selected.set(Some(id_click.clone()))
+                                        >
+                                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                                                {title.clone()}
+                                            </span>
+                                            <span class="muted">{mode}</span>
+                                        </button>
+                                        <button
+                                            title=move || i18n::t(&language.get(), "common.rename")
+                                            aria-label=move || i18n::t(&language.get(), "common.rename")
+                                            on:click=move |_| {
+                                                rename_text.set(title_for_rename.clone());
+                                                renaming.set(Some(id_rename.clone()));
+                                            }
+                                        >
+                                            "✎"
+                                        </button>
+                                        <button
+                                            title=move || i18n::t(&language.get(), "assistant.pin")
+                                            aria-label=move || i18n::t(&language.get(), "assistant.pin")
+                                            on:click=move |_| pin_session(id_pin.clone())
+                                        >
+                                            "⧉"
+                                        </button>
+                                        <button
+                                            title=move || i18n::t(&language.get(), "assistant.archive")
+                                            aria-label=move || i18n::t(&language.get(), "assistant.archive")
+                                            on:click=move |_| {
+                                                let id = id_archive.clone();
+                                                // Outlives the view: a write is finished even if the view closes.
+                                                spawn_detached(async move {
+                                                    match ai_api::archive_ai_session(&id).await {
+                                                        Ok(()) if alive.current() => {
+                                                            sessions_for_archive.update(|list| list.retain(|s| s.id != id));
+                                                            if selected_for_archive.get_untracked().as_deref() == Some(id.as_str()) {
+                                                                let next = sessions_for_archive
+                                                                    .get_untracked()
+                                                                    .first()
+                                                                    .map(|s| s.id.clone());
+                                                                selected_for_archive.set(next);
+                                                            }
+                                                        }
+                                                        Ok(()) => {}
+                                                        Err(failure) => {
+                                                            let _ = error.try_set(failure);
                                                         }
                                                     }
-                                                    Ok(()) => {}
-                                                    Err(failure) => {
-                                                        let _ = error.try_set(failure);
-                                                    }
-                                                }
-                                            });
-                                        }
-                                    >
-                                        "×"
-                                    </button>
+                                                });
+                                            }
+                                        >
+                                            "×"
+                                        </button>
+                                    </div>
+                                }
+                            })
+                            .collect_view()
+                    }}
+                    {move || {
+                        sessions
+                            .get()
+                            .is_empty()
+                            .then(|| view! {
+                                <div class="muted">
+                                    {i18n::t(&language.get(), "assistant.no_sessions")}
                                 </div>
-                            }
-                        })
-                        .collect_view()
-                }}
-                {move || {
-                    sessions
-                        .get()
-                        .is_empty()
-                        .then(|| view! {
-                            <div class="muted">
-                                {i18n::t(&language.get(), "assistant.no_sessions")}
-                            </div>
-                        })
-                }}
+                            })
+                    }}
+                </div>
             </div>
-        </aside>
+        </details>
     }
 }

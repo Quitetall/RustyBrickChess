@@ -43,10 +43,40 @@ struct Chat {
     turns: RwSignal<Vec<AiTurn>>,
     /// The session whose turn is running in this view, if any: one turn at a time.
     in_flight: RwSignal<Option<String>>,
+    creating: RwSignal<bool>,
     error: RwSignal<String>,
 }
 
 impl Chat {
+    fn start_session(self, then: impl FnOnce(String) + 'static) {
+        if self.creating.get_untracked() || self.in_flight.get_untracked().is_some() {
+            return;
+        }
+        self.creating.set(true);
+        self.error.set(String::new());
+        let title = i18n::t(&self.language.get_untracked(), "assistant.new_chat").to_owned();
+        crate::latest::spawn_detached(async move {
+            let result =
+                crate::ai_api::create_ai_session(&title, rbc_wire::SessionMode::Chat).await;
+            if !self.alive.current() {
+                return;
+            }
+            self.creating.set(false);
+            match result {
+                Ok(session) => {
+                    let id = session.id.clone();
+                    self.sessions.update(|list| {
+                        list.retain(|row| row.id != id);
+                        list.insert(0, session);
+                    });
+                    self.selected.set(Some(id.clone()));
+                    then(id);
+                }
+                Err(message) => self.error.set(message),
+            }
+        });
+    }
+
     /// Whether the conversation on screen is the one whose turn is running.
     fn sending_here(self) -> bool {
         self.in_flight
@@ -91,6 +121,14 @@ fn moves_of(board: &api::Board) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn close_menu() {
+    if let Ok(Some(menu)) =
+        document().query_selector(".assistant-page details[name=assistant-menu][open]")
+    {
+        let _ = menu.remove_attribute("open");
+    }
+}
+
 pub fn assistant(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let alive = crate::latest::alive();
@@ -106,6 +144,7 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
         selected: RwSignal::new(None),
         turns: RwSignal::new(Vec::new()),
         in_flight: RwSignal::new(None),
+        creating: RwSignal::new(false),
         error: RwSignal::new(String::new()),
     };
     let Chat {
@@ -164,22 +203,27 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
             .into_iter()
             .find(|session| Some(session.id.as_str()) == current.as_deref())
             .map(|session| session.title)
-            .unwrap_or_default()
+            .filter(|title| title != i18n::t(&language.get(), "assistant.new_chat"))
+            .unwrap_or_else(|| i18n::t(&language.get(), "assistant.chat").to_owned())
     };
 
     view! {
-        <section
-            class="analysis assistant-page"
-            style="grid-template-columns:220px minmax(0,1fr) 360px;gap:1rem;height:100%;min-height:0;"
+        <section class="analysis assistant-page"
+            on:keydown=move |ev| { if ev.key()=="Escape" { close_menu(); } }
+            on:click=move |ev| {
+                use wasm_bindgen::JsCast;
+                if let Some(target) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                    && (target.closest("details[name=assistant-menu]").ok().flatten().is_none()
+                        || target.closest(".dock-tab, .attach-fen, .attach-pgn, .composer-knightlm, .composer-regenerate").ok().flatten().is_some())
+                { close_menu(); }
+            }
         >
-            {rail::rail(chat, ctx)}
 
             <div
-                class="board-pane"
+                class="board-pane" role="region" aria-label=move || i18n::t(&language.get(),"assistant.board")
                 style="min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:.6rem;"
             >
-                <div class="panel-head">
-                    <h2>{move || i18n::t(&language.get(), "assistant.board")}</h2>
+                <div class="assistant-board-label">
                     <span class="muted assistant-target">
                         {move || match target_board.get() {
                             Some(board) => i18n::tf(&language.get(), "assistant.target", &[("title", board.title)]),
@@ -190,13 +234,13 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
                 <Board pgn=board_pgn read_only=true />
             </div>
 
-            <aside class="engine-pane" style="min-height:0;overflow:hidden;">
-                <div class="panel-head">
-                    <h2>{move || i18n::t(&language.get(), "assistant.chat")}</h2>
-                    <span class="muted">{move || selected_title()}</span>
+            <aside class="engine-pane assistant-chat" aria-label=move || i18n::t(&language.get(),"assistant.chat")>
+                <div class="chat-header">
+                    {rail::rail(chat,ctx)}
+                    <span class="chat-title">{move || selected_title()}</span>
                 </div>
                 {transcript::transcript(chat, turn, inspector)}
-                <div style="display:flex;gap:.4rem;align-items:center;">
+                <div class="chat-tools-row">
                     {approvals::toggle(approvals, language)}
                     {inspector::buttons(inspector, chat)}
                 </div>

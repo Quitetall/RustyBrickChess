@@ -854,13 +854,10 @@ pub fn App() -> impl IntoView {
                         state, Tab::Train, &[Tab::Puzzles, Tab::Openings, Tab::Study, Tab::Practice],
                     ).into_any(),
                     Tab::Workbench => views::home::hub(
-                        state, Tab::Workbench, &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Engines, Tab::Tournaments, Tab::Assistant, Tab::Compare, Tab::Stats],
+                        state, Tab::Workbench, &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Engines, Tab::Tournaments, Tab::Assistant, Tab::Compare, Tab::Stats, Tab::Study],
                     ).into_any(),
                     Tab::Engines => view! {
                         <section class="panel">
-                            <div class="panel-head">
-                                <h2>{move || i18n::t(&language.get(), "settings.engines")}</h2>
-                            </div>
                             <div class="settings-form">{views::settings::engine_card(state)}</div>
                         </section>
                     }.into_any(),

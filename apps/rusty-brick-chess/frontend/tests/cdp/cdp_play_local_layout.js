@@ -13,12 +13,12 @@ withBrowser(async (ctx) => {
   if (await choices() !== "puzzles,openings,study,practice") throw new Error("Train choices missing");
   await screenshot("train-desktop");
   await open("workbench");
-  if (await choices() !== "review,analysis,database,engines,tournaments,assistant,compare,stats") throw new Error("Workbench tools missing");
+  if (await choices() !== "review,analysis,database,engines,tournaments,assistant,compare,stats,study") throw new Error("Workbench tools missing");
   await screenshot("workbench-desktop");
 
-  // Play offers three opponents, and a person game is two people at one board.
+  // Play offers three presets and a custom setup, and a person game is two people at one board.
   await openSetup();
-  for (const kind of ["person", "engine", "ai"]) {
+  for (const kind of ["person", "engine", "ai", "watch"]) {
     if (!await evaluate(`!!document.querySelector('[data-opponent="${kind}"]')`)) throw new Error("opponent missing: " + kind);
   }
   await opponent("person");

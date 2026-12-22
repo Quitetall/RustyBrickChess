@@ -830,6 +830,15 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
     }
 }
 
+pub(crate) fn open_providers(ctx: AppState) {
+    crate::handlers::switch_tab(ctx)(crate::model::Tab::Settings);
+    request_animation_frame(move || {
+        if let Ok(Some(list)) = document().query_selector(".settings-providers") {
+            list.scroll_into_view();
+        }
+    });
+}
+
 /// The engine card: the analysis engine and its limits, the engine list with
 /// its dialog, test and Add row, and the vision model. Settings shows it among
 /// the other cards and the Engines page shows it alone.
@@ -899,6 +908,88 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
     view! {
         <section class="settings-card engine">
             <h3>{move || i18n::t(&language.get(), "settings.group_engine")}</h3>
+            <div class="engine-list">
+                {move || {
+                    engines
+                        .get()
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, e)| {
+                            let active = settings_engine.get() == e.path;
+                            let path = e.path.clone();
+                            view! {
+                                <div class="engine-row" data-engine-index=i>
+                                    <span class=if active { "engine-name active" } else { "engine-name" }>
+                                        {format!("{} — {}", e.name, e.path)}
+                                    </span>
+                                    <button
+                                        on:click=move |_| {
+                                            end_engine_test();
+                                            engine_dialog.set(Some(i));
+                                        }
+                                    >
+                                        {move || i18n::t(&language.get(), "settings.configure")}
+                                    </button>
+                                    <button
+                                        on:click=move |_| {
+                                            settings_engine.set(path.clone());
+                                            persist_settings();
+                                        }
+                                    >
+                                        {if active {
+                                            i18n::t(&language.get(), "common.active")
+                                        } else {
+                                            i18n::t(&language.get(), "common.use")
+                                        }}
+                                    </button>
+                                    <button
+                                        on:click=move |_| {
+                                            let removed = engines
+                                                .try_update(|v| (i < v.len()).then(|| v.remove(i)).is_some())
+                                                .unwrap_or(false);
+                                            // The dialog is keyed by row: follow its engine, or
+                                            // close it with the engine it was open on.
+                                            if removed {
+                                                let open = engine_dialog.get_untracked();
+                                                let after = dialog_after_removal(open, i);
+                                                if after != open {
+                                                    engine_dialog.set(after);
+                                                }
+                                                if after.is_none() {
+                                                    end_engine_test();
+                                                }
+                                            }
+                                            persist_settings();
+                                        }
+                                    >
+                                        {move || i18n::t(&language.get(), "settings.remove")}
+                                    </button>
+                                </div>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </div>
+            <div class="row-btns engine-add">
+                <input
+                    type="text"
+                    placeholder={move || i18n::t(&language.get(), "settings.engine_name")}
+                    style="max-width:9rem"
+                    prop:value=move || new_engine_name.get()
+                    on:input=move |ev| new_engine_name.set(event_target_value(&ev))
+                />
+                <input
+                    type="text"
+                    placeholder="/path/to/engine"
+                    prop:value=move || new_engine_path.get()
+                    on:input=move |ev| new_engine_path.set(event_target_value(&ev))
+                />
+                <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
+            </div>
+            <div class="row-btns engine-manager-links">
+                <button class="manage-models" on:click=move |_| open_providers(ctx)>{move || i18n::t(&language.get(), "settings.manage_models")}</button>
+            </div>
+            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.defaults")}</div>
             <label>
                 {move || i18n::t(&language.get(), "settings.engine_binary")}
                 <input
@@ -1129,85 +1220,6 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                         }
                     })
             }}
-            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.engines")}</div>
-            <div class="engine-list">
-                {move || {
-                    engines
-                        .get()
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, e)| {
-                            let active = settings_engine.get() == e.path;
-                            let path = e.path.clone();
-                            view! {
-                                <div class="engine-row" data-engine-index=i>
-                                    <span class=if active { "engine-name active" } else { "engine-name" }>
-                                        {format!("{} — {}", e.name, e.path)}
-                                    </span>
-                                    <button
-                                        on:click=move |_| {
-                                            end_engine_test();
-                                            engine_dialog.set(Some(i));
-                                        }
-                                    >
-                                        {move || i18n::t(&language.get(), "settings.configure")}
-                                    </button>
-                                    <button
-                                        on:click=move |_| {
-                                            settings_engine.set(path.clone());
-                                            persist_settings();
-                                        }
-                                    >
-                                        {if active {
-                                            i18n::t(&language.get(), "common.active")
-                                        } else {
-                                            i18n::t(&language.get(), "common.use")
-                                        }}
-                                    </button>
-                                    <button
-                                        on:click=move |_| {
-                                            let removed = engines
-                                                .try_update(|v| (i < v.len()).then(|| v.remove(i)).is_some())
-                                                .unwrap_or(false);
-                                            // The dialog is keyed by row: follow its engine, or
-                                            // close it with the engine it was open on.
-                                            if removed {
-                                                let open = engine_dialog.get_untracked();
-                                                let after = dialog_after_removal(open, i);
-                                                if after != open {
-                                                    engine_dialog.set(after);
-                                                }
-                                                if after.is_none() {
-                                                    end_engine_test();
-                                                }
-                                            }
-                                            persist_settings();
-                                        }
-                                    >
-                                        {move || i18n::t(&language.get(), "settings.remove")}
-                                    </button>
-                                </div>
-                            }
-                        })
-                        .collect_view()
-                }}
-            </div>
-            <div class="row-btns">
-                <input
-                    type="text"
-                    placeholder={move || i18n::t(&language.get(), "settings.engine_name")}
-                    style="max-width:9rem"
-                    prop:value=move || new_engine_name.get()
-                    on:input=move |ev| new_engine_name.set(event_target_value(&ev))
-                />
-                <input
-                    type="text"
-                    placeholder="/path/to/engine"
-                    prop:value=move || new_engine_path.get()
-                    on:input=move |ev| new_engine_path.set(event_target_value(&ev))
-                />
-                <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
-            </div>
             <div class="row-btns">
                 <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                 <span class="status">{move || settings_status.get()}</span>

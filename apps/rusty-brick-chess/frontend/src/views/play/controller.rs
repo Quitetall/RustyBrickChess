@@ -381,12 +381,11 @@ impl Play {
         }
     }
 
-    /// Two models play each other, White's and Black's as the setup chose
-    /// them; the game is stepped by hand.
+    /// Resolve each custom seat independently before creating the game.
     fn watch(self) {
         let (white, black) = (
-            self.setup.watch_white.get_untracked(),
-            self.setup.ai.get_untracked(),
+            untrack(|| self.setup.custom_key(Side::White)),
+            untrack(|| self.setup.custom_key(Side::Black)),
         );
         let watch = self.setup.watch_settings();
         let default_model = self.ctx.settings.settings_model.get_untracked();
@@ -395,8 +394,29 @@ impl Play {
         self.message.set(String::new());
         self.tasks.spawn(async move {
             let seats = async {
-                let white = self.models.seat_for(&white, &default_model, &lang).await?;
-                let black = self.models.seat_for(&black, &default_model, &lang).await?;
+                let missing_engine = |engine: &str| {
+                    if engine.is_empty() {
+                        self.ctx
+                            .settings
+                            .settings_engine
+                            .with_untracked(|path| path.trim().is_empty())
+                    } else {
+                        !self
+                            .ctx
+                            .settings
+                            .engines
+                            .with_untracked(|list| list.iter().any(|e| e.path == *engine))
+                    }
+                };
+                let resolve = async |key: &str, side| match custom_player(key, side) {
+                    Some(Player::Engine { ref engine, .. }) if missing_engine(engine) => {
+                        Err(i18n::t(&lang, "settings.no_engine").to_owned())
+                    }
+                    Some(player) => Ok(player),
+                    None => self.models.seat_for(key, &default_model, &lang).await,
+                };
+                let white = resolve(&white, Side::White).await?;
+                let black = resolve(&black, Side::Black).await?;
                 Ok::<_, String>((white, black))
             }
             .await;
@@ -445,6 +465,45 @@ impl Play {
         });
     }
 
+    /// The watch endpoint is specific to two language models. For a match
+    /// with a UCI engine, advance from each committed reply, one ply at a time.
+    async fn step_engines(self, id: String, mut game: MatchView, count: u32) {
+        for _ in 0..count {
+            let next = match machine_route(&game) {
+                Some("engine-move") => ai_api::engine_match_move(&id).await,
+                Some(_) => ai_api::model_match_move(
+                    &id,
+                    &rbc_wire::ModelMoveOptions {
+                        chat: Some(false),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map(|reply| reply.view),
+                None => break,
+            };
+            if !self.alive.current() {
+                return;
+            }
+            if !self.on_board(&id) {
+                break;
+            }
+            match next {
+                Ok(next) => {
+                    game = next;
+                    self.show(&id, game.clone());
+                }
+                Err(error) => {
+                    self.fail(&error);
+                    self.load_detail(id.clone());
+                    break;
+                }
+            }
+        }
+        self.busy.set(false);
+        self.reload_list();
+    }
+
     /// An action that changes the game: resign, draw, watch steps.
     pub(super) fn act(self, action: MatchAction) {
         let Some(id) = self.id() else { return };
@@ -453,6 +512,22 @@ impl Play {
         }
         self.busy.set(true);
         self.message.set(String::new());
+        if let MatchAction::Step(count) = action
+            && let Some(game) = self.detail.get_untracked()
+            && game.id == id
+            && [&game.white, &game.black]
+                .iter()
+                .any(|seat| matches!(seat, Player::Engine { .. }))
+        {
+            if game.state == rbc_wire::MatchState::Paused {
+                self.busy.set(false);
+                self.message
+                    .set(i18n::t(&self.language.get_untracked(), "play.paused").into());
+            } else {
+                spawn_detached(self.step_engines(id, game, count));
+            }
+            return;
+        }
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
             let reply = ai_api::match_action(&id, action).await;

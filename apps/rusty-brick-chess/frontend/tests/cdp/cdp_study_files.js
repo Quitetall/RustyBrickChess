@@ -42,7 +42,7 @@ withBrowser(async ({ evaluate, click, setField, view, open }) => {
     return true;
   })()`);
 
-  await open("train", "study");
+  await open("workbench", "study");
   await waitFor(() => evaluate(`(() => {
     const row = [...document.querySelectorAll(".study-row")].find(row => row.textContent.includes(${JSON.stringify(title)}));
     row?.click();

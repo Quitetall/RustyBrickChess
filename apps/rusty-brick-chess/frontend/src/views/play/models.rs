@@ -446,13 +446,17 @@ pub(super) fn ai_fields(play: Play) -> impl IntoView {
     }
 }
 
-/// "Two models": a model for each side, each with its own reasoning toggle.
+/// Custom seats share the registered model catalog with Play.
 /// Black's model is the one Play's AI opponent uses.
 pub(super) fn watch_fields(play: Play) -> impl IntoView {
     let language = play.language;
     let setup = play.setup;
     let models = play.models;
-    let knightlm = move || setup.ai.get() == "knightlm" || setup.watch_white.get() == "knightlm";
+    let knightlm = move || {
+        [Side::White, Side::Black]
+            .into_iter()
+            .any(|side| setup.custom_key(side) == "knightlm")
+    };
     view! {
         {watch_side(play, Side::White, setup.watch_white, setup.white_reasoning)}
         {watch_side(play, Side::Black, setup.ai, setup.black_reasoning)}
@@ -481,15 +485,26 @@ fn watch_side(
         Side::White => ("common.white", "play.keep_white_reasoning"),
         Side::Black => ("common.black", "play.keep_black_reasoning"),
     };
+    let custom = if side == Side::White {
+        setup.custom_white
+    } else {
+        setup.custom_black
+    };
     let id = format!("play-watch-{}", side.as_str());
     let (label_for, class) = (id.clone(), id.clone());
     view! {
         <div class="field">
             <label class="lab" for=label_for>{t(name)}</label>
             <select id=id class=class
-                prop:value=move || choice.get()
+                prop:value=move || setup.custom_key(side)
                 on:change=move |event| {
                     let key = event_target_value(&event);
+                    if key == "human" || key.starts_with("engine:") {
+                        custom.set(Some(key));
+                        setup.save();
+                        return;
+                    }
+                    custom.set(None);
                     models.remember_seat(side, &key);
                     choice.set(key);
                     if side == Side::Black {
@@ -499,12 +514,21 @@ fn watch_side(
                     setup.save();
                     models.runtime.poll();
                 }>
-                {move || models.ai_options(&default_model.get()).into_iter().map(|(key, label)| {
-                    let selected = choice.get_untracked() == key;
+                {move || {
+                    let mut options = vec![("human".to_owned(),i18n::t(&language.get(),"play.opp_person").to_owned()),
+                        ("engine:".to_owned(),i18n::t(&language.get(),"play.default_engine").to_owned())];
+                    options.extend(play.ctx.settings.engines.get().into_iter().map(|engine| (format!("engine:{}",engine.path), engine.name)));
+                    options.extend(models.ai_options(&default_model.get()));
+                    let current = setup.custom_key(side);
+                    if !options.iter().any(|(key,_)| *key == current) {
+                        options.push((current.clone(),format!("{} (?)",current)));
+                    }
+                    options.into_iter().map(move |(key, label)| {
+                    let selected = current == key;
                     view! { <option value=key selected=selected>{label}</option> }
-                }).collect_view()}
+                }).collect_view()}}
             </select>
-            <label class="check">
+            <label class="check" hidden=move || setup.custom_white.get().is_some() || setup.custom_black.get().is_some()>
                 <input type="checkbox" class=format!("play-reasoning-{}", side.as_str())
                     prop:checked=move || keep.get()
                     on:change=move |event| { keep.set(event_target_checked(&event)); setup.save(); } />

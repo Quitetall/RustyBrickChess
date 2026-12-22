@@ -33,7 +33,9 @@ pub(super) struct Setup {
     pub(super) mode: RwSignal<&'static str>,
     /// A game against the engine or a person: "standard" or "chess960".
     start: RwSignal<&'static str>,
-    /// White's model when two models play, a key like `ai`; Black's is `ai`.
+    /// Custom seats can override the saved model without changing the AI preset.
+    pub(super) custom_white: RwSignal<Option<String>>,
+    pub(super) custom_black: RwSignal<Option<String>>,
     pub(super) watch_white: RwSignal<String>,
     /// Keep each side's reasoning when two models play.
     pub(super) white_reasoning: RwSignal<bool>,
@@ -80,6 +82,8 @@ impl Setup {
                 Some("chess960") => "chess960",
                 _ => "standard",
             }),
+            custom_white: RwSignal::new(stored["custom_white"].as_str().map(str::to_owned)),
+            custom_black: RwSignal::new(stored["custom_black"].as_str().map(str::to_owned)),
             watch_white: RwSignal::new(
                 stored["watch_white"]
                     .as_str()
@@ -102,6 +106,8 @@ impl Setup {
             "ai": self.ai_chosen.get_untracked().then(|| self.ai.get_untracked()),
             "mode": self.mode.get_untracked(),
             "start": self.start.get_untracked(),
+            "custom_white": self.custom_white.get_untracked(),
+            "custom_black": self.custom_black.get_untracked(),
             "watch_white": self.watch_white.get_untracked(),
             "white_reasoning": self.white_reasoning.get_untracked(),
             "black_reasoning": self.black_reasoning.get_untracked(),
@@ -134,6 +140,22 @@ impl Setup {
         self.mode.get_untracked() == "competitive"
     }
 
+    pub(super) fn custom_key(self, side: Side) -> String {
+        match side {
+            Side::White => self
+                .custom_white
+                .get()
+                .unwrap_or_else(|| self.watch_white.get()),
+            Side::Black => self.custom_black.get().unwrap_or_else(|| self.ai.get()),
+        }
+    }
+
+    pub(super) fn custom_human(self) -> bool {
+        [Side::White, Side::Black]
+            .into_iter()
+            .any(|side| self.custom_key(side) == "human")
+    }
+
     /// Which sides keep their reasoning when two models play.
     pub(super) fn watch_settings(self) -> WatchSettings {
         WatchSettings {
@@ -145,7 +167,16 @@ impl Setup {
     /// The side the board faces before a game: yours, or White while it is
     /// random or two models play.
     pub(super) fn facing(self) -> Side {
-        if self.color.get() == "black" && self.opponent.get() != Opponent::Watch {
+        if self.opponent.get() == Opponent::Watch {
+            return if self.custom_key(Side::Black) == "human"
+                && self.custom_key(Side::White) != "human"
+            {
+                Side::Black
+            } else {
+                Side::White
+            };
+        }
+        if self.color.get() == "black" {
             Side::Black
         } else {
             Side::White
@@ -231,14 +262,16 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
     .collect();
     let waits_for_knightlm = move || match setup.opponent.get() {
         Opponent::Ai => setup.ai.get() == "knightlm",
-        Opponent::Watch => setup.ai.get() == "knightlm" || setup.watch_white.get() == "knightlm",
+        Opponent::Watch => [Side::White, Side::Black]
+            .into_iter()
+            .any(|side| setup.custom_key(side) == "knightlm"),
         Opponent::Person | Opponent::Engine => false,
     };
     let start_blocked =
         move || play.busy.get() || (waits_for_knightlm() && models.runtime.not_ready());
     let start_label = move || match (play.busy.get(), setup.opponent.get()) {
         (true, _) => "play.starting",
-        (false, Opponent::Watch) => "play.watch_start",
+        (false, Opponent::Watch) if !setup.custom_human() => "play.watch_start",
         (false, _) => "play.play",
     };
     view! {

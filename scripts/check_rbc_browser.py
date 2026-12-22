@@ -140,6 +140,7 @@ def check_suite(suite, args, scratch, expected_assets):
             "cdp_review",
             "cdp_sparring",
             "cdp_engine_match",
+            "cdp_custom_game",
             "cdp_analysis_engine_play",
             "cdp_engine_settings",
         }

@@ -306,7 +306,8 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
             {move || {
                 (turns.get().is_empty() && error.get().is_empty() && !sending_here())
                     .then(|| view! {
-                        <div class="muted">
+                        <div class="chat-empty">
+                            {crate::views::icons::icon("assistant")}
                             {i18n::t(&language.get(), "assistant.no_turns")}
                         </div>
                     })
@@ -328,27 +329,32 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                 }
             })
         }}
-        <div class="muted">
-            {move || {
-                sent.with(|sent| {
-                    sent.as_ref().map(|context| {
-                        i18n::tf(
-                            &language.get(),
-                            "assistant.context_sent",
-                            &[("sha", sha8(&context.sha256)), ("tokens", context.tokens.to_string())],
-                        )
-                    })
-                })
-                .unwrap_or_else(|| i18n::t(&language.get(), "assistant.no_context").to_string())
-            }}
-        </div>
-        <label class="muted" style="display:flex;gap:.35rem;align-items:center;font-size:.8rem;">
-            <input
-                type="checkbox"
-                prop:checked=move || show_reasoning.get()
-                on:change=move |ev| show_reasoning.set(event_target_checked(&ev))
-            />
-            {move || i18n::t(&language.get(), "assistant.expand_reasoning")}
-        </label>
+        <details class="chat-options" name="assistant-menu">
+            <summary>{move || i18n::t(&language.get(),"assistant.options")}</summary>
+            <div class="chat-option-body">
+                <div class="muted">
+                    {move || {
+                        sent.with(|sent| {
+                            sent.as_ref().map(|context| {
+                                i18n::tf(
+                                    &language.get(),
+                                    "assistant.context_sent",
+                                    &[("sha", sha8(&context.sha256)), ("tokens", context.tokens.to_string())],
+                                )
+                            })
+                        })
+                        .unwrap_or_else(|| i18n::t(&language.get(), "assistant.no_context").to_string())
+                    }}
+                </div>
+                <label class="muted" style="display:flex;gap:.35rem;align-items:center;font-size:.8rem;">
+                    <input
+                        type="checkbox"
+                        prop:checked=move || show_reasoning.get()
+                        on:change=move |ev| show_reasoning.set(event_target_checked(&ev))
+                    />
+                    {move || i18n::t(&language.get(), "assistant.expand_reasoning")}
+                </label>
+            </div>
+        </details>
     }
 }
