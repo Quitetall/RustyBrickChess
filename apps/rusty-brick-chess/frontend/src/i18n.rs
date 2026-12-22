@@ -333,6 +333,13 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Model settings",
         "Ajustes del modelo",
     ),
+    (
+        "playai.offline",
+        "Couldn’t check KnightLM. Retry or choose another opponent.",
+        "No se pudo comprobar KnightLM. Reintenta o elige otro rival.",
+    ),
+    ("play.resuming", "Resuming game…", "Reanudando partida…"),
+    ("settings.add_lamu", "Connect LAMU", "Conectar LAMU"),
     ("play.new_game", "New game", "Nueva partida"),
     ("play.no_clock", "No clock", "Sin reloj"),
     ("play.no_moves", "No moves yet.", "Aún no hay jugadas."),

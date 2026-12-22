@@ -29,11 +29,17 @@ fn managed_row(rows: &[rbc_db::ProviderRow]) -> Option<&rbc_db::ProviderRow> {
 impl Runtime {
     /// Where the serving code (`model/`, `crates/contract/schemas`) is.
     pub(super) fn code_dir(&self) -> Result<PathBuf> {
-        let has = |dir: &Path| dir.join("model/serve/server.py").is_file();
+        let has = |dir: &Path| {
+            dir.join("model/serve/server.py").is_file()
+                && dir.join("model/serve/requirements.txt").is_file()
+                && dir
+                    .join("crates/contract/schemas/model_tools.json")
+                    .is_file()
+        };
         if let Some(dir) = &self.config.code_dir {
             ensure!(
                 has(dir),
-                "RBC_MODEL_CODE does not hold model/serve/server.py"
+                "RBC_MODEL_CODE lacks the KnightLM server, requirements or tool schema"
             );
             return Ok(dir.clone());
         }
@@ -43,13 +49,15 @@ impl Runtime {
         {
             options.push(dir.join("../share/rustybrickchess/model-runtime"));
             options.push(dir.join("model-runtime"));
+            #[cfg(debug_assertions)]
             options.push(dir.join("../../../.."));
         }
+        #[cfg(debug_assertions)]
         options.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")));
         options.into_iter().find(|dir| has(dir)).ok_or_else(|| {
             coded(
                 Code::ModelCodeMissing,
-                "The model server code is not installed with this app.",
+                "KnightLM runtime missing. Install the full package or connect a KnightLM server in Settings.",
             )
         })
     }
@@ -98,12 +106,11 @@ impl Runtime {
 
     /// Spawn the server and wait until it answers, giving up once a stop came after `stops`.
     fn spawn_and_wait(&self, stops: u64) -> Result<RunningChild> {
-        if !self.files_installed() {
-            return Err(coded(
-                Code::NotInstalled,
-                "The model is not installed yet. Press Get the model first.",
-            ));
-        }
+        let version = self.verified_version()?;
+        self.launch_version(stops, &version)
+    }
+
+    pub(super) fn launch_version(&self, stops: u64, version: &Path) -> Result<RunningChild> {
         let python = self.python_info(true);
         let Some(path) = python.path.clone().filter(|_| python.ready) else {
             return Err(coded(
@@ -130,9 +137,13 @@ runpy.run_module(m,run_name='__main__',alter_sys=True)\n";
         } else {
             command
                 .args(["model.serve.server", "--base-dir"])
-                .arg(self.base_dir())
+                .arg(version.join("base"))
                 .arg("--adapter-dir")
-                .arg(self.adapter_dir())
+                .arg(
+                    version
+                        .join("adapter")
+                        .join(&self.config.manifest.adapter.dir),
+                )
                 .args(["--port", &port.to_string()])
                 .args(["--device", if python.cuda { "cuda" } else { "cpu" }]);
         }
@@ -208,6 +219,9 @@ runpy.run_module(m,run_name='__main__',alter_sys=True)\n";
     pub fn stop(&self) {
         let mut inner = self.inner();
         inner.stops += 1;
+        if matches!(inner.activity, Activity::Installing(_)) {
+            inner.cancel_install = true;
+        }
         if matches!(inner.activity, Activity::Running(_) | Activity::Starting) {
             inner.activity = Activity::Idle;
         }

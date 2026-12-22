@@ -305,7 +305,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                 {move || i18n::t(&language.get(), start_label())}
             </button>
             <p class="match-error" role="alert">{move || play.message.get()}</p>
-            {move || play.offer_bot.get().then(|| view! {
+            {move || (play.offer_bot.get() || (waits_for_knightlm() && setup.opponent.get() == Opponent::Ai && models.runtime.needs_alternative())).then(|| view! {
                 <button type="button" class="btn playai-use-bot" on:click=move |_| play.use_bot()>{t("playai.use_bot")}</button>
             })}
             {recent_games(play)}

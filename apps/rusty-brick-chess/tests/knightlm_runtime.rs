@@ -398,15 +398,20 @@ async fn install_downloads_verifies_and_only_then_is_ready() {
     }
     assert!(saw_ready);
     assert!(rt.files_installed());
+    let marker: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("knightlm/installed.json")).unwrap())
+            .unwrap();
+    let active = dir
+        .join("knightlm/versions")
+        .join(marker["generation"].as_str().unwrap());
     assert_eq!(
-        std::fs::read(dir.join("knightlm/base/config.json")).unwrap(),
+        std::fs::read(active.join("base/config.json")).unwrap(),
         b"{\"model\": 1}"
     );
     assert!(
-        dir.join(format!(
-            "knightlm/adapter/{ADAPTER_DIR}/adapter_config.json"
-        ))
-        .is_file()
+        active
+            .join(format!("adapter/{ADAPTER_DIR}/adapter_config.json"))
+            .is_file()
     );
     assert!(
         !dir.join("knightlm/staging").exists() && !dir.join("knightlm/partial").exists(),
@@ -620,7 +625,14 @@ fn stopping_ends_a_start_in_flight() {
     .unwrap();
     std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::create_dir_all(dir.join("knightlm")).unwrap();
-    std::fs::write(dir.join("knightlm/installed.json"), "{}").unwrap();
+    std::fs::write(
+        dir.join("knightlm/installed.json"),
+        serde_json::json!({
+            "revision":"0", "fake":true, "adapter_sha256":sha(b"a")
+        })
+        .to_string(),
+    )
+    .unwrap();
     let mut config = config(&tiny_manifest());
     config.python = Some(python);
     let rt = install_runtime(dir, config);
@@ -872,4 +884,88 @@ fn tiny_manifest() -> Manifest {
         },
         python: Vec::new(),
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_repair_keeps_the_last_checkpoint_and_rejects_same_size_tampering() {
+    let fx = fixture().await;
+    let dir = tempfile::tempdir().unwrap();
+    let rt = runtime(dir.path(), &fx.manifest);
+    let root = dir.path().join("knightlm");
+    tokio::task::spawn_blocking(move || {
+        rt.run_install().unwrap();
+        let active = root.join("installed.json");
+        let original = std::fs::read(&active).unwrap();
+        let marker: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let lock = std::fs::File::open(root.join("install.lock")).unwrap();
+        lock.lock().unwrap();
+        assert!(rt.run_install().is_err());
+        drop(lock);
+        rt.run_install().unwrap();
+        assert_eq!(std::fs::read(root.join("previous.json")).unwrap(), original);
+        let current = std::fs::read(&active).unwrap();
+        let weights = fx
+            .files
+            .lock()
+            .unwrap()
+            .remove("model.safetensors")
+            .unwrap();
+        assert!(rt.run_install().is_err());
+        assert_eq!(current, std::fs::read(&active).unwrap());
+        assert!(rt.files_installed());
+        let current: serde_json::Value = serde_json::from_slice(&current).unwrap();
+        let file = root
+            .join("versions")
+            .join(current["generation"].as_str().unwrap())
+            .join("base/model.safetensors");
+        std::fs::write(file, vec![0; weights.len()]).unwrap();
+        if common::fake_server_ready("fastapi, uvicorn") {
+            rt.start(&db())
+                .expect("a verified previous generation should start");
+            rt.stop();
+        }
+        let previous = root
+            .join("versions")
+            .join(marker["generation"].as_str().unwrap())
+            .join("base/model.safetensors");
+        std::fs::write(previous, vec![0; weights.len()]).unwrap();
+        assert!(
+            rt.start(&db())
+                .unwrap_err()
+                .to_string()
+                .contains("verification failed")
+        );
+        fx.files
+            .lock()
+            .unwrap()
+            .insert("model.safetensors".into(), weights);
+        rt.run_install().unwrap();
+        assert_eq!(std::fs::read(root.join("previous.json")).unwrap(), original);
+        assert_ne!(std::fs::read(&active).unwrap(), original);
+        let mut stale = marker;
+        stale["revision"] = serde_json::json!("wrong");
+        std::fs::write(active, stale.to_string()).unwrap();
+        // A matching previous marker is usable only after hash verification.
+        assert!(rt.start(&db()).is_err());
+        std::fs::remove_file(root.join("previous.json")).unwrap();
+        assert!(!rt.files_installed());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn missing_server_code_is_refused_before_download() {
+    let fx = fixture().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(&fx.manifest);
+    cfg.code_dir = Some(dir.path().join("missing"));
+    let rt = install_runtime(dir.path(), cfg);
+    assert!(
+        rt.run_install()
+            .unwrap_err()
+            .to_string()
+            .contains("RBC_MODEL_CODE")
+    );
+    assert!(!dir.path().join("knightlm/partial").exists());
 }

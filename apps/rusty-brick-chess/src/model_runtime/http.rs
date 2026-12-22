@@ -12,7 +12,15 @@ use crate::api::{ApiError, AppState, blocking};
 impl Runtime {
     /// The body every route answers with.
     fn status(&self, db: &rbc_db::Db) -> RuntimeStatus {
-        let phase = self.phase();
+        let phase = match self.phase() {
+            rbc_wire::Phase::Ready | rbc_wire::Phase::NotInstalled if self.code_dir().is_err() => {
+                rbc_wire::Phase::Error {
+                    code: Code::ModelCodeMissing,
+                    message: "KnightLM runtime missing. Install the full package or connect a KnightLM server in Settings.".into(),
+                }
+            }
+            phase => phase,
+        };
         let python = self.python_info(false);
         let note = if self.config.fake {
             "Test mode: a stand-in server that plays the first legal move. Not the model."
@@ -29,7 +37,7 @@ impl Runtime {
             } else {
                 RuntimeMode::Real
             },
-            installed: self.files_installed(),
+            installed: self.files_installed() && self.code_dir().is_ok(),
             download_bytes: self.config.manifest.total_bytes(),
             python_download_bytes: self.python_download_bytes(false),
             python_downloadable: self.config.manifest.python_for(host_target()).is_some(),

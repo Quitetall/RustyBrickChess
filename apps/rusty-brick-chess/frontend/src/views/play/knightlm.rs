@@ -30,6 +30,7 @@ pub struct Runtime {
     language: RwSignal<String>,
     pub status: RwSignal<Option<RuntimeStatus>>,
     polling: RwSignal<bool>,
+    unavailable: RwSignal<bool>,
     pub error: RwSignal<String>,
 }
 
@@ -40,6 +41,7 @@ impl Runtime {
             language,
             status: RwSignal::new(None),
             polling: RwSignal::new(false),
+            unavailable: RwSignal::new(false),
             error: RwSignal::new(String::new()),
         };
         runtime.poll();
@@ -52,19 +54,32 @@ impl Runtime {
             .with(|s| s.as_ref().is_some_and(|s| s.installed))
     }
 
-    /// Downloading or setting up: a game cannot start yet.
     pub fn not_ready(self) -> bool {
-        self.status.with(|s| {
-            s.as_ref().is_some_and(|s| {
-                matches!(
-                    s.phase,
-                    Phase::NotInstalled
-                        | Phase::Downloading { .. }
-                        | Phase::Verifying
-                        | Phase::SettingUp { .. }
-                )
+        self.unavailable.get()
+            || self.status.with(|s| {
+                !s.as_ref().is_some_and(|s| {
+                    matches!(s.phase, Phase::Ready | Phase::Running { .. })
+                        || (s.installed
+                            && matches!(
+                                s.phase,
+                                Phase::Error {
+                                    code: rbc_wire::Code::InstallFailed
+                                        | rbc_wire::Code::DownloadFailed
+                                        | rbc_wire::Code::StartTimeout
+                                        | rbc_wire::Code::ServerExited,
+                                    ..
+                                }
+                            ))
+                })
             })
-        })
+    }
+
+    pub fn needs_alternative(self) -> bool {
+        self.unavailable.get()
+            || self.status.with(|s| {
+                s.as_ref()
+                    .is_some_and(|s| matches!(s.phase, Phase::Error { .. }))
+            })
     }
 
     /// Poll the runtime while something is in flight.
@@ -74,7 +89,23 @@ impl Runtime {
         }
         self.polling.set(true);
         self.tasks.spawn(async move {
-            while let Ok(status) = api::knightlm_runtime().await {
+            let mut failures = 0;
+            loop {
+                let status = match api::knightlm_runtime().await {
+                    Ok(status) => status,
+                    Err(_) if failures < 2 => {
+                        failures += 1;
+                        gloo_timers::future::TimeoutFuture::new(400 * failures).await;
+                        continue;
+                    }
+                    Err(_) => {
+                        self.unavailable.set(true);
+                        self.status.set(None);
+                        break;
+                    }
+                };
+                failures = 0;
+                self.unavailable.set(false);
                 let active = matches!(
                     status.phase,
                     Phase::Downloading { .. }
@@ -94,6 +125,7 @@ impl Runtime {
 
     pub fn install(self) {
         self.error.set(String::new());
+        self.status.set(None);
         self.tasks.spawn(async move {
             match api::install_knightlm_runtime().await {
                 Ok(status) => self.status.set(Some(status)),
@@ -155,6 +187,12 @@ impl Runtime {
             let mut progress: Option<(u64, u64)> = None;
             let mut can_get = false;
             let mut can_stop = false;
+            let installing = status.as_ref().is_some_and(|s| {
+                matches!(
+                    s.phase,
+                    Phase::Downloading { .. } | Phase::SettingUp { .. } | Phase::Verifying
+                )
+            });
             match status.as_ref().map(|s| (&s.phase, s)) {
                 Some((Phase::NotInstalled, s)) => {
                     lines.push(i18n::t(&lang, "playai.get_size").to_string());
@@ -190,9 +228,12 @@ impl Runtime {
                     lines.push(i18n::t(&lang, "playai.running").to_string());
                     can_stop = true;
                 }
-                Some((Phase::Error { message, .. }, _)) => {
+                Some((Phase::Error { message, code }, _)) => {
                     lines.push(plain(&lang, message));
-                    can_get = true;
+                    can_get = *code != rbc_wire::Code::ModelCodeMissing;
+                }
+                None if self.unavailable.get() => {
+                    lines.push(i18n::t(&lang, "playai.offline").into())
                 }
                 None => lines.push(i18n::t(&lang, "playai.checking").to_string()),
             }
@@ -208,9 +249,18 @@ impl Runtime {
                     {progress.map(|(done, total)| view! {
                         <progress class="playai-progress" max=total.to_string() value=done.to_string()></progress>
                     })}
+                    {self.unavailable.get().then(|| view! {
+                        <button type="button" class="btn playai-retry" disabled=move || self.polling.get()
+                            on:click=move |_| self.poll()>{i18n::t(&lang, "review.retry")}</button>
+                    })}
                     {can_get.then(|| view! {
                         <button type="button" class="btn playai-get" on:click=move |_| self.install()>
                             {move || i18n::t(&language.get(), "playai.get_model")}
+                        </button>
+                    })}
+                    {installing.then(|| view! {
+                        <button type="button" class="btn quiet playai-cancel" on:click=move |_| self.stop()>
+                            {i18n::t(&lang, "common.cancel")}
                         </button>
                     })}
                     {can_stop.then(|| view! {
