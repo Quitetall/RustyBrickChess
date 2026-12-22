@@ -33,11 +33,16 @@ withBrowser(async (ctx) => {
   const lamuStatus = () => text(".play-ai-more [role=status]");
   await view("home");
   await openSetup();
+  await click('[data-opponent="ai"]');
   await wait(()=>evaluate('!!document.querySelector(\'.play-ai-model option[value="lamu"]\')'),"LAMU did not respond");
   await chooseAi("lamu");
   await evaluate('document.querySelector(".play-ai-more").open = true');
   await clickText(".play-ai-more button","Load model");
-  await wait(async ()=>(await lamuStatus())?.includes("is loaded"),"KnightLM did not load");
+  await wait(async () => {
+    const message = await lamuStatus();
+    if (message && !/loading|is loaded/i.test(message)) throw new Error(message);
+    return message?.includes("is loaded");
+  }, "KnightLM did not load");
   await evaluate(`(() => {
     const original=window.fetch.bind(window);
     window.fetch=async (...args)=>{
@@ -99,11 +104,17 @@ withBrowser(async (ctx) => {
   assert.equal((await api("ai/matches/"+await current())).black.model,"assistant");
   await toSetup();
   await click(".play-scan-models");
-  await waitFor(()=>evaluate('[...document.querySelectorAll(".play-ai-model option")].some(option=>option.textContent.includes("Ollama"))'),"local model discovery missing");
-  const choice=await evaluate('[...document.querySelectorAll(".play-ai-model option")].find(option=>option.textContent.includes("Ollama")).value');
+  const discovered = () => evaluate('[...document.querySelectorAll(".play-ai-model option")].find(option => option.value.startsWith("local:") && !/embed/i.test(option.value))?.value');
+  await waitFor(discovered, "local model discovery missing");
+  const choice = await discovered();
+  const [provider, model] = choice.split("|");
+  assert.ok(provider && model);
   await chooseAi(choice);
   await start();
-  await waitFor(async ()=>(await api("ai/matches/"+await current())).black.provider==="local:Ollama","discovered model seat did not start");
+  const gameSeat = (await api("ai/matches/" + await current())).black;
+  assert.equal(gameSeat.provider, provider);
+  assert.equal(gameSeat.model, model);
+  console.log("Verified scanned seat", provider, model);
   await openSetup();
   await evaluate('document.querySelector(".play-recent").open = true');
   await waitFor(()=>evaluate('document.querySelectorAll(".match-card").length>=3'),"game list lost matches");

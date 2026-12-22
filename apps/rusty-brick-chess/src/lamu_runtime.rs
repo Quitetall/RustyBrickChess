@@ -13,6 +13,25 @@ use crate::api::{ApiError, AppState};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 
+/// A shared gateway may serve ordinary chat and several distinct chess
+/// checkpoints. Only the selected model can opt in to the chess protocol.
+pub(crate) fn chess_protocol(row: &rbc_db::ProviderRow, model: &str) -> Result<bool, ApiError> {
+    if row.kind != "lamu" {
+        return Ok(row.kind == crate::providers::KNIGHTLM_KIND);
+    }
+    let cards: Vec<rbc_wire::ModelCard> = serde_json::from_str(&row.models_json)?;
+    let card = cards.iter().find(|card| card.id == model).ok_or_else(|| {
+        ApiError::BadRequest("Refresh LAMU models and select an available model.".into())
+    })?;
+    match card.knightlm_contract {
+        Some(rbc_ai::provider::KNIGHTLM_CONTRACT_VERSION) => Ok(true),
+        Some(_) => Err(ApiError::BadRequest(
+            "Unsupported LAMU KnightLM contract version.".into(),
+        )),
+        None => Ok(false),
+    }
+}
+
 async fn healthy(base: &str) -> bool {
     let url = format!("{base}/health");
     tokio::task::spawn_blocking(move || {
@@ -25,6 +44,13 @@ async fn healthy(base: &str) -> bool {
     })
     .await
     .unwrap_or(false)
+}
+
+/// Only for the fixed loopback gateway, never a discovered model backend.
+pub(crate) fn gateway_key() -> Option<String> {
+    std::env::var("RBC_LAMU_API_KEY")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
 }
 
 fn lamu_port() -> Result<u16> {
@@ -107,9 +133,13 @@ pub(crate) async fn ensure_runtime(child: &Mutex<Option<Lamu>>) -> Result<String
             *child = Some(
                 Lamu::spawn(
                     Command::new(program)
-                        .args(["serve", "--port", &port.to_string()])
-                        .env("LAMU_BIND_HOST", "127.0.0.1")
-                        .env("LAMU_NO_PRELOAD", "1"),
+                        .args(["serve", "start", "--set", &format!("serve.url={origin}")])
+                        .args([
+                            "--set",
+                            "serve.preload_default=false",
+                            "--set",
+                            "serve.bind=127.0.0.1",
+                        ]),
                 )
                 .context("could not start LAMU; install lamu or set RBC_LAMU_BIN")?,
             );
@@ -139,31 +169,6 @@ pub(crate) async fn ensure_runtime(child: &Mutex<Option<Lamu>>) -> Result<String
 /// failed, and its message says what to do about it.
 pub(crate) fn upstream(error: anyhow::Error) -> ApiError {
     ApiError::Upstream(error.to_string())
-}
-
-/// LAMU owns model residency, but its chat gateway does not forward grammar.
-pub(crate) async fn knightlm_move_endpoint(child: &Mutex<Option<Lamu>>) -> Result<String> {
-    let base = ensure_runtime(child).await?;
-    tokio::task::spawn_blocking(move || {
-        let agent: ureq::Agent = crate::net::config(Duration::from_secs(4))
-            .max_redirects(0)
-            .build()
-            .into();
-        let vram: Value = agent.get(format!("{base}/admin/vram")).call()
-            .context("could not find KnightLM's llama.cpp backend in LAMU")?
-            .body_mut().read_json()?;
-        let port = vram["loaded"].as_array()
-            .and_then(|entries| entries.iter().find(|entry| {
-                entry["model"] == rbc_wire::LAMU_KNIGHTLM_MODEL && entry["state"] == "loaded"
-            }))
-            .and_then(|entry| entry["port"].as_u64())
-            .and_then(|port| u16::try_from(port).ok())
-            .filter(|port| *port != 0)
-            .context("KnightLM is not loaded with a local llama.cpp endpoint. Use Load model in Play, then retry.")?;
-        Ok(format!("http://127.0.0.1:{port}/v1/chat/completions"))
-    })
-    .await
-    .context("KnightLM backend lookup failed")?
 }
 
 /// Whether a request came from this computer and was addressed to it. This
@@ -212,6 +217,7 @@ pub(crate) async fn manage_model(
 
 fn model_action(base: &str, action: LamuAction, model: &str) -> Result<Value> {
     let word = action.as_str();
+    let key = gateway_key();
     let agent: ureq::Agent = crate::net::config(Duration::from_secs(10))
         .http_status_as_error(false)
         .max_redirects(0)
@@ -223,10 +229,29 @@ fn model_action(base: &str, action: LamuAction, model: &str) -> Result<Value> {
         LamuAction::Load => json!({ "model": model, "context": 8192 }),
         LamuAction::Unload => json!({ "model": model }),
     };
-    let mut response = agent
-        .post(format!("{base}/admin/models/{word}"))
-        .send_json(request)
+    let id = crate::net::url_component(model);
+    let post = |url: String| {
+        let request = agent.post(url);
+        match key.as_deref() {
+            Some(key) => request.header("authorization", format!("Bearer {key}")),
+            None => request,
+        }
+    };
+    let mut response = post(format!("{base}/models/{id}/{word}"))
+        .send_json(if action == LamuAction::Load {
+            json!({"context":8192})
+        } else {
+            json!({})
+        })
         .with_context(|| format!("could not reach LAMU to {word} {model}"))?;
+    if response.status().as_u16() == 404 {
+        let body: Value = response.body_mut().read_json()?;
+        if body["error"]["code"] == "not_loaded" && action == LamuAction::Unload {
+            return Ok(json!({"model":model,"loaded":false}));
+        }
+        // Older gateways only expose the admin lifecycle routes.
+        response = post(format!("{base}/admin/models/{word}")).send_json(request)?;
+    }
     let status = response.status();
     let result: Value = response
         .body_mut()
@@ -243,7 +268,11 @@ fn model_action(base: &str, action: LamuAction, model: &str) -> Result<Value> {
     if action == LamuAction::Load && status.as_u16() == 202 {
         let deadline = std::time::Instant::now() + Duration::from_secs(120);
         loop {
-            let mut response = agent.get(format!("{base}/models")).call()?;
+            let mut probe = agent.get(format!("{base}/models"));
+            if let Some(key) = key.as_deref() {
+                probe = probe.header("authorization", format!("Bearer {key}"));
+            }
+            let mut response = probe.call()?;
             ensure!(
                 response.status().is_success(),
                 "could not read LAMU model status"
@@ -253,10 +282,14 @@ fn model_action(base: &str, action: LamuAction, model: &str) -> Result<Value> {
                 .as_array()
                 .and_then(|models| models.iter().find(|entry| entry["id"] == model))
                 .with_context(|| format!("{model} is missing from LAMU's catalog"))?;
-            if entry["loaded"] == true {
+            if entry["loaded"] == true || entry["state"] == "loaded" {
                 break;
             }
-            if let Some(error) = entry["last_error"].as_str() {
+            if let Some(error) = entry["last_error"].as_str().or_else(|| {
+                entry
+                    .pointer("/last_failure/message")
+                    .and_then(Value::as_str)
+            }) {
                 return Err(anyhow!("LAMU could not load {model}: {error}"));
             }
             ensure!(

@@ -563,7 +563,8 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                                     <div class="provider-model-list muted">
                                         {provider.models.iter().map(|model| {
                                             let caps = format!(
-                                                "{}{}",
+                                                "{}{}{}",
+                                                model.knightlm_contract.map(|v| format!(" KnightLM v{v}")).unwrap_or_default(),
                                                 if model.vision { " vision" } else { "" },
                                                 model.context.map(|c| format!(" {c} ctx")).unwrap_or_default(),
                                             );
@@ -607,6 +608,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                             };
                             provider_write(add, provider_status, load_providers);
                         }>{move || i18n::t(&language.get(), "settings.add_provider")}</button>
+                        <button class="provider-preset-lamu" on:click=move |_| {
+                            provider_write(api::add_provider_preset("lamu"), provider_status, load_providers);
+                        }>{move || i18n::t(&language.get(), "settings.add_lamu")}</button>
                         <button class="provider-preset-knightlm" on:click=move |_| {
                             provider_write(api::add_provider_preset("knightlm"), provider_status, load_providers);
                         }>{move || i18n::t(&language.get(), "settings.add_knightlm")}</button>
@@ -1236,7 +1240,10 @@ fn provider_write<T: 'static>(
                 provider_status.set(String::new());
                 load_providers();
             }
-            Err(error) => provider_status.set(error),
+            Err(error) => {
+                load_providers();
+                provider_status.set(error);
+            }
         }
     });
 }
