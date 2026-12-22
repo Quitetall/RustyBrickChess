@@ -901,6 +901,24 @@ async fn failed_repair_keeps_the_last_checkpoint_and_rejects_same_size_tampering
         lock.lock().unwrap();
         assert!(rt.run_install().is_err());
         drop(lock);
+        #[cfg(target_os = "linux")]
+        {
+            // Fail the last write with ENOSPC without filling the host disk.
+            let next = root.join("installed.next");
+            std::os::unix::fs::symlink("/dev/full", &next).unwrap();
+            let err = rt.run_install().unwrap_err();
+            assert_eq!(
+                err.downcast_ref::<std::io::Error>().unwrap().kind(),
+                std::io::ErrorKind::StorageFull
+            );
+            std::fs::remove_file(next).unwrap();
+            assert_eq!(std::fs::read(&active).unwrap(), original);
+            assert_eq!(std::fs::read_dir(root.join("versions")).unwrap().count(), 1);
+            if common::fake_server_ready("fastapi, uvicorn") {
+                rt.start(&db()).expect("original survives disk exhaustion");
+                rt.stop();
+            }
+        }
         rt.run_install().unwrap();
         assert_eq!(std::fs::read(root.join("previous.json")).unwrap(), original);
         let current = std::fs::read(&active).unwrap();
