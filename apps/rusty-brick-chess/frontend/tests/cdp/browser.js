@@ -132,7 +132,12 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       () => evaluate(`document.querySelector("main")?.dataset.view === ${JSON.stringify(name)}`),
       "view did not open: " + name,
     );
-    const destination = name => click(`[data-destination="${name}"]`);
+    const destination = async name => {
+      // A restored workspace can replace the initial view. Drive the same
+      // interactive shell a user can click, including after a navigation.
+      await waitFor(() => evaluate('!!document.querySelector(".app:not([inert]) main")'), "workspace restoration did not settle");
+      await click(`[data-destination="${name}"]`);
+    };
     // A view through its hub, the way a person gets there.
     const open = async (group, name) => {
       await destination(group);
