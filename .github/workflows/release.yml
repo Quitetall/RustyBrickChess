@@ -189,6 +189,11 @@ jobs:
           mkdir -p "$out/frontend"
           cp apps/rusty-brick-chess/target/release/rusty-brick-chess "$out/"
           cp -r apps/rusty-brick-chess/frontend/public "$out/frontend/public"
+          python3 scripts/check_model_runtime_files.py
+          while IFS= read -r file || [ -n "$file" ]; do
+            case "$file" in ""|\#*) continue ;; esac
+            install -Dm644 "$file" "$out/model-runtime/$file"
+          done < packaging/model-runtime.files
           cat > "$out/README.txt" <<'TXT'
           RustyBrickChess web server (pre-alpha, Linux x86-64).
           Run ./rusty-brick-chess, then open http://127.0.0.1:8090 in a browser.

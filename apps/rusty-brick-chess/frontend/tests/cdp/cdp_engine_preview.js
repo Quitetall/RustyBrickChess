@@ -26,7 +26,8 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, watchFetc
   })()`);
   if (!settings) throw new Error("could not configure fixture engine");
   // Reload loads the fixture depth and engine settings through the app's normal path.
-  await evaluate("location.reload(); true");
+  await evaluate("window.beforePreviewReload = true; location.reload(); true");
+  await waitFor(() => evaluate('!window.beforePreviewReload && performance.getEntriesByType("navigation")[0]?.type === "reload"'), "engine settings reload did not complete");
   await view("home");
   await open("workbench", "database");
   await waitFor(() => evaluate(`!!document.querySelector('[data-game-id="${game}"]')`), "game not listed");
