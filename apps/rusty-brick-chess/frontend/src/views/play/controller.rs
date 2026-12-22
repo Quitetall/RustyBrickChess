@@ -29,6 +29,8 @@ pub(super) struct Play {
     /// Current while the Play view exists; async work checks it before
     /// touching the view again (its signals are gone once you leave).
     alive: Ticket,
+    detail_request: crate::latest::Latest,
+    list_request: crate::latest::Latest,
     pub(super) language: RwSignal<String>,
     pub(super) setup: Setup,
     pub(super) models: Models,
@@ -91,6 +93,8 @@ impl Play {
             ctx,
             tasks,
             alive,
+            detail_request: crate::latest::Latest::new(),
+            list_request: crate::latest::Latest::new(),
             language: ctx.settings.language,
             setup: Setup::load(),
             models: Models::new(tasks, ctx.settings.language),
@@ -143,8 +147,11 @@ impl Play {
     }
 
     pub(super) fn reload_list(self) {
+        let ticket = self.list_request.ticket();
         self.tasks.spawn(async move {
-            if let Ok(list) = ai_api::list_ai_matches().await {
+            if let Ok(list) = ai_api::list_ai_matches().await
+                && ticket.current()
+            {
                 self.matches.set(list);
             }
         });
@@ -170,11 +177,19 @@ impl Play {
     }
 
     fn load_detail(self, id: String) {
+        let ticket = self.detail_request.ticket();
         self.tasks.spawn(async move {
-            match ai_api::get_ai_match(&id).await {
+            let result = ai_api::get_ai_match(&id).await;
+            if !ticket.current() {
+                return;
+            }
+            match result {
                 Ok(value) => self.show(&id, value),
                 Err(error) => {
                     if self.on_board(&id) {
+                        if self.detail.get_untracked().is_none() {
+                            self.new_game();
+                        }
                         self.fail(&error);
                     }
                 }
@@ -534,6 +549,7 @@ impl Play {
     }
 
     pub(super) fn new_game(self) {
+        self.detail_request.cancel();
         self.set_selected.set(None);
         self.set_detail.set(None);
         self.last_config.set(None);

@@ -114,6 +114,14 @@ pub fn play(ctx: AppState) -> impl IntoView {
             </div>
             <aside class="play-panel" aria-label=move || i18n::t(&language.get(), "nav.play")>
                 {move || match play.detail.get() {
+                    None if play.selected.get().is_some() => view! {
+                        <div class="play-resuming">
+                            <p role="status">{move || i18n::t(&language.get(), "play.resuming")}</p>
+                            <button class="btn quiet play-leave" on:click=move |_| play.new_game()>
+                                {move || i18n::t(&language.get(), "play.new_game")}
+                            </button>
+                        </div>
+                    }.into_any(),
                     None => setup_panel(play).into_any(),
                     Some(payload) => {
                         play.shown(&payload);

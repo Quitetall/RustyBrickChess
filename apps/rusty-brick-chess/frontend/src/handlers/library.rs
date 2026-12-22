@@ -77,29 +77,43 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
             }
         });
         spawn_detached(async move {
-            if let Ok(list) = api::databases().await {
+            if let Ok(list) = api::databases().await
+                && ticket.current()
+            {
                 let open = open_database(&list);
                 db_list.set(list);
                 if let Some(open) = open {
                     keep_games_of(s, &open);
                 }
             }
-            if let Ok(s) = api::stats().await {
+            if let Ok(s) = api::stats().await
+                && ticket.current()
+            {
                 stats.set(s);
             }
-            if let Ok(a) = api::puzzle_attempts(8).await {
+            if let Ok(a) = api::puzzle_attempts(8).await
+                && ticket.current()
+            {
                 attempts.set(a);
             }
-            if let Ok(r) = api::repertoires().await {
+            if let Ok(r) = api::repertoires().await
+                && ticket.current()
+            {
                 reps.set(r);
             }
-            if let Ok(c) = api::collections().await {
+            if let Ok(c) = api::collections().await
+                && ticket.current()
+            {
                 collections.set(c);
             }
-            if let Ok(p) = api::players().await {
+            if let Ok(p) = api::players().await
+                && ticket.current()
+            {
                 players.set(p);
             }
-            if let Ok(e) = api::events().await {
+            if let Ok(e) = api::events().await
+                && ticket.current()
+            {
                 events.set(e);
             }
         });
@@ -183,6 +197,16 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
+    s.library.players.set(Vec::new());
+    s.library.events.set(Vec::new());
+    s.library.collections.set(Vec::new());
+    s.openings.reps.set(Vec::new());
+    s.puzzles.attempts.set(Vec::new());
+    s.settings.profile_player.set(String::new());
+    s.settings.database_epoch.update(|epoch| *epoch += 1);
+    s.settings.settings_loaded.set(false);
+    s.settings.pending_settings.set(None);
+    crate::load_settings(s);
     s.practice.practice_games.set(Vec::new());
     s.practice.practice_pick.set(0);
     // Until the list comes back, a game opened is recorded in the file named,

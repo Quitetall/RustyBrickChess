@@ -59,10 +59,10 @@ withProvider(Number(process.env.RBC_CDP_PROVIDER_PORT || 8100), reply, () => wit
   // Stop also ends a turn whose provider has gone quiet, and promptly.
   await send("stall please");
   await waitFor(async () => (await streaming()).includes("one chunk, then stalled"), "the stalled provider's first chunk did not show");
-  await clickText(".chat-input button", "Stop");
   const stopped = Date.now();
+  await clickText(".chat-input button", "Stop");
   await idle("Stop did not cancel a stalled provider stream");
-  assert.ok(Date.now() - stopped < 8000, "Stop took more than 8 seconds to cancel a stalled stream");
+  assert.ok(Date.now() - stopped < 2000, "Stop took more than 2 seconds to cancel a stalled stream");
 
   // Stop with a steer the turn never read gives it back to the box; it does
   // not start another turn.

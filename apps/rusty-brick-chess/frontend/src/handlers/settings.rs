@@ -39,7 +39,14 @@ pub(crate) fn persist_settings(s: AppState) -> impl Fn() + Copy + 'static {
         spawn_detached(async move {
             while let Some(settings) = pending_settings.get_untracked() {
                 pending_settings.set(None);
+                let database = s.settings.database_epoch.get_untracked();
                 let result = api::save_settings(&settings).await;
+                if database != s.settings.database_epoch.get_untracked() {
+                    continue;
+                }
+                if result.is_ok() {
+                    api::remember_settings(&settings);
+                }
                 if pending_settings.with_untracked(Option::is_some) {
                     continue;
                 }

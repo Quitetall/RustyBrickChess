@@ -153,6 +153,8 @@ pub struct SettingsState {
     /// Settings came from the server. Until they do, the signals hold
     /// defaults, and saving them would overwrite the saved settings.
     pub settings_loaded: RwSignal<bool>,
+    pub database_epoch: RwSignal<u64>,
+    pub load_request: crate::latest::Latest,
     pub custom_sets: RwSignal<Vec<api::PieceSet>>,
     pub piece_set_name: RwSignal<String>,
     pub piece_set_msg: RwSignal<String>,
@@ -203,6 +205,8 @@ impl SettingsState {
             pending_settings: RwSignal::new(None::<api::Settings>),
             saving_settings: RwSignal::new(false),
             settings_loaded: RwSignal::new(false),
+            database_epoch: RwSignal::new(0),
+            load_request: crate::latest::Latest::new(),
             custom_sets: RwSignal::new(Vec::<api::PieceSet>::new()),
             piece_set_name: RwSignal::new(String::new()),
             piece_set_msg: RwSignal::new(String::new()),

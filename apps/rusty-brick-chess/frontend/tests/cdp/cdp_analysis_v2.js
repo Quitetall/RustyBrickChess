@@ -25,7 +25,8 @@ withBrowser(async ({ command, evaluate, click, clickText, view, open, screenshot
     body:JSON.stringify({engine_path:${JSON.stringify(engine)}, depth:8}),
   }).then(response => response.ok)`);
   if (!configured) throw new Error("could not configure the engine");
-  await evaluate("location.reload(); true");
+  await evaluate("window.beforeAnalysisReload = true; location.reload(); true");
+  await waitFor(() => evaluate('!window.beforeAnalysisReload && performance.getEntriesByType("navigation")[0]?.type === "reload"'), "analysis reload did not complete");
   await view("home");
   await open("workbench", "database");
   await waitFor(() => evaluate(`!!document.querySelector('[data-game-id="${game}"]')`), "game not listed");
@@ -95,9 +96,9 @@ withBrowser(async ({ command, evaluate, click, clickText, view, open, screenshot
     await size(width, height);
     const fit = await evaluate(`(() => {
       const b = document.querySelector(".recorded-board .board").getBoundingClientRect();
-      return { overflow: document.documentElement.scrollWidth - innerWidth, right: b.right, width: b.width };
+      return { overflow: document.documentElement.scrollWidth - innerWidth, right: b.right, bottom: b.bottom, width: b.width };
     })()`);
-    if (fit.overflow > 0 || fit.right > width || fit.width < 200) throw new Error(`layout at ${width}x${height}: ${JSON.stringify(fit)}`);
+    if (fit.overflow > 0 || fit.right > width || fit.bottom > height + 1 || fit.width < 200) throw new Error(`layout at ${width}x${height}: ${JSON.stringify(fit)}`);
     await screenshot(`analysis-${width}x${height}`);
   }
   console.log("RBC_ANALYSIS_V2_PASS");

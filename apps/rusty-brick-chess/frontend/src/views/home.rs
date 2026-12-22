@@ -215,9 +215,10 @@ pub fn home(ctx: AppState) -> impl IntoView {
                                 .get()
                                 .into_iter()
                                 .map(|p| {
+                                    let selected_name = p.name.clone();
                                     let games = move || i18n::tn(&language.get(), p.games, "db.count_1", "db.count", &[]);
                                     view! {
-                                        <option value=p.name.clone()>
+                                        <option selected=move || profile_player.get() == selected_name value=p.name.clone()>
                                             {format!("{} ({})", p.name, games())}
                                         </option>
                                     }

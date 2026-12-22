@@ -872,3 +872,34 @@ kbd {
 @keyframes app-notice-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* Shown by the panic hook: the app no longer answers, so it sits above everything. */
 .crash-notice { position: fixed; inset: 0 0 auto 0; z-index: 1000; }
+
+/* Keep the board in view when the desktop rail becomes a horizontal menu. */
+@media (max-width: 1000px) {
+  .sidebar { align-items: center; gap: .25rem .6rem; padding: .45rem .75rem; }
+  .sidebar nav { flex: 1; align-items: center; min-width: 0; }
+  .sidebar .nav { padding: .45rem .5rem; gap: .35rem; }
+  .sidebar .subnav {
+    order: 1; display: flex; flex-basis: 100%; padding: 0; margin: 0;
+    overflow-x: auto; min-width: 0; white-space: nowrap;
+  }
+  .sidebar .subnav-item { padding: .3rem .55rem; }
+  .sidebar .brand span:last-child, .sidebar .cmd-hint kbd { display: none; }
+  .sidebar .side-boards[open] { order: 2; flex-basis: 100%; max-height: 25dvh; overflow: auto; }
+  .main { padding: .6rem .8rem; gap: .6rem; }
+  .boards { flex: none; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: .2rem 0; }
+  .boards > * { flex-shrink: 0; white-space: nowrap; }
+}
+@media (max-width: 700px) {
+  .sidebar .brand { display: none; }
+  .sidebar nav { flex-basis: 100%; justify-content: space-between; }
+  .sidebar .nav { flex-direction: column; gap: .2rem; font-size: .78rem; padding: .4rem .25rem; }
+  .sidebar .cmd-hint { margin-left: auto; }
+  .sidebar .side-boards { font-size: .85rem; }
+  .sidebar .subnav { justify-content: flex-start; }
+}
+.settings-row, .settings-form .row-btns { flex-wrap: wrap; }
+.settings-row > label { min-width: min(100%, 9rem); }
+.settings-card :is(input, select, textarea) { max-width: 100%; }
+.play-resuming { display: grid; justify-items: start; gap: 1rem; }
+.play-game .scoresheet { background: var(--bg); border-radius: var(--radius-s); padding: .4rem; }
+.play-game .match-actions { border-top: 1px solid var(--line); padding-top: .75rem; }

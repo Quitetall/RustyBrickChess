@@ -55,17 +55,17 @@ pub async fn save_ui_look(look: &str) -> Result<(), String> {
 }
 
 pub async fn get_settings() -> Result<Settings, String> {
-    let settings: Settings = get("/api/settings").json().await?;
-    HELD.set(held(&settings));
-    Ok(settings)
+    get("/api/settings").json().await
+}
+
+pub fn remember_settings(settings: &Settings) {
+    HELD.set(held(settings));
 }
 
 pub async fn save_settings(settings: &Settings) -> Result<Settings, String> {
     let saved = put("/api/settings", &to_send(settings, HELD.get()))
         .json()
         .await?;
-    // Not what the answer holds: it can have a value this page does not show.
-    HELD.set(held(settings));
     Ok(saved)
 }
 

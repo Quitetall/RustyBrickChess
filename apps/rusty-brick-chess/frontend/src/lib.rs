@@ -139,21 +139,7 @@ pub fn App() -> impl IntoView {
     // The startup load; every filter control reloads by itself.
     reload();
 
-    Effect::new(move |_| {
-        spawn_detached(async move {
-            let loaded = api::with_retries(api::get_settings).await;
-            if let Err(error) = &loaded {
-                let lang = language.get_untracked();
-                status.set(format!(
-                    "{} ({error})",
-                    i18n::t(&lang, "status.settings_unloaded")
-                ));
-            }
-            if let Ok(saved) = loaded {
-                state.settings.load(saved);
-            }
-        });
-    });
+    load_settings(state);
 
     Effect::new(move |_| {
         spawn_detached(async move {
@@ -262,6 +248,9 @@ pub fn App() -> impl IntoView {
     // it on the next load, so reopening the app returns to the same boards.
     let client = client_id();
     let client_for_restore = client.clone();
+    // Keep loading separate from permission to save. A failed restore must
+    // leave the workstation usable without overwriting the saved session.
+    let restoring = RwSignal::new(true);
     let resume_on_load = web_sys::window()
         .and_then(|window| window.performance())
         .and_then(|performance| {
@@ -439,6 +428,7 @@ pub fn App() -> impl IntoView {
                     i18n::t(&language.get_untracked(), "status.session_unloaded")
                 )),
             }
+            restoring.set(false);
         });
     });
 
@@ -619,7 +609,7 @@ pub fn App() -> impl IntoView {
         });
     });
 
-    global_keys(state);
+    global_keys(state, restoring);
 
     let home_view = move || views::home::home(state);
 
@@ -647,7 +637,7 @@ pub fn App() -> impl IntoView {
         {move || (views::text_mode::on().get() && tab.get() == Tab::Analysis).then(|| view! {
             <a class="skip-link" href="#text-move">{move || i18n::t(&language.get(), "text.skip")}</a>
         })}
-        <div class="app">
+        <div class="app" prop:inert=move || restoring.get() aria-busy=move || restoring.get().to_string()>
             <aside class="sidebar">
                 <div class="brand">
                     <span class="brand-mark" aria-hidden="true" inner_html=BRAND_MARK></span>
@@ -805,7 +795,7 @@ pub fn App() -> impl IntoView {
                 </button>
                 <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
             </aside>
-            <main class="main" id="app-main" tabindex="-1" data-view=move || tab_name(tab.get())>
+            <main class="main" id="app-main" tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
                 <header class="topbar">
                     <span class="status" aria-live="polite">{move || status.get()}</span>
                     // Writes waiting for a person, from the Assistant or an MCP client.
@@ -905,7 +895,7 @@ const BRAND_MARK: &str = r#"<svg viewBox="0 0 32 32" width="26" height="26"><rec
 /// The keys that work everywhere: the command bar, the shortcut sheet and the
 /// workspace tabs. Ctrl is the desktop app's key; a browser keeps Ctrl+T/W/1-9
 /// for itself, so Alt does the same there.
-fn global_keys(state: AppState) {
+fn global_keys(state: AppState, restoring: RwSignal<bool>) {
     let new_blank_tab = handlers::new_blank_tab(state);
     let request_close = handlers::request_close(state);
     let cycle = handlers::cycle_workspace(state);
@@ -915,6 +905,9 @@ fn global_keys(state: AppState) {
             return;
         }
         let key = ev.key();
+        if restoring.get_untracked() {
+            return;
+        }
         let ctrl = ev.ctrl_key() || ev.meta_key();
         let alt = ev.alt_key();
         let typing = focus::typing(&ev);
@@ -1018,4 +1011,27 @@ fn hub_pages(hub: Tab) -> &'static [Tab] {
         Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database],
         _ => &[],
     }
+}
+
+fn load_settings(state: AppState) {
+    let ticket = state.settings.load_request.ticket();
+    spawn_detached(async move {
+        let loaded = api::with_retries(api::get_settings).await;
+        if !ticket.current() {
+            return;
+        }
+        match loaded {
+            Ok(saved) => {
+                api::remember_settings(&saved);
+                state.settings.load(saved);
+            }
+            Err(error) => state.shell.status.set(format!(
+                "{} ({error})",
+                i18n::t(
+                    &state.settings.language.get_untracked(),
+                    "status.settings_unloaded"
+                )
+            )),
+        }
+    });
 }
