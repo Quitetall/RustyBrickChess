@@ -139,8 +139,23 @@ pub fn your_chess(ctx: AppState) -> impl IntoView {
         })
     });
     view! {
-        <h1 class="home-title">{move || page.tr("you.title")}</h1>
-        {move || hero(page, last.get())}
+        <div class="home-launch">
+            {move || hero(page, last.get())}
+            <div class="home-shortcuts">
+                <button data-home="puzzles" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Puzzles)>
+                    {crate::views::icons::icon("puzzles")}{move || page.tr("home.solve")}
+                </button>
+                <button on:click=move |_| crate::handlers::new_workspace(ctx)()>
+                    {crate::views::icons::icon("analysis")}{move || page.tr("home.new_analysis")}
+                </button>
+                <button on:click=move |_| {
+                    ctx.openings.opening_mode.set(crate::model::OpeningMode::Repertoire);
+                    crate::handlers::switch_tab(ctx)(Tab::Openings);
+                }>
+                    {crate::views::icons::icon("openings")}{move || page.tr("home.train")}
+                </button>
+            </div>
+        </div>
         {move || match page.you.get() {
             None => ().into_any(),
             Some(Err(error)) => view! { <p class="home-card" role="alert">{error}</p> }.into_any(),
@@ -163,17 +178,9 @@ fn hero(page: Page, last: Option<YourGame>) -> AnyView {
             return last_hero(page, last).into_any();
         }
         return view! {
-            <div class="home-card home-start">
-                <h2>{move || page.tr("you.start")}</h2>
-                <div class="home-actions">
-                    <button class="btn primary" data-home="play" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Play)>
-                        {move || page.tr("you.play")}
-                    </button>
-                    <button class="btn" data-home="puzzles" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Puzzles)>
-                        {move || page.tr("home.solve")}
-                    </button>
-                </div>
-            </div>
+            <button class="home-start" data-home="play" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Play)>
+                {crate::views::icons::icon("play")}{move || page.tr("you.play")}
+            </button>
         }
         .into_any();
     };
@@ -306,25 +313,26 @@ fn still_board(fen: String, side: &'static str) -> impl IntoView {
 /// None of the games are yours yet.
 fn nobody(page: Page) -> impl IntoView {
     view! {
-        <div class="home-card" data-home="nobody">
-            <h2>{move || page.tr("you.nobody")}</h2>
-            <p class="muted">{move || page.tr("you.nobody_sub")}</p>
-            <div class="home-actions">
-                <button
-                    class="btn"
-                    on:click=move |_| {
-                        let found = document().query_selector(".home details").ok().flatten();
-                        if let Some(details) = found
-                            && let Some(details) = details.dyn_ref::<web_sys::Element>()
+        <div class="home-hint" data-home="nobody">
+            <span class="muted">{move || page.tr("you.nobody_sub")}</span>
+            <button
+                class="home-link"
+                on:click=move |_| {
+                    let found = document().query_selector(".home details").ok().flatten();
+                    if let Some(details) = found
+                        && let Some(details) = details.dyn_ref::<web_sys::Element>()
+                    {
+                        let _ = details.set_attribute("open", "");
+                        if let Ok(Some(player)) = details.query_selector("#home-player")
+                            && let Some(field) = player.dyn_ref::<web_sys::HtmlElement>()
                         {
-                            let _ = details.set_attribute("open", "");
-                            details.scroll_into_view();
+                            let _ = field.focus();
                         }
                     }
-                >
-                    {move || page.tr("you.who")}
-                </button>
-            </div>
+                }
+            >
+                {move || page.tr("you.who")}
+            </button>
         </div>
     }
 }

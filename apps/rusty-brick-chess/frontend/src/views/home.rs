@@ -56,11 +56,7 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
 }
 
 pub fn home(ctx: AppState) -> impl IntoView {
-    let AccountsState {
-        account_import_max,
-        account_msg,
-        ..
-    } = ctx.accounts;
+    let account_msg = ctx.accounts.account_msg;
     let LibraryState {
         home_recent,
         players,
@@ -92,192 +88,154 @@ pub fn home(ctx: AppState) -> impl IntoView {
             }
         });
     });
-    let new_workspace = crate::handlers::new_workspace(ctx);
     let open_game = crate::handlers::open_game(ctx);
     let persist_settings = crate::handlers::persist_settings(ctx);
     let switch_tab = crate::handlers::switch_tab(ctx);
     view! {
         <section class="home">
+            <header class="home-heading">
+                <h1 class="home-title home-greeting">
+                    {move || i18n::tf(&language.get(), "home.welcome", &[("name", profile_name.get())])}
+                </h1>
+            </header>
             {crate::views::you::your_chess(ctx)}
-                <div class="panel">
-                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "home.recent")}</h2></div>
-                    <div class="table">
-                        <div class="row head">
-                            <span>"ID"</span>
-                            <span>{move || i18n::side(&language.get(), true)}</span>
-                            <span>{move || i18n::side(&language.get(), false)}</span>
-                            <span>{move || i18n::t(&language.get(), "db.result")}</span>
-                            <span>{move || i18n::t(&language.get(), "db.event")}</span>
-                        </div>
-                        {move || {
-                            home_recent
-                                .get()
-                                .into_iter()
-                                .map(|g| {
-                                    let summary = g.clone();
-                                    view! {
-                                        <button
-                                            class="row game"
-                                            data-game-id=g.id.to_string()
-                                            on:click=move |_| open_game(summary.clone())
-                                        >
-                                            <span>{g.id.to_string()}</span>
-                                            <span>{g.white}</span>
-                                            <span>{g.black}</span>
-                                            <span>{g.result}</span>
-                                            <span class="muted">{g.event.unwrap_or_default()}</span>
-                                        </button>
-                                    }
-                                })
-                                .collect_view()
-                        }}
+            <section class="home-card home-recent">
+                <div class="home-heading">
+                    <h2>{move || i18n::t(&language.get(), "home.recent")}</h2>
+                    <button class="home-link" on:click=move |_| switch_tab(Tab::Database)>
+                        {crate::views::icons::icon("database")}{move || i18n::t(&language.get(), "home.import")}
+                    </button>
+                </div>
+                <div class="table" hidden=move || home_recent.with(Vec::is_empty)>
+                    <div class="row head">
+                        <span>"ID"</span>
+                        <span>{move || i18n::side(&language.get(), true)}</span>
+                        <span>{move || i18n::side(&language.get(), false)}</span>
+                        <span>{move || i18n::t(&language.get(), "db.result")}</span>
+                        <span>{move || i18n::t(&language.get(), "db.event")}</span>
                     </div>
-                    <div class="muted">
-                        {move || {
-                            if home_recent.get().is_empty() {
-                                i18n::t(&language.get(), "home.no_games")
-                            } else {
-                                ""
-                            }
-                        }}
-                    </div>
-                </div>
-
-            <div class="panel">
-                <div class="panel-head"><h2>{move || i18n::t(&language.get(), "home.quick")}</h2></div>
-                <div class="row-btns">
-                    <button on:click=move |_| switch_tab(Tab::Database)>{move || i18n::t(&language.get(), "home.import")}</button>
-                    <button on:click=move |_| new_workspace()>{move || i18n::t(&language.get(), "home.new_analysis")}</button>
-                    <button on:click=move |_| switch_tab(Tab::Puzzles)>{move || i18n::t(&language.get(), "home.solve")}</button>
-                    <button on:click=move |_| {
-                        ctx.openings.opening_mode.set(crate::model::OpeningMode::Repertoire);
-                        switch_tab(Tab::Openings);
-                    }>{move || i18n::t(&language.get(), "home.train")}</button>
-                    <button on:click=move |_| switch_tab(Tab::Settings)>{move || i18n::t(&language.get(), "nav.settings")}</button>
-                </div>
-            </div>
-
-            <details class="panel">
-            <summary>{move || i18n::t(&language.get(), "home.profile_settings")}</summary>
-            <div class="home-hero">
-                <div>
-                    <div class="panel-sub">{move || i18n::t(&language.get(), "home.local_account")}</div>
-                    <h2 class="home-greeting">
-                        {move || i18n::tf(&language.get(), "home.welcome", &[("name", profile_name.get())])}
-                    </h2>
-                    <div class="muted">
-                        {move || i18n::t(&language.get(), "home.local_hint")}
-                    </div>
-                </div>
-                <div class="home-hero-actions">
-                    <input
-                        type="text"
-                        placeholder=move || i18n::t(&language.get(), "home.display_name")
-                        prop:value=move || profile_name.get()
-                        on:input=move |ev| profile_name.set(event_target_value(&ev))
-                    />
-                    <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "home.save_profile")}</button>
-                    <span class="status">{move || settings_status.get()}</span>
-                </div>
-            </div>
-
-            <div class="panel accounts">
-                <div class="panel-head"><h2>{move || i18n::t(&language.get(), "home.accounts")}</h2></div>
-                <div class="account-grid">
-                    {account_card(ctx, LICHESS, ctx.accounts.lichess_user_input, Some(ctx.accounts.lichess_token_input))}
-                    {account_card(ctx, CHESSCOM, ctx.accounts.chesscom_user_input, None)}
-                </div>
-                <div class="account-actions">
-                    <label>
-                        {move || i18n::t(&language.get(), "home.import_count")}
-                        <input
-                            type="number"
-                            min="1"
-                            max="500"
-                            prop:value=move || account_import_max.get().to_string()
-                            on:input=on_number_input(account_import_max)
-                            on:change=on_number_commit(account_import_max, 1, 500)
-                        />
-                    </label>
-                    <span class="muted">{move || account_msg.get()}</span>
-                </div>
-            </div>
-
-                <div class="panel">
-                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "home.profile")}</h2></div>
-                    <select
-                        prop:value=move || profile_player.get()
-                        on:change=move |ev| profile_player.set(event_target_value(&ev))
-                    >
-                        <option value="">{move || i18n::t(&language.get(), "home.choose_player")}</option>
-                        {move || {
-                            players
-                                .get()
-                                .into_iter()
-                                .map(|p| {
-                                    let selected_name = p.name.clone();
-                                    let games = move || i18n::tn(&language.get(), p.games, "db.count_1", "db.count", &[]);
-                                    view! {
-                                        <option selected=move || profile_player.get() == selected_name value=p.name.clone()>
-                                            {format!("{} ({})", p.name, games())}
-                                        </option>
-                                    }
-                                })
-                                .collect_view()
-                        }}
-                    </select>
-                    {move || match profile.get() {
-                        None => ().into_any(),
-                        Some(Err(error)) => view! { <div class="muted" role="alert">{error}</div> }.into_any(),
-                        Some(Ok(p)) => {
-                            let lang = language.get();
-                            let decided = p.wins + p.draws + p.losses;
-                            let games = i18n::tn(&lang, decided, "db.count_1", "db.count", &[]);
-                            view! {
-                                <div class="profile-card">
-                                    <div class="profile-name">{p.name.clone()}</div>
-                                    <div class="profile-record">
-                                        {i18n::tf(&lang, "home.record", &[
-                                            ("wins", p.wins.to_string()),
-                                            ("draws", p.draws.to_string()),
-                                            ("losses", p.losses.to_string()),
-                                        ])}
-                                    </div>
-                                    <div class="profile-score">
-                                        {i18n::tf(&lang, "home.score", &[
-                                            ("pct", format!("{:.1}", p.score_pct)),
-                                            ("games", games),
-                                        ])}
-                                    </div>
-                                    <div class="muted">
-                                        {i18n::tf(&lang, "home.sides", &[
-                                            ("white", p.as_white.to_string()),
-                                            ("black", p.as_black.to_string()),
-                                            ("unfinished", p.unfinished.to_string()),
-                                        ])}
-                                    </div>
-                                </div>
-                            }
-                            .into_any()
-                        }
+                    {move || {
+                        home_recent
+                            .get()
+                            .into_iter()
+                            .map(|g| {
+                                let summary = g.clone();
+                                view! {
+                                    <button
+                                        class="row game"
+                                        data-game-id=g.id.to_string()
+                                        on:click=move |_| open_game(summary.clone())
+                                    >
+                                        <span>{g.id.to_string()}</span>
+                                        <span>{g.white}</span>
+                                        <span>{g.black}</span>
+                                        <span>{g.result}</span>
+                                        <span class="muted">{g.event.unwrap_or_default()}</span>
+                                    </button>
+                                }
+                            })
+                            .collect_view()
                     }}
-                    <div class="row-btns">
-                        <button on:click=move |_| {
-                            persist_settings();
-                            // Fetches Your chess and the record above again for this player.
-                            profile_player.set(profile_player.get_untracked());
-                        }>{move || i18n::t(&language.get(), "home.use_account")}</button>
-                        <span class="status">{move || settings_status.get()}</span>
+                </div>
+                <p class="muted" hidden=move || !home_recent.with(Vec::is_empty)>
+                    {move || i18n::t(&language.get(), "you.nobody")}
+                </p>
+            </section>
+            <details class="home-profile">
+                <summary>{move || i18n::t(&language.get(), "home.profile_settings")}</summary>
+                <div class="home-local">
+                    <div class="home-hero">
+                        <label for="home-name">{move || i18n::t(&language.get(), "home.display_name")}</label>
+                        <div class="home-hero-actions">
+                            <input id="home-name"
+                                type="text"
+                                placeholder=move || i18n::t(&language.get(), "home.display_name")
+                                prop:value=move || profile_name.get()
+                                on:input=move |ev| profile_name.set(event_target_value(&ev))
+                            />
+                            <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "home.save_profile")}</button>
+                        </div>
                     </div>
-                    <div class="muted">
-                        {move || {
-                            if profile_player.get().trim().is_empty() {
-                                i18n::t(&language.get(), "home.pick_player")
-                            } else {
-                                ""
+                    <div class="home-player">
+                        <label for="home-player">{move || i18n::t(&language.get(), "home.profile")}</label>
+                        <select id="home-player"
+                            prop:value=move || profile_player.get()
+                            on:change=move |ev| profile_player.set(event_target_value(&ev))
+                        >
+                            <option value="">{move || i18n::t(&language.get(), "home.choose_player")}</option>
+                            {move || {
+                                players
+                                    .get()
+                                    .into_iter()
+                                    .map(|p| {
+                                        let selected_name = p.name.clone();
+                                        let games = move || i18n::tn(&language.get(), p.games, "db.count_1", "db.count", &[]);
+                                        view! {
+                                            <option selected=move || profile_player.get() == selected_name value=p.name.clone()>
+                                                {format!("{} ({})", p.name, games())}
+                                            </option>
+                                        }
+                                    })
+                                    .collect_view()
+                            }}
+                        </select>
+                        {move || match profile.get() {
+                            None => ().into_any(),
+                            Some(Err(error)) => view! { <div class="muted" role="alert">{error}</div> }.into_any(),
+                            Some(Ok(p)) => {
+                                let lang = language.get();
+                                let decided = p.wins + p.draws + p.losses;
+                                let games = i18n::tn(&lang, decided, "db.count_1", "db.count", &[]);
+                                view! {
+                                    <div class="profile-card">
+                                        <div class="profile-name">{p.name.clone()}</div>
+                                        <div class="profile-record">
+                                            {i18n::tf(&lang, "home.record", &[
+                                                ("wins", p.wins.to_string()),
+                                                ("draws", p.draws.to_string()),
+                                                ("losses", p.losses.to_string()),
+                                            ])}
+                                        </div>
+                                        <div class="profile-score">
+                                            {i18n::tf(&lang, "home.score", &[
+                                                ("pct", format!("{:.1}", p.score_pct)),
+                                                ("games", games),
+                                            ])}
+                                        </div>
+                                        <div class="muted">
+                                            {i18n::tf(&lang, "home.sides", &[
+                                                ("white", p.as_white.to_string()),
+                                                ("black", p.as_black.to_string()),
+                                                ("unfinished", p.unfinished.to_string()),
+                                            ])}
+                                        </div>
+                                    </div>
+                                }
+                                .into_any()
                             }
                         }}
+                        <div class="row-btns">
+                            <button on:click=move |_| {
+                                persist_settings();
+                                // Fetches Your chess and the record above again for this player.
+                                profile_player.set(profile_player.get_untracked());
+                            }>{move || i18n::t(&language.get(), "home.use_account")}</button>
+                        </div>
                     </div>
+                </div>
+                <div class="home-info">
+                    <span class="muted">{move || i18n::t(&language.get(), "home.local_hint")}</span>
+                    <span class="status" role="status">{move || settings_status.get()}</span>
+                    <button class="home-link" on:click=move |_| switch_tab(Tab::Settings)>
+                        {crate::views::icons::icon("settings")}{move || i18n::t(&language.get(), "nav.settings")}
+                    </button>
+                </div>
+                <div class="accounts">
+                    <div class="account-grid">
+                        {account_card(ctx, LICHESS, ctx.accounts.lichess_user_input, Some(ctx.accounts.lichess_token_input))}
+                        {account_card(ctx, CHESSCOM, ctx.accounts.chesscom_user_input, None)}
+                    </div>
+                    <span class="muted" role="status">{move || account_msg.get()}</span>
                 </div>
             </details>
         </section>
@@ -328,11 +286,31 @@ fn account_card(
 ) -> impl IntoView {
     let AccountsState {
         account_busy,
+        account_import_max,
         accounts,
         ..
     } = ctx.accounts;
     let SettingsState { language, .. } = ctx.settings;
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
+    let import_count = move || {
+        token.map(|_| {
+            view! {
+                <div class="account-actions">
+                    <label>
+                        {move || tr("home.import_count")}
+                        <input
+                            type="number"
+                            min="1"
+                            max="500"
+                            prop:value=move || account_import_max.get().to_string()
+                            on:input=on_number_input(account_import_max)
+                            on:change=on_number_commit(account_import_max, 1, 500)
+                        />
+                    </label>
+                </div>
+            }
+        })
+    };
     move || {
         let account =
             accounts.with(|list| list.iter().find(|a| a.provider == kind.provider).cloned());
@@ -370,6 +348,7 @@ fn account_card(
                             <span class="best">{username}</span>
                         </div>
                         <div class="muted">{about}</div>
+                        {import_count()}
                         <div class="row-btns">
                             <button
                                 disabled=move || account_busy.get()
@@ -391,6 +370,7 @@ fn account_card(
                     <div class="account-form">
                         <input
                             type="text"
+                            aria-label=move || tr(kind.user_key)
                             placeholder=move || tr(kind.user_key)
                             prop:value=move || user.get()
                             on:input=move |ev| user.set(event_target_value(&ev))
@@ -399,6 +379,7 @@ fn account_card(
                             <input
                                 type="text"
                                 autocomplete="off"
+                                aria-label=move || tr("home.token")
                                 placeholder=move || tr("home.token")
                                 prop:value=move || token.get()
                                 on:input=move |ev| token.set(event_target_value(&ev))
@@ -412,6 +393,7 @@ fn account_card(
                         </button>
                     </div>
                     <div class="muted">{move || tr(kind.hint_key)}</div>
+                    {import_count()}
                 </div>
             }
             .into_any(),

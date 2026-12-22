@@ -360,7 +360,7 @@ kbd {
 .main[data-view="home"] .workspaces { display: none; }
 .home-hero-game { grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
 .home-hero-game > div:last-child { display: grid; gap: .6rem; }
-.home-hero-game h2, .home-start h2 { font-family: var(--display); font-weight: var(--display-wt); font-size: clamp(1.5rem, 2.6vw, 2.2rem); line-height: 1.15; overflow-wrap: anywhere; }
+.home-hero-game h2 { font-family: var(--display); font-weight: var(--display-wt); font-size: clamp(1.5rem, 2.6vw, 2.2rem); line-height: 1.15; overflow-wrap: anywhere; }
 .home-solver { grid-template-columns: minmax(240px, 460px) minmax(0, 1fr); }
 .home-still, .home-solver-board { --board-max: 100%; min-width: 0; }
 .home-still { pointer-events: none; }

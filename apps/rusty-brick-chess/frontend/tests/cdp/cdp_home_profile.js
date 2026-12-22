@@ -1,8 +1,24 @@
 // RBCUI-SHELL-02. Home actions, display name persistence and recent games.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ command, evaluate, click, clickText, setField, destination, view }) => {
+withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, destination, view }) => {
   await view("home");
+  await waitFor(() => evaluate('!!document.querySelector(".home-hint")'), "Home did not load");
+  for (const width of [390,1180]) {
+    await command("Emulation.setDeviceMetricsOverride", {width,height:781,deviceScaleFactor:1,mobile:false});
+    if (!await evaluate('document.querySelectorAll(".home [data-home=puzzles]").length === 1 && !document.querySelector(".home .table").offsetHeight')) throw new Error("duplicate puzzle action or empty table");
+    await screenshot("home-empty-" + width);
+    await click(".home details summary");
+    await waitFor(() => evaluate('document.querySelector(".home details").open'), "profile did not open");
+    if (!await evaluate(`(() => {
+      const h = document.querySelector(".home");
+      return h.scrollWidth <= h.clientWidth + 1 && (innerWidth < 1000 || h.scrollHeight <= h.clientHeight + 1)
+        && [...h.querySelectorAll(".account-form input, .home-local select")].every(e => e.offsetWidth > 0 && e.getBoundingClientRect().right <= innerWidth);
+    })()`)) throw new Error("expanded Home exceeds available space at " + width);
+    await screenshot("home-profile-" + width);
+    await click(".home details summary");
+    await evaluate('document.querySelector(".home").scrollTop = 0');
+  }
   const game = await evaluate(`(async () => {
     const pgn = '[White "Recent fixture"]\\n[Black "Opponent"]\\n[Event "Parity event"]\\n[Result "*"]\\n\\n1. d4 *';
     const response = await fetch("/api/games", {
@@ -32,6 +48,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   ]) {
     await destination("home");
     await view("home");
+    if (page === "settings") await click(".home-profile summary");
     await clickText(".home button", label);
     await view(page);
     if (page === "openings") {

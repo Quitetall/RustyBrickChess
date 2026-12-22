@@ -1361,8 +1361,8 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     (
         "home.import_count",
-        "Games to import (Lichess)",
-        "Partidas a importar (Lichess)",
+        "Games to import",
+        "Partidas a importar",
     ),
     ("analysis.current_board", "Current board", "Tablero actual"),
     (
@@ -1652,11 +1652,7 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Chess.com username",
         "Usuario de Chess.com",
     ),
-    (
-        "home.token",
-        "Token reference: env var name or keyring:service/account (optional)",
-        "Referencia del token: variable de entorno o keyring:servicio/cuenta (opcional)",
-    ),
+    ("home.token", "Token reference", "Referencia del token"),
     ("clock.base", "Base seconds", "Segundos base"),
     (
         "clock.increment",
@@ -1960,13 +1956,13 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     (
         "you.nobody",
-        "Your games will show up here",
-        "Aquí aparecerán tus partidas",
+        "Play a game or import a PGN to see it here.",
+        "Juega una partida o importa un PGN para verlo aquí.",
     ),
     (
         "you.nobody_sub",
-        "After a game, press Review game. If your games are already in the Library, say which player you are.",
-        "Al terminar una partida, pulsa Revisar partida. Si tus partidas ya están en la biblioteca, indica qué jugador eres.",
+        "See your stats from imported games.",
+        "Consulta tus estadísticas de partidas importadas.",
     ),
     ("you.who", "Choose your player", "Elegir tu jugador"),
     ("you.last", "Last game", "Última partida"),
