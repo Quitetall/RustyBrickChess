@@ -1,0 +1,93 @@
+name: knightlm-tools
+
+# The knightlm-tools wheel (crates/cli/pyproject.toml): the knightlm binaries, the contract schemas
+# and the rules provenance, for the KnightLM research repository, which pins a released wheel.
+# A pull request that touches what goes into it builds and smoke-tests the wheel. A tag
+# `knightlm-tools-vX.Y.Z` (matching the version in crates/cli/pyproject.toml) also publishes it as
+# a GitHub release. Linux x86_64 only for now.
+on:
+  pull_request:
+    paths:
+      - "crates/cli/**"
+      - "crates/core/**"
+      - "crates/notation/**"
+      - "crates/engine/**"
+      - "crates/play/**"
+      - "crates/player/**"
+      - "crates/contract/schemas/**"
+      - "Cargo.lock"
+      - "scripts/build_knightlm_tools.sh"
+      - ".github/workflows/knightlm-tools.yml"
+  push:
+    tags:
+      - "knightlm-tools-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Tag matches the wheel version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          want="knightlm-tools-v$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/cli/pyproject.toml)"
+          test "$GITHUB_REF_NAME" = "$want" || { echo "tag $GITHUB_REF_NAME, pyproject says $want"; exit 1; }
+      - name: Copy the schemas and write rules.json
+        run: scripts/build_knightlm_tools.sh --prepare
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: "1.17.0"
+          target: x86_64-unknown-linux-gnu
+          manylinux: "2_28"
+          args: --release --locked -m crates/cli/Cargo.toml --out dist
+      - name: Smoke-test the wheel in a clean environment
+        run: |
+          python3 -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/pip install dist/*.whl
+          /tmp/wheel-venv/bin/python - <<'PY'
+          import json, subprocess
+          import knightlm_tools as k
+          rules = k.rules_revision()
+          assert not rules["dirty"] and len(rules["core_tree"]) == 40, rules
+          assert (k.schemas_dir() / "model_tools.json").is_file()
+          for name in ("knightlm", "knightlm-uci", "knightlm-match"):
+              assert k.binary(name).is_file(), name
+          out = subprocess.run([str(k.binary()), "--help"], capture_output=True, text=True, check=True).stdout
+          assert "position-facts" in out, out
+          print(k.__version__, json.dumps(rules))
+          PY
+          sha256sum dist/*.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: knightlm-tools-wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/knightlm-tools-v')
+    needs: wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: knightlm-tools-wheel
+          path: dist
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum ./*.whl > SHA256SUMS
+          gh release create "$TAG" ./*.whl SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --notes "The knightlm binaries, the contract schemas and the rules provenance as one Linux x86_64 wheel, for the KnightLM research repository. Pin it by URL and hash; see crates/cli/pyproject.toml." \
+            --latest=false
