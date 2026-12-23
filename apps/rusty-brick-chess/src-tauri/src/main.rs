@@ -90,10 +90,18 @@ fn main() {
             "new_window" => open_window(app),
             "open_browser" => open_in_browser(app),
             "reload" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.eval("window.location.reload()");
+                if let Some(window) = active_window(app) {
+                    let _ = window.reload();
                 }
             }
+            #[cfg(target_os = "linux")]
+            "close_window" => {
+                if let Some(window) = active_window(app) {
+                    let _ = window.close();
+                }
+            }
+            #[cfg(target_os = "linux")]
+            "quit" => app.exit(0),
             _ => {}
         })
         .build(tauri::generate_context!())
@@ -405,6 +413,16 @@ fn open_in_browser(app: &AppHandle) {
     }
 }
 
+/// A menu can temporarily take keyboard focus. In that case only fall back
+/// to a single remaining window, never close a different window by guess.
+fn active_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let mut windows = app.webview_windows().into_values();
+    if windows.len() == 1 {
+        return windows.next();
+    }
+    windows.find(|window| window.is_focused().unwrap_or(false))
+}
+
 fn focus_main(app: &AppHandle) {
     let window = app
         .get_webview_window("main")
@@ -459,10 +477,24 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&open_db)
         .separator()
         .item(&engine)
-        .separator()
-        .item(&PredefinedMenuItem::close_window(app, None)?);
-    if !cfg!(target_os = "macos") {
-        file = file.item(&PredefinedMenuItem::quit(app, None)?);
+        .separator();
+    // GTK renders the predefined Close and Quit entries disabled in muda 0.20.
+    #[cfg(target_os = "linux")]
+    {
+        let close = MenuItemBuilder::with_id("close_window", "Close Window")
+            .accelerator("Ctrl+W")
+            .build(app)?;
+        let quit = MenuItemBuilder::with_id("quit", "Quit")
+            .accelerator("Ctrl+Q")
+            .build(app)?;
+        file = file.item(&close).item(&quit);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        file = file.item(&PredefinedMenuItem::close_window(app, None)?);
+        if !cfg!(target_os = "macos") {
+            file = file.item(&PredefinedMenuItem::quit(app, None)?);
+        }
     }
     let edit = SubmenuBuilder::new(app, "Edit")
         .item(&PredefinedMenuItem::undo(app, None)?)
