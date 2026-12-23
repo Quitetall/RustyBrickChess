@@ -12,7 +12,7 @@ use leptos::prelude::*;
 pub struct Training {
     recent: RwSignal<Vec<Exercise>>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
-    pub start_puzzle: RwSignal<bool>,
+    pub start_puzzle: RwSignal<Option<api::Puzzle>>,
     pub import_csv: RwSignal<bool>,
     pub review: RwSignal<Option<i64>>,
     pub read_study: RwSignal<bool>,
@@ -37,7 +37,7 @@ impl Training {
         Self {
             recent: RwSignal::new(Vec::new()),
             puzzle_source: RwSignal::new(None),
-            start_puzzle: RwSignal::new(false),
+            start_puzzle: RwSignal::new(None),
             import_csv: RwSignal::new(false),
             review: RwSignal::new(None),
             read_study: RwSignal::new(false),
@@ -53,7 +53,7 @@ impl Training {
     }
     pub fn clear(self, ctx: AppState) {
         self.puzzle_source.set(None);
-        self.start_puzzle.set(false);
+        self.start_puzzle.set(None);
         self.import_csv.set(false);
         self.read_study.set(false);
         self.recent.set(vec![]);
@@ -154,7 +154,8 @@ enum Action {
     Mistakes,
 }
 
-fn launch(ctx: AppState, action: Action, reading: Option<&Reading>) {
+fn launch(ctx: AppState, action: Action, data: Option<&Data>) {
+    let reading = data.and_then(|d| d.reading.as_ref());
     let t = ctx.training;
     let o = ctx.openings;
     let target = match action {
@@ -199,7 +200,10 @@ fn launch(ctx: AppState, action: Action, reading: Option<&Reading>) {
                     "library"
                 },
             ));
-            t.start_puzzle.set(matches!(action, Action::Puzzle));
+            t.start_puzzle.set(
+                data.filter(|_| matches!(action, Action::Puzzle))
+                    .and_then(|d| d.puzzle.clone()),
+            );
             t.import_csv.set(matches!(action, Action::Import));
             Tab::Puzzles
         }
@@ -389,7 +393,7 @@ fn suggestion(ctx: AppState, data: &Data, lang: &str) -> Suggestion {
     }
 }
 
-pub(super) fn due_count(lang: &str, n: i64) -> String {
+fn due_count(lang: &str, n: i64) -> String {
     i18n::tn(lang, n, "train.one", "train.count", &[])
 }
 
@@ -453,9 +457,7 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
         });
     });
     let t = move |key: &'static str| move || i18n::t(&language.get(), key);
-    let go = move |a| {
-        data.with_untracked(|d| launch(ctx, a, d.as_ref().and_then(|d| d.reading.as_ref())))
-    };
+    let go = move |a| data.with_untracked(|d| launch(ctx, a, d.as_ref()));
     let cards = tabs.iter().map(|&tab| {
         let (ico,sub,shortcut,action)=match tab{
             Tab::Puzzles=>("puzzles","train.puzzles","train.mine",Action::Mistakes),

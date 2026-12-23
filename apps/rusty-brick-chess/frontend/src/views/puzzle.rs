@@ -47,6 +47,18 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
         puzzle_delta.set(None);
         puzzle_pgn.set(line_pgn(fen, &sans[..start.min(sans.len())], "standard"));
     };
+    let begin = move |p: api::Puzzle| {
+        let ucis: Vec<String> = p.moves.split_whitespace().map(str::to_owned).collect();
+        let sans: Vec<String> = p.moves_san.split_whitespace().map(str::to_owned).collect();
+        // With a setup move first, you answer it, so you play the other side.
+        let has_setup = ucis.len() > 1;
+        puzzle_orientation.set(side(white_to_move(&p.fen) != has_setup).into());
+        puzzle_solution.set(ucis);
+        puzzle_san.set(sans.clone());
+        restart(&p.fen, &sans, has_setup);
+        show_solution.set(false);
+        puzzle.set(Some(p));
+    };
     let puzzle_load = Latest::new();
     let load = move || {
         let theme = puzzle_theme.get_untracked();
@@ -59,19 +71,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 return;
             }
             match result {
-                Ok(Some(p)) => {
-                    let ucis: Vec<String> = p.moves.split_whitespace().map(str::to_owned).collect();
-                    let sans: Vec<String> =
-                        p.moves_san.split_whitespace().map(str::to_owned).collect();
-                    // With a setup move first, you answer it, so you play the other side.
-                    let has_setup = ucis.len() > 1;
-                    puzzle_orientation.set(side(white_to_move(&p.fen) != has_setup).into());
-                    puzzle_solution.set(ucis);
-                    puzzle_san.set(sans.clone());
-                    restart(&p.fen, &sans, has_setup);
-                    show_solution.set(false);
-                    puzzle.set(Some(p));
-                }
+                Ok(Some(p)) => begin(p),
                 Ok(None) => status.set(i18n::t(&language.get(), "status.m15").into()),
                 Err(e) => status.set(e),
             }
@@ -198,9 +198,9 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     let mine = Mine::new(ctx, tasks);
     let source = RwSignal::new(ctx.training.puzzle_source.get_untracked());
     ctx.training.puzzle_source.set(None);
-    if ctx.training.start_puzzle.get_untracked() {
-        ctx.training.start_puzzle.set(false);
-        load();
+    if let Some(p) = ctx.training.start_puzzle.get_untracked() {
+        ctx.training.start_puzzle.set(None);
+        begin(p);
     }
     // Open on your own mistakes when there are any left, else the library;
     // chosen once, so solving the last one does not move you.

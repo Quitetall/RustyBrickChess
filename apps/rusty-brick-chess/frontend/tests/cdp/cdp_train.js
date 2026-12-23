@@ -13,6 +13,12 @@ withBrowser(async ({ command, destination, view, evaluate, click, screenshot }) 
   await hub();
   await screenshot("train-empty");
   assert.equal(await evaluate('document.querySelectorAll(".train-tile").length'),4);
+  const preview=await evaluate('document.querySelector(".train-copy p").textContent');
+  await click(".train-start");
+  await view("puzzles");
+  await waitFor(()=>evaluate(`document.querySelector(".puzzle-now")?.textContent.includes(${JSON.stringify(preview.split(" · ")[0])})`),"preview opened a different puzzle");
+  await click(".trainer-back");
+  await view("train");
   await click("[data-train-link=puzzles]");
   await view("puzzles");
   await waitFor(()=>evaluate('!!document.querySelector("[data-exercise=mistake]")'),"mistake shortcut");
@@ -21,6 +27,9 @@ withBrowser(async ({ command, destination, view, evaluate, click, screenshot }) 
   await view("practice");
   await waitFor(()=>evaluate('!!document.querySelector("[data-exercise=spar]")'),"sparring shortcut");
   await destination("home");
+  await evaluate("window.beforeReload = true");
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!window.beforeReload && !!document.querySelector(".home")'),"home did not reload");
   const id=await evaluate(`(async()=>{
     const post=(p,b)=>fetch(p,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json());
     const r=await post("/api/repertoires",{name:"Italian Game",color:"white"});
