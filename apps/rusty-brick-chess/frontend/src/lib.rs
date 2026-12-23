@@ -620,17 +620,34 @@ pub fn App() -> impl IntoView {
     });
 
     global_keys(state, restoring);
+    let nav = state.nav;
+    let rail = move || nav.state(state);
+    let label = move || {
+        i18n::t(
+            &language.get(),
+            if rail() == "expanded" {
+                "rail.collapse"
+            } else {
+                "rail.expand"
+            },
+        )
+    };
+    Effect::new(move |_| {
+        tab.track();
+        nav.focus.set(false);
+    });
 
     view! {
         <a class="skip-link" href="#app-main">{move || i18n::t(&language.get(), "a11y.skip")}</a>
         {move || (views::text_mode::on().get() && tab.get() == Tab::Analysis).then(|| view! {
             <a class="skip-link" href="#text-move">{move || i18n::t(&language.get(), "text.skip")}</a>
         })}
-        <div class="app" prop:inert=move || restoring.get() aria-busy=move || restoring.get().to_string()>
-            <aside class="sidebar">
+        <div class="app" data-rail=rail class:focused=move ||nav.focus.get() prop:inert=move || restoring.get() aria-busy=move || restoring.get().to_string()>
+            <aside class="sidebar" id="application-navigation">
                 <div class="brand">
                     <span class="brand-mark" aria-hidden="true" inner_html=BRAND_MARK></span>
                     <span>"RustyBrickChess"</span>
+                    <button class="rail-toggle" aria-controls="application-navigation" aria-expanded=move ||(rail()=="expanded").to_string() title=label aria-label=label on:click=move |_|nav.toggle(state)>{views::icons::icon("sidebar")}</button>
                 </div>
                 <nav aria-label=move || i18n::t(&language.get(), "nav.sections")>
                     {[Tab::Home, Tab::Play, Tab::Train, Tab::Workbench, Tab::Settings]
@@ -641,6 +658,8 @@ pub fn App() -> impl IntoView {
                                     class=move || if active_destination() == destination { "nav active" } else { "nav" }
                                     aria-current=move || (active_destination() == destination).then_some("page")
                                     data-destination=tab_name(destination)
+                                    title=move || i18n::t(&language.get(),destination.label())
+                                    aria-label=move || i18n::t(&language.get(),destination.label())
                                     on:click=move |_| switch_tab(destination)
                                 >
                                     {views::icons::icon(match destination {
@@ -676,8 +695,8 @@ pub fn App() -> impl IntoView {
                 // The board tree: every workspace and the boards it holds, so a
                 // board can be reached without first switching to its tab.
                 <details class="side-boards">
-                    <summary class="side-boards-title">
-                        {move || i18n::t(&language.get(), "boards.label")}
+                    <summary class="side-boards-title" title=move ||i18n::t(&language.get(),"boards.label")>
+                        {views::icons::icon("analysis")}<span>{move || i18n::t(&language.get(), "boards.label")}</span>
                     </summary>
                     <ul class="board-tree">
                         {move || {
@@ -774,7 +793,7 @@ pub fn App() -> impl IntoView {
                     </details>
                 </details>
                 <button
-                    class="cmd-hint"
+                    class="cmd-hint" title=move || i18n::t(&language.get(), "cmd.label")
                     aria-label=move || i18n::t(&language.get(), "cmd.label")
                     on:click=move |_| state.shell.palette_open.set(true)
                 >
@@ -785,6 +804,9 @@ pub fn App() -> impl IntoView {
                 <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
             </aside>
             <main class="main" id="app-main" data-screen=move || views::screens::current(state).key() tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
+                <button class="rail-restore" hidden=move || rail()!="hidden" aria-label=label title=label on:click=move |_|{
+                    if nav.focus.get_untracked(){nav.focus.set(false)}else{nav.toggle(state)}
+                }>{views::icons::icon("sidebar")}</button>
                 <header class="topbar">
                     <span class="status" aria-live="polite">{move || status.get()}</span>
                     // Writes waiting for a person, from the Assistant or an MCP client.
@@ -877,6 +899,20 @@ fn global_keys(state: AppState, restoring: RwSignal<bool>) {
         }
         if key == "Escape" && state.shell.tab_menu.get_untracked().is_some() {
             state.shell.tab_menu.set(None);
+            return;
+        }
+        if key == "Escape" && state.nav.focus.get_untracked() {
+            state.nav.focus.set(false);
+            ev.prevent_default();
+            return;
+        }
+        if ctrl && !alt && !typing && state.nav.shortcut(&key) {
+            ev.prevent_default();
+            if ev.shift_key() {
+                state.nav.focus.update(|v| *v = !*v)
+            } else {
+                state.nav.toggle(state)
+            }
             return;
         }
         let plain = !ctrl && !alt;

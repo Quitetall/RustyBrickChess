@@ -71,3 +71,191 @@ pub fn settings(ctx: AppState, engines: bool, body: impl IntoView) -> impl IntoV
         </section>
     }
 }
+
+use crate::{model::tab_name, store};
+use std::collections::BTreeMap;
+
+const MODES: [&str; 4] = ["auto", "expanded", "compact", "hidden"];
+const MODE: &str = "rbc.sidebar.mode";
+const OVERRIDES: &str = "rbc.sidebar.screens";
+
+#[derive(Clone, Copy)]
+pub struct Navigation {
+    mode: RwSignal<String>,
+    overrides: RwSignal<BTreeMap<String, String>>,
+    pub focus: RwSignal<bool>,
+    shortcut: RwSignal<String>,
+}
+impl Navigation {
+    pub(super) fn new() -> Self {
+        Self {
+            mode: RwSignal::new(
+                store::get(MODE)
+                    .filter(|s| MODES.contains(&s.as_str()))
+                    .unwrap_or_else(|| "auto".into()),
+            ),
+            overrides: RwSignal::new(store::get_json(OVERRIDES).unwrap_or_default()),
+            focus: RwSignal::new(false),
+            shortcut: RwSignal::new(
+                store::get("rbc.sidebar.key").unwrap_or_else(|| "b".to_owned()),
+            ),
+        }
+    }
+    fn scope(ctx: AppState) -> &'static str {
+        match ctx.shell.tab.get() {
+            Tab::Play if ctx.shell.play_match_id.with(Option::is_some) => "match",
+            Tab::Practice
+                if ctx.practice.practice_mode.get() == crate::model::PracticeMode::Engine =>
+            {
+                "competition"
+            }
+            Tab::Openings if ctx.openings.rep_card.with(Option::is_some) => "recall",
+            Tab::Analysis
+                if ctx
+                    .analysis
+                    .detailed_workspaces
+                    .with(|set| set.contains(&ctx.shell.active_ws.get())) =>
+            {
+                "detailed"
+            }
+            tab => tab_name(tab),
+        }
+    }
+    pub fn state(self, ctx: AppState) -> String {
+        if self.focus.get() {
+            return "hidden".into();
+        }
+        let mode = self.mode.get();
+        if mode != "auto" {
+            return mode;
+        }
+        let scope = Self::scope(ctx);
+        self.overrides
+            .with(|map| {
+                map.get(scope)
+                    .filter(|s| MODES[1..].contains(&s.as_str()))
+                    .cloned()
+            })
+            .unwrap_or_else(|| {
+                match scope {
+                    "match" | "analysis" | "detailed" | "review" | "practice" | "study"
+                    | "openings" | "puzzles" | "assistant" | "compare" | "recall" => "compact",
+                    _ => "expanded",
+                }
+                .to_owned()
+            })
+    }
+    fn set(self, mode: String) {
+        store::set(MODE, &mode);
+        self.mode.set(mode);
+        self.focus.set(false);
+    }
+    pub fn toggle(self, ctx: AppState) {
+        let next = if self.state(ctx) == "expanded" {
+            "compact"
+        } else {
+            "expanded"
+        };
+        self.focus.set(false);
+        if self.mode.get_untracked() == "auto" {
+            self.overrides.update(|map| {
+                map.insert(Self::scope(ctx).into(), next.into());
+                store::set_json(OVERRIDES, map);
+            });
+        } else {
+            self.set(next.into())
+        }
+    }
+    pub fn shortcut(self, key: &str) -> bool {
+        self.shortcut
+            .with_untracked(|s| key.eq_ignore_ascii_case(s))
+    }
+}
+pub fn preferences(ctx: AppState) -> impl IntoView {
+    let nav = ctx.nav;
+    let t = move |key: &'static str| move || i18n::t(&ctx.settings.language.get(), key);
+    view! {
+        <label>{t("rail.label")}
+            <select class="rail-mode" prop:value=move ||nav.mode.get() on:change=move |ev|{
+                nav.overrides.set(BTreeMap::new());
+                store::remove(OVERRIDES);
+                nav.set(event_target_value(&ev));
+            }>
+                {MODES.into_iter().zip(["rail.auto","rail.expanded","rail.compact","rail.hidden"]).map(|(mode,key)|view!{
+                    <option value=mode>{t(key)}</option>
+                }).collect_view()}
+            </select>
+        </label>
+        <label>{t("rail.shortcut")}
+            <select class="rail-key" prop:value=move ||nav.shortcut.get() on:change=move |ev|{
+                let key=event_target_value(&ev);
+                store::set("rbc.sidebar.key",&key);
+                nav.shortcut.set(key);
+            }>
+                {["b","j","y"].into_iter().map(|key|view!{<option value=key>{format!("Ctrl + {}",key.to_uppercase())}</option>}).collect_view()}
+                <option value="off">{t("rail.off")}</option>
+            </select>
+        </label>
+        <button class="rail-reset" on:click=move |_|{nav.overrides.set(BTreeMap::new());store::remove(OVERRIDES);nav.set("auto".into())}>{t("rail.reset")}</button>
+    }
+}
+
+/// Both separators share the same bounds for pointer and keyboard input.
+/// Only save the completed gesture, never every intermediate pointer event.
+#[derive(Clone, Copy)]
+pub struct Split {
+    pub left: RwSignal<bool>,
+    pub right: RwSignal<bool>,
+    widths: RwSignal<[i32; 2]>,
+    key: &'static str,
+}
+impl Split {
+    pub fn new(key: &'static str) -> Self {
+        let [left, right] = store::get_json(key).unwrap_or([258i32, 360i32]);
+        Self {
+            left: RwSignal::new(true),
+            right: RwSignal::new(true),
+            widths: RwSignal::new([left.clamp(210, 420), right.clamp(270, 540)]),
+            key,
+        }
+    }
+    pub fn style(self) -> String {
+        let [a, b] = self.widths.get();
+        format!("--left-size:{a}px;--right-size:{b}px")
+    }
+    pub fn grip(
+        self,
+        index: usize,
+        label: impl Fn() -> &'static str + Copy + Send + 'static,
+    ) -> impl IntoView {
+        let start = StoredValue::new(None::<(i32, i32)>);
+        let (lo, hi, sign) = if index == 0 {
+            (210, 420, 1)
+        } else {
+            (270, 540, -1)
+        };
+        let resize = move |v: i32| self.widths.update(|w| w[index] = v.clamp(lo, hi));
+        let save = move || store::set_json(self.key, &self.widths.get_untracked());
+        view! {
+            <div class="split-grip" data-grip=index role="separator" tabindex="0" aria-orientation="vertical"
+                aria-label=label title=label aria-valuemin=lo aria-valuemax=hi aria-valuenow=move ||self.widths.get()[index]
+                on:pointerdown=move |e|{
+                    use wasm_bindgen::JsCast;
+                    if let Some(el)=e.current_target().and_then(|v|v.dyn_into::<web_sys::Element>().ok()){
+                        let _=el.set_pointer_capture(e.pointer_id());
+                        start.set_value(Some((e.client_x(),self.widths.get_untracked()[index])));
+                    }
+                }
+                on:pointermove=move |e|if let Some((x,w))=start.get_value(){resize(w+sign*(e.client_x()-x))}
+                on:lostpointercapture=move |_|{start.set_value(None);save()}
+                on:keydown=move |e|{
+                    let delta=match e.key().as_str(){"ArrowLeft"=>-12,"ArrowRight"=>12,_=>return};
+                    e.prevent_default();
+                    resize(self.widths.get_untracked()[index]+sign*delta);
+                    save();
+                }
+                on:dblclick=move |_|{resize([258,360][index]);save()}
+            ></div>
+        }
+    }
+}

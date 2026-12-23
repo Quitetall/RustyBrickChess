@@ -14,6 +14,7 @@ mod moves;
 mod notes;
 mod position;
 mod practice;
+mod workspace;
 
 use crate::latest::{Latest, Tasks, spawn_detached};
 use leptos::prelude::*;
@@ -26,6 +27,10 @@ use moves::Notes;
 /// The page's state, which its parts share.
 #[derive(Clone, Copy)]
 struct Page {
+    narrow: RwSignal<bool>,
+    split: super::layouts::Split,
+    inspector: RwSignal<&'static str>,
+    filter: RwSignal<String>,
     ctx: AppState,
     tasks: Tasks,
     /// Every study as the server last listed it: the one copy of each study's
@@ -55,6 +60,7 @@ struct Page {
     board: RwSignal<Option<api::Board>>,
     board_moves: RwSignal<Vec<String>>,
     board_arrows: RwSignal<Vec<brick_chess::Shape>>,
+    board_fen: RwSignal<String>,
     board_ply: RwSignal<usize>,
     goto_ply: RwSignal<Option<usize>>,
     /// The selected board's content and revision, for comments, marks and shapes.
@@ -78,7 +84,36 @@ pub fn study(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let studies = RwSignal::new(Vec::new());
     let study_id = ctx.shell.study_id;
+    let split = super::layouts::Split::new("rbc.study.split");
+    // A narrow workspace opens its index as a drawer, initially closed.
+    // Only reset on crossing the threshold, never during a pane drag.
+    let narrow = RwSignal::new(false);
+    let measure = move || {
+        let width = window()
+            .inner_width()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1280.);
+        let chrome = match ctx.nav.state(ctx).as_str() {
+            _ if width <= 1000. => 26.,
+            "expanded" => 258.,
+            "compact" => 88.,
+            _ => 66.,
+        };
+        let small = width - chrome <= 990.;
+        if small != narrow.get_untracked() {
+            narrow.set(small);
+            split.left.set(!small);
+        }
+    };
+    Effect::new(move |_| measure());
+    let listen = window_event_listener(leptos::ev::resize, move |_| measure());
+    on_cleanup(move || listen.remove());
     let page = Page {
+        narrow,
+        split,
+        inspector: RwSignal::new("lesson"),
+        filter: RwSignal::new(String::new()),
         ctx,
         tasks,
         studies,
@@ -100,6 +135,7 @@ pub fn study(ctx: AppState) -> impl IntoView {
         board: RwSignal::new(None),
         board_moves: RwSignal::new(Vec::new()),
         board_arrows: RwSignal::new(Vec::new()),
+        board_fen: RwSignal::new(String::new()),
         board_ply: RwSignal::new(0),
         goto_ply: RwSignal::new(None),
         move_notes: Notes::new(ctx.shell.status),
@@ -118,6 +154,10 @@ pub fn study(ctx: AppState) -> impl IntoView {
     Effect::new(move |before: Option<Option<String>>| {
         let id = study_id.get();
         if before.is_some_and(|before| before != id) {
+            page.filter.set(String::new());
+            if narrow.get_untracked() {
+                split.left.set(false);
+            }
             page.chapters.set(Vec::new());
             page.progress.set(Vec::new());
             page.active_chapter.set(None);
@@ -128,11 +168,20 @@ pub fn study(ctx: AppState) -> impl IntoView {
     });
 
     view! {
-        <div class="study-view" data-layout="advanced-board" data-study-mode=move || if page.practising.get() {"practice"} else if page.preview.get() {"read"} else {"edit"}>
-            {rail(page)}
-            {chapters::column(page)}
+        <div class="study-view split-workspace" data-layout="advanced-board"
+            style=move ||split.style()
+            class:without-left=move ||!split.left.get() && page.shown.with(Option::is_some)
+            class:without-right=move ||!split.right.get() && !page.practising.get()
+            class:has-study=move ||page.shown.with(Option::is_some)
+            data-inspector=move ||page.inspector.get() data-study-mode=move || if page.practising.get() {"practice"} else if page.preview.get() {"read"} else {"edit"}>
+            {workspace::toolbar(page)}
+            <div class="study-index">
+                {rail(page)}
+                {chapters::column(page)}
+            </div>
+            {split.grip(0,move ||page.t("study.resize_left"))}
             {board::column(page)}
-            {notes::column(page)}
+            {split.grip(1,move ||page.t("study.resize_right"))}
         </div>
     }
 }
@@ -335,7 +384,8 @@ fn rail(page: Page) -> impl IntoView {
                     let selected = move || study_id.get().as_deref() == Some(id.as_str());
                     view! {
                         <li
-                            class="study-row"
+                            class="study-row" tabindex="0"
+                            on:keydown=move |e|{use wasm_bindgen::JsCast;if e.key()=="Enter" && let Some(el)=e.current_target().and_then(|v|v.dyn_into::<web_sys::HtmlElement>().ok()){el.click()}}
                             class:selected=selected
                             on:click={
                                 let id = study.id.clone();

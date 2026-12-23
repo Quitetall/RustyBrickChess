@@ -21,12 +21,15 @@ withBrowser(async ctx => {
   await opponent("person");
   const id = await start();
   await expect(".match-resign");
+  await waitFor(()=>evaluate('document.querySelector(".app").dataset.rail==="compact"'),"sidebar did not retract");
+  const liveWidth=await board();
+  if (liveWidth < width) throw Error("Retracting the sidebar shrank the board");
   for (const [i,uci] of ["e2e4","d7d5","e4d5"].entries()) {
     await move(uci.slice(0,2),uci.slice(2));
     await expect('[data-match-ply="'+(i+1)+'"]');
   }
   await expect(".player-bar.bottom .seat-plus");
-  if (await text(".seat-plus") !== "+1" || await board() !== width) throw Error("Material or board geometry");
+  if (await text(".seat-plus") !== "+1" || await board() !== liveWidth) throw Error("Material or board geometry");
   if (!(await text(".play-meta")).includes("5+3")) throw Error("Time control is not in minutes " + await text(".play-meta") + " in game header");
   await screenshot("game");
   await click("[data-replay=prev]");

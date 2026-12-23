@@ -49,12 +49,14 @@ pub(super) fn column(page: Page) -> impl IntoView {
     let refused = RwSignal::new(false);
     // Set by a move played by hand, until the line it made is taken.
     let played = StoredValue::new(false);
+    let board_options = RwSignal::new(false);
     Effect::new(move |_| {
         board_tick.track();
         refused.set(false);
         played.set_value(false);
         let ticket = board_load.ticket();
         let Some(id) = active_board.get() else {
+            page.board_fen.set(String::new());
             board.set(None);
             board_moves.set(Vec::new());
             board_arrows.set(Vec::new());
@@ -85,6 +87,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                     let continuing = requested
                         .is_some_and(|(id, rev)| id == loaded.id && rev == loaded.revision);
                     practising.set(continuing && !moves.is_empty());
+                    page.inspector.set("lesson");
                     if page.ctx.shell.study_hub.get_untracked() == crate::model::Tab::Train {
                         training.touch(crate::views::trainer::Exercise::Chapter);
                     }
@@ -140,7 +143,8 @@ pub(super) fn column(page: Page) -> impl IntoView {
             goto_ply.set(Some(at));
             return;
         }
-        if notes_locked() {
+        if notes_locked() || page.preview.get_untracked() {
+            page.split.right.set(true);
             refused.set(true);
             put_back();
             return;
@@ -182,6 +186,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
                     let frozen = page.frozen(published);
                     view! {
                         <div class="board-strip">
+                            <button class="study-options" title=move ||t("board.tools") aria-label=move ||t("board.tools")
+                                aria-expanded=move ||board_options.get().to_string()
+                                on:click=move |_|board_options.update(|v|*v = !*v)>{crate::views::icons::icon("settings")}</button>
                             // Only the strip follows a chapters load: the board
                             // below, its position and a practice run stay.
                             {move || {
@@ -259,16 +266,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             >{move || t("study.set_primary")}</button>
                         </div>
                         {position::field(page, new_board_fen, frozen)}
-                        {move || refused.get().then(|| view! {
-                            <p class="study-refusal" role="alert">
-                                {move || t("study.moves_refused")}
-                                " "
-                                <button type="button" class="study-refusal-copy" on:click=move |_| page.copy_open_study()>
-                                    {move || t("study.copy")}
-                                </button>
-                            </p>
-                        })}
-                        <div class="study-board-slot">
+                        <div class="study-board-slot" class:show-tools=move ||board_options.get()>
                             {move || match board.get() {
                                 Some(loaded) => {
                                     let for_pgn = loaded.clone();
@@ -294,6 +292,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                                 restore.track();
                                                 crate::board::pgn_for(&for_pgn, &board_moves.get())
                                             })
+                                            interaction_disabled=Signal::derive(move ||page.preview.get())
                                             on_move=Callback::new(move |_| played.set_value(true))
                                             on_moves=Callback::new(move |(line, _): (Vec<String>, String)| {
                                                 if played.get_value() {
@@ -303,6 +302,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                             })
                                             title=Signal::derive(move || title.clone())
                                             goto=Signal::derive(move || goto_ply.get())
+                                            on_position=Callback::new(move |fen| page.board_fen.set(fen))
                                             on_ply=Callback::new(move |ply| board_ply.set(ply))
                                             shapes=Signal::derive(move || {
                                                 let mut shapes = board_arrows.get();
@@ -310,7 +310,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                                 shapes
                                             })
                                             on_shape=Callback::new(move |shape| {
-                                                if !notes_locked() {
+                                                if !notes_locked() && !page.preview.get_untracked() {
                                                     let at = board_ply.get_untracked();
                                                     move_notes.change(|c| study_moves::toggle_shape(c, at, shape));
                                                 }
@@ -324,6 +324,21 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     <p class="board-hint">{t("study.no_board")}</p>
                                 }.into_any(),
                             }}
+                            <aside class="study-inspector" hidden=move ||practising.get()>
+                            {super::workspace::inspector(page)}
+                        {move || refused.get().then(|| view! {
+                            <p class="study-refusal" role="alert">
+                                {move || t("study.moves_refused")}
+                                " "
+                                <button type="button" class="study-refusal-copy" on:click=move |_| page.copy_open_study()>
+                                    {move || t("study.copy")}
+                                </button>
+                            </p>
+                        })}
+
+                            <div class="study-content">
+                            {super::notes::column(page)}
+                            {super::workspace::current_note(page)}
                             <ol class="move-tree">
                                 {move || {
                                     let moves = board_moves.get();
@@ -403,13 +418,19 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     }).collect_view()
                                 }}
                             </ul>
+                            </div>
+                            </aside>
+                            <div class="study-actions">
                             <button
                                 type="button"
                                 class="study-practise"
                                 aria-pressed=move || practising.get().to_string()
                                 disabled=move || board_moves.with(Vec::is_empty)
                                 on:click=move |_| {
+                                    page.split.right.set(true);
+                                    page.inspector.set("lesson");
                                     training.chapter.set(None);
+                                    if practising.get_untracked(){page.preview.set(false);}
                                     practising.update(|p| *p = !*p)
                                 }
                             >
@@ -428,6 +449,8 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             >
                                 {move || t("study.open_board")}
                             </button>
+                            {super::workspace::next(page)}
+                            </div>
                         </div>
                     }.into_any()
                 }

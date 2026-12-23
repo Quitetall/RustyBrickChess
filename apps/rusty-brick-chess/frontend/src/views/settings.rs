@@ -178,6 +178,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                                 .collect_view()}
                         </select>
                     </label>
+                    {super::layouts::preferences(ctx)}
                 </section>
                 <section class="settings-card look">
                     <h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3>

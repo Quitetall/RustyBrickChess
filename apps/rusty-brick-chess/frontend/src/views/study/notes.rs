@@ -34,7 +34,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             <span>{move || t("study.notes")}</span>
                             <button
                                 class="notes-preview-toggle"
-                                on:click=move |_| preview.update(|on| *on = !*on)
+                                on:click=move |_| {page.inspector.set("lesson"); preview.update(|on| *on = !*on)}
                             >
                                 {move || if preview.get() { t("study.edit") } else { t("study.preview") }}
                             </button>

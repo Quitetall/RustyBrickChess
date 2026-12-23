@@ -56,6 +56,7 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
 
     view! {
         <div class="workspaces" role="tablist" aria-label=move || tr("ws.label")>
+            <button class="focus-mode" title=move ||tr("rail.focus") aria-label=move ||tr("rail.focus") aria-pressed=move ||state.nav.focus.get().to_string() on:click=move |_|state.nav.focus.update(|v|*v = !*v)>{icon("focus")}</button>
             <For
                 each=move || workspaces.get()
                 key=|ws| (ws.key, ws.title.clone(), ws.kind)
