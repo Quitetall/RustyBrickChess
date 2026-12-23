@@ -693,8 +693,8 @@ pub(crate) fn on_match_play(s: AppState) -> impl Fn((String, String, String)) + 
 }
 
 pub(crate) fn start_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy + 'static {
-    let AnalysisState { fen, .. } = s.analysis;
     let PracticeState {
+        match_position: fen,
         match_epoch,
         match_moves,
         match_pgn,

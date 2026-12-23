@@ -191,7 +191,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                     play=Signal::derive(move || match_play.get())
                                     on_play=Callback::new(on_match_play)
                                     on_game_over=Callback::new(on_match_over)
-                                    on_position=Callback::new(move |f: String| fen.set(f))
+                                    on_position=Callback::new(move |f: String| ctx.practice.match_position.set(f))
                                     read_only=true
                                     keybinds=Signal::derive(move || keybinds.get())
                                 />
