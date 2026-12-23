@@ -16,6 +16,7 @@ use brick_chess::Shape;
 
 #[derive(Clone, Copy)]
 pub struct AppState {
+    pub training: super::train::Training,
     pub shell: ShellState,
     pub settings: SettingsState,
     pub analysis: AnalysisState,
@@ -34,6 +35,7 @@ impl AppState {
     pub fn new() -> Self {
         let shell = ShellState::new();
         Self {
+            training: super::train::Training::new(),
             shell,
             settings: SettingsState::new(crate::look::current()),
             analysis: AnalysisState::new(shell),

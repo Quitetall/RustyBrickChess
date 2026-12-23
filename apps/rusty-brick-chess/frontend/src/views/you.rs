@@ -296,7 +296,7 @@ fn counts_line(page: Page, counts: &LabelCounts) -> String {
 }
 
 /// A picture of a position: not a control, so nothing in it takes focus.
-fn still_board(fen: String, side: &'static str) -> impl IntoView {
+pub(super) fn still_board(fen: String, side: &'static str) -> impl IntoView {
     view! {
         <div class="home-still" aria-hidden="true" prop:inert=true>
             <Board

@@ -192,6 +192,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
             card_loading.set(false);
             match result {
                 Ok(Some(card)) => {
+                    ctx.training.touch(super::trainer::Exercise::Recall);
                     rep_feedback.set(String::new());
                     rep_board.set(line_pgn(&card.fen, &[], "standard"));
                     rep_card.set(Some(card));
@@ -205,6 +206,10 @@ pub fn opening(ctx: AppState) -> impl IntoView {
         });
     };
 
+    if let Some(id) = ctx.training.review.get_untracked() {
+        ctx.training.review.set(None);
+        load_card(id);
+    }
     let next_card = move |_| load_card(rep_id.get_untracked());
 
     let create_rep = move |_: leptos::ev::MouseEvent| {
@@ -289,6 +294,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
         let correct = uci == card.uci;
         let expected = card.san.clone();
         let card_id = card.id;
+        let epoch = ctx.settings.database_epoch.get_untracked();
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
             let result = api::review_repertoire_card(card_id, correct).await;
@@ -297,6 +303,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     *r = None;
                 }
             });
+            if epoch != ctx.settings.database_epoch.get_untracked() {
+                return;
+            }
             // The answer is shown only on the card it grades.
             let still_open = rep_card.with_untracked(|c| c.as_ref().map(|c| c.id)) == Some(card_id);
             match result {
@@ -329,7 +338,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     .map(|card| {
                         view! {
                             <section class="analysis" data-layout="board">
-                                {super::trainer::session(|| Some(super::trainer::Exercise::Recall),"engine-pane",view!{
+                                {super::trainer::session(ctx,|| Some(super::trainer::Exercise::Recall),"engine-pane",view!{
                                     <Board
                                         pgn=rep_board
                                         title=Signal::derive(move || i18n::t(&language.get(), "openings.rep_training").to_string())
@@ -345,7 +354,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                         interaction_disabled=Signal::derive(move || card_loading.get() || !rep_feedback.get().is_empty())
                                     />
                                 },view!{
-                                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "openings.repertoire")}</h2></div>
+                                    <div class="panel-head"><h2>{move || reps.with(|list|list.iter().find(|r|r.id==rep_id.get()).map(|r|r.name.clone()).unwrap_or_else(||i18n::t(&language.get(),"openings.repertoire").into()))}</h2></div>
                                     <div class="best">
                                         {move || i18n::t(
                                             &language.get(),

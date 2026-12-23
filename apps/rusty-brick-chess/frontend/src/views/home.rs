@@ -27,15 +27,12 @@ fn about(tab: Tab) -> (&'static str, &'static str) {
     }
 }
 
-fn destinations(ctx: AppState, hub: Tab, tabs: &'static [Tab]) -> impl IntoView {
+fn destinations(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
     let language = ctx.settings.language;
     view! {
         <div class="destination-grid hub-cards">
             {tabs.iter().map(|&tab| {
-                let (ico, sub) = match (hub, tab) {
-                    (Tab::Train, Tab::Study) => ("train", "hub.study_practice"),
-                    _ => about(tab),
-                };
+                let (ico, sub) = about(tab);
                 view! {
                     <button class="newtab-card" data-open-view=tab_name(tab) on:click=move |_| crate::handlers::switch_tab(ctx)(tab)>
                         {crate::views::icons::icon(ico)}
@@ -53,7 +50,7 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
     super::layouts::hub(
         "panel destination-hub",
         view! {<h1>{move || i18n::t(&language.get(), tab.label())}</h1>},
-        destinations(ctx, tab, tabs),
+        destinations(ctx, tabs),
     )
 }
 

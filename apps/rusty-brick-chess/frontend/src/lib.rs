@@ -963,7 +963,7 @@ fn crash_notice() {
 /// The pages a hub lists under it in the sidebar while it is open.
 fn hub_pages(hub: Tab) -> &'static [Tab] {
     match hub {
-        Tab::Train => &[Tab::Puzzles, Tab::Study, Tab::Openings, Tab::Practice],
+        Tab::Train => views::screens::TRAIN,
         Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Study],
         _ => &[],
     }

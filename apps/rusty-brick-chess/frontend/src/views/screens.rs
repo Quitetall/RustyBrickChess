@@ -93,7 +93,7 @@ pub fn render(ctx: AppState, tab: Tab) -> AnyView {
         Screen::Home if tab == Tab::Blank => newtab::new_tab(ctx).into_any(),
         Screen::Home => home::home(ctx).into_any(),
         Screen::Play => play::play(ctx).into_any(),
-        Screen::Train => home::hub(ctx, tab, TRAIN).into_any(),
+        Screen::Train => super::train::hub(ctx, TRAIN).into_any(),
         Screen::Workbench => home::hub(ctx, tab, WORKBENCH).into_any(),
         Screen::Trainer | Screen::Competition if tab == Tab::Practice => {
             practice::practice(ctx).into_any()

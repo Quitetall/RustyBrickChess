@@ -60,6 +60,7 @@ struct Page {
     /// The selected board's content and revision, for comments, marks and shapes.
     move_notes: Notes,
     practising: RwSignal<bool>,
+    resume: StoredValue<Option<(String, i64)>>,
     /// Bumped when a chapter is chosen. The board effect watches it as well as
     /// the selection, so choosing a chapter again brings a new revision of a
     /// board whose id has not changed.
@@ -92,7 +93,7 @@ pub fn study(ctx: AppState) -> impl IntoView {
         active_chapter: RwSignal::new(None),
         active_board: RwSignal::new(None),
         typed_notes: RwSignal::new(None),
-        preview: RwSignal::new(false),
+        preview: RwSignal::new(ctx.training.read_study.get_untracked()),
         new_chapter: RwSignal::new(String::new()),
         new_chapter_fen: RwSignal::new(String::new()),
         new_board_fen: RwSignal::new(String::new()),
@@ -103,11 +104,14 @@ pub fn study(ctx: AppState) -> impl IntoView {
         goto_ply: RwSignal::new(None),
         move_notes: Notes::new(ctx.shell.status),
         practising: RwSignal::new(false),
+        resume: StoredValue::new(ctx.training.resume_board.get_untracked()),
         board_tick: RwSignal::new(0),
         progress: RwSignal::new(Vec::new()),
         studies_load: Latest::new(),
         chapters_load: Latest::new(),
     };
+    ctx.training.resume_board.set(None);
+    ctx.training.read_study.set(false);
     page.reload_studies();
     // The chapters and progress shown belong to the study open: another one
     // starts from nothing, the same one again reloads.
@@ -219,13 +223,23 @@ impl Page {
                 return;
             }
             match answer {
-                Ok(list) => take_chapters(
-                    list,
-                    api::last_chapter(&study_id).as_deref(),
-                    chapters,
-                    active_chapter,
-                    active_board,
-                ),
+                Ok(list) => {
+                    let remembered = api::last_chapter(&study_id);
+                    if let Some((id, _)) = self.resume.get_value()
+                        && let Some(ch) = list.iter().find(|c| Some(&c.id) == remembered.as_ref())
+                        && (ch.primary_board_id == id || ch.board_ids().contains(&id))
+                    {
+                        active_chapter.set(Some(ch.id.clone()));
+                        active_board.set(Some(id));
+                    }
+                    take_chapters(
+                        list,
+                        remembered.as_deref(),
+                        chapters,
+                        active_chapter,
+                        active_board,
+                    );
+                }
                 Err(error) => message.set(error),
             }
         });
@@ -462,7 +476,7 @@ fn notes_for(
 }
 
 /// The board a chapter opens on: its first listed board, else its primary.
-fn first_board(chapter: &Chapter) -> String {
+pub(super) fn first_board(chapter: &Chapter) -> String {
     chapter
         .board_ids()
         .into_iter()
@@ -537,7 +551,7 @@ fn record_progress(
 }
 
 /// Whether `chapter` is done: any of its boards is.
-fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
+pub(super) fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
     progress
         .iter()
         .any(|row| row.chapter_id == chapter && row.completed)
@@ -545,7 +559,7 @@ fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
 
 /// How many of `chapters` are ticked done. Progress rows of chapters no longer
 /// in the study, or a chapter ticked on two boards, count once at most.
-fn chapters_done(chapters: &[Chapter], progress: &[StudyProgress]) -> usize {
+pub(super) fn chapters_done(chapters: &[Chapter], progress: &[StudyProgress]) -> usize {
     chapters
         .iter()
         .filter(|chapter| chapter_done(progress, &chapter.id))

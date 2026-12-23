@@ -113,6 +113,71 @@ pub fn practice(ctx: AppState) -> impl IntoView {
     ];
     view! {
         <section class="practice">
+            <div class="analysis practice-board" data-layout="board">
+                {super::trainer::practice_board(ctx,practice_mode,view!{
+                    {move || {
+                        if practice_mode.get() == PracticeMode::Guess {
+                            if let Some(game) = practice_game.get_untracked() {
+                                let step = practice_step.get_untracked();
+                                let sans = practice_sans.get_untracked();
+                                practice_pgn.set(line_pgn(&game.fen, &sans[..step.min(sans.len())], game.variant_name()));
+                            }
+                            let side = practice_game
+                                .get()
+                                .map(|g| i18n::tf(&language.get(), "db.vs", &[("white", g.white), ("black", g.black)]))
+                                .unwrap_or_else(|| i18n::t(&language.get(), "practice.guess").into());
+                            view! {
+                                <Board
+                                    pgn=practice_pgn
+                                    title=Signal::derive(move || side.clone())
+                                    on_move=Callback::new(on_practice_move)
+                                    on_position=Callback::new(move |f: String| fen.set(f))
+                                    goto=Signal::derive(move || practice_goto.get())
+                                    keybinds=Signal::derive(move || keybinds.get())
+                                />
+                            }
+                                .into_any()
+                        } else if practice_mode.get() == PracticeMode::Spar {
+                            view! {
+                                <Board
+                                    pgn=spar_pgn
+                                    on_moves=Callback::new(move |(_,pgn): (Vec<String>,String)| {
+                                        if !spar_pgn.with_untracked(String::is_empty) {
+                                            spar_pgn.set(pgn);
+                                        }
+                                    })
+                                    title=Signal::derive(move || i18n::t(&language.get(), "practice.spar").to_string())
+                                    orientation=Signal::derive(move || spar_player.get())
+                                    play=Signal::derive(move || spar_play.get())
+                                    interaction_disabled=Signal::derive(move || {
+                                        let black = !white_to_move(&fen.get());
+                                        spar_pgn.with(String::is_empty) || spar_thinking.get()
+                                            || spar_finished.get() || black != (spar_player.get() == "black")
+                                    })
+                                    on_move=Callback::new(on_spar_move)
+                                    on_position=Callback::new(move |f: String| fen.set(f))
+                                    on_play=Callback::new(on_spar_move)
+                                    keybinds=Signal::derive(move || keybinds.get())
+                                />
+                            }
+                                .into_any()
+                        } else {
+                            view! {
+                                <Board
+                                    pgn=match_pgn
+                                    title=Signal::derive(move || i18n::t(&language.get(), "practice.match").to_string())
+                                    play=Signal::derive(move || match_play.get())
+                                    on_play=Callback::new(on_match_play)
+                                    on_game_over=Callback::new(on_match_over)
+                                    on_position=Callback::new(move |f: String| fen.set(f))
+                                    read_only=true
+                                    keybinds=Signal::derive(move || keybinds.get())
+                                />
+                            }
+                                .into_any()
+                        }
+                    }}
+                },view!{
             <div class="panel practice-controls">
                 <div class="row-btns practice-modes" role="tablist" aria-label=move || i18n::t(&language.get(), "nav.practice")>
                     {modes
@@ -279,62 +344,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                 }}
             </div>
 
-            <div class="analysis practice-board" data-layout="board">
-                {super::trainer::practice_board(practice_mode,view!{
-                    {move || {
-                        if practice_mode.get() == PracticeMode::Guess {
-                            let side = practice_game
-                                .get()
-                                .map(|g| i18n::tf(&language.get(), "db.vs", &[("white", g.white), ("black", g.black)]))
-                                .unwrap_or_else(|| i18n::t(&language.get(), "practice.guess").into());
-                            view! {
-                                <Board
-                                    pgn=practice_pgn
-                                    title=Signal::derive(move || side.clone())
-                                    on_move=Callback::new(on_practice_move)
-                                    on_position=Callback::new(move |f: String| fen.set(f))
-                                    goto=Signal::derive(move || practice_goto.get())
-                                    keybinds=Signal::derive(move || keybinds.get())
-                                />
-                            }
-                                .into_any()
-                        } else if practice_mode.get() == PracticeMode::Spar {
-                            view! {
-                                <Board
-                                    pgn=spar_pgn
-                                    title=Signal::derive(move || i18n::t(&language.get(), "practice.spar").to_string())
-                                    orientation=Signal::derive(move || spar_player.get())
-                                    play=Signal::derive(move || spar_play.get())
-                                    interaction_disabled=Signal::derive(move || {
-                                        let black = !white_to_move(&fen.get());
-                                        spar_pgn.with(String::is_empty) || spar_thinking.get()
-                                            || spar_finished.get() || black != (spar_player.get() == "black")
-                                    })
-                                    on_move=Callback::new(on_spar_move)
-                                    on_position=Callback::new(move |f: String| fen.set(f))
-                                    on_play=Callback::new(on_spar_move)
-                                    keybinds=Signal::derive(move || keybinds.get())
-                                />
-                            }
-                                .into_any()
-                        } else {
-                            view! {
-                                <Board
-                                    pgn=match_pgn
-                                    title=Signal::derive(move || i18n::t(&language.get(), "practice.match").to_string())
-                                    play=Signal::derive(move || match_play.get())
-                                    on_play=Callback::new(on_match_play)
-                                    on_game_over=Callback::new(on_match_over)
-                                    on_position=Callback::new(move |f: String| fen.set(f))
-                                    read_only=true
-                                    keybinds=Signal::derive(move || keybinds.get())
-                                />
-                            }
-                                .into_any()
-                        }
-                    }}
-                },view!{
-                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "nav.practice")}</h2></div>
+
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
                             let total = practice_sans.get().len();

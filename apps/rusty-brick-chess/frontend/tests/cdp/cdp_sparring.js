@@ -1,7 +1,7 @@
 // RBCUI-TRAIN-05. Use an actual engine and play from each side.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSquare }) => {
+withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, open, clickSquare }) => {
   await view("home");
   if (!process.env.STOCKFISH_PATH) throw new Error("Set STOCKFISH_PATH for sparring verification");
   const custom = async () => {
@@ -35,6 +35,13 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSqua
   await move("e7", "e5");
   await waitFor(async () => (await fen())?.includes(" b ") && (await fen())?.endsWith(" 2") && (await status())?.includes("Your move"), "Black move did not receive an engine reply");
 
+  const position = await fen();
+  await click("[data-destination=train]");
+  await waitFor(()=>evaluate('document.querySelector(".train-copy h2")?.textContent === "Sparring"'),"sparring missing");
+  await click(".train-start");
+  await view("practice");
+  await waitFor(async () => await fen() === position && (await status())?.includes("Your move"),"sparring position lost");
+  await screenshot("spar-resumed");
   const mate = "7k/6pp/5KQ1/8/8/8/8/8 w - - 0 1";
   await open("workbench", "analysis");
   await click('[data-analysis-view="detailed"]');

@@ -1,7 +1,7 @@
 // RBCUI-TRAIN-04. Exercise both sources, legal wrong moves, reveal and reset.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSquare }) => {
+withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, open, clickSquare }) => {
   await view("home");
   const seed = (name, moves) => evaluate(`(async () => {
     const pgn = '[White "${name}"]\\n[Black "Opponent"]\\n[Result "*"]\\n\\n${moves} *';
@@ -35,6 +35,13 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSqua
   await playSquare("e2");
   await playSquare("e4");
   await waitFor(async () => (await stats())?.includes("1 correct · 1 missed") && (await stats())?.includes("Move 2 / 2") && await fen() !== start, "correct move did not advance and update score");
+  const position = await fen();
+  await click("[data-destination=train]");
+  await waitFor(()=>evaluate('document.querySelector(".train-copy h2")?.textContent === "Guess the move"'),"unfinished game missing");
+  await click(".train-start");
+  await view("practice");
+  await waitFor(async () => await fen() === position && (await stats())?.includes("1 correct · 1 missed"),"guess progress lost");
+  await screenshot("guess-resumed");
   await clickText(".practice .engine-body button", "Restart");
   await waitFor(async () => (await stats())?.includes("0 correct · 0 missed") && (await stats())?.includes("Move 1 / 2") && await fen() === start, "restart did not reset the drill");
 

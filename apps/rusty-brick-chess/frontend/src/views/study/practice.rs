@@ -26,6 +26,7 @@ enum Guess {
 /// Guess the move: you play one side of the board's line, the other side
 /// answers, a wrong move is taken back.
 pub fn practice(
+    (ctx, board_id, revision): (crate::views::AppState, String, i64),
     language: RwSignal<String>,
     moves: RwSignal<Vec<String>>,
     start_fen: Signal<String>,
@@ -33,12 +34,18 @@ pub fn practice(
     notes: Notes,
     on_done: Callback<(u32, u32, u32)>,
 ) -> impl IntoView {
+    let training = ctx.training;
     let t = move |key: &'static str| i18n::t(&language.get(), key);
     let steps =
         Memo::new(move |_| moves.with(|m| review::replay(&start_fen.get(), m, &variant.get())));
     // Which side you play: the side that makes the first move, unless you pick.
     let first_white = move || start_fen.with(|f| crate::model::white_to_move(f));
-    let as_white = RwSignal::new(first_white());
+    let saved = training
+        .chapter
+        .get_untracked()
+        .filter(|r| r.board == board_id && r.revision == revision);
+    let as_white = RwSignal::new(saved.as_ref().map_or_else(first_white, |r| r.white));
+    let previous = StoredValue::new(saved);
     // The position you are to move in, and how the attempt is going.
     let at = RwSignal::new(0usize);
     let state = RwSignal::new(Guess::Waiting);
@@ -79,7 +86,36 @@ pub fn practice(
     Effect::new(move |_| {
         steps.track();
         as_white.track();
-        start();
+        if let Some(run) = previous
+            .try_update_value(Option::take)
+            .flatten()
+            .filter(|r| r.at < total() && yours(r.at))
+        {
+            at.set(run.at);
+            tries.set(run.tries);
+            missed_here.set(run.missed);
+            hints_taken.set(run.hints);
+            show(run.at);
+        } else {
+            start();
+        }
+    });
+    Effect::new(move |_| {
+        if load.with(String::is_empty) || state.get() == Guess::Right {
+            return;
+        }
+        training.chapter.set((state.get() != Guess::Done).then(|| {
+            crate::views::train::ChapterRun {
+                board: board_id.clone(),
+                revision: notes.revision.get(),
+                white: as_white.get(),
+                at: at.get(),
+                tries: tries.get(),
+                missed: missed_here.get(),
+                hints: hints_taken.get(),
+                fen: load.get(),
+            }
+        }));
     });
     let wanted = move || steps.with(|s| s.get(at.get() + 1).and_then(|s| s.played.clone()));
     let on_move = move |san: String| {
@@ -167,7 +203,7 @@ pub fn practice(
             Guess::Right => "right",
             Guess::Done => "done",
         }>
-            {crate::views::trainer::session(|| Some(crate::views::trainer::Exercise::Chapter),"practice-side",view!{
+            {crate::views::trainer::session(ctx,|| Some(crate::views::trainer::Exercise::Chapter),"practice-side",view!{
             <Board
                 pgn=Signal::derive(String::new)
                 board_only=true

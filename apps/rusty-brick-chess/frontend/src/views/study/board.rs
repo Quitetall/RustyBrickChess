@@ -30,6 +30,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
         ..
     } = page;
     let language = page.ctx.settings.language;
+    let training = page.ctx.training;
+    let resume = page.resume;
+
     let message = page.ctx.shell.status;
     let t = move |key: &'static str| page.t(key);
     let notes_locked = move || page.notes_locked();
@@ -78,7 +81,13 @@ pub(super) fn column(page: Page) -> impl IntoView {
                         .unwrap_or_default();
                     let shapes = crate::board::shapes_from_content(&content);
                     move_notes.load(&loaded, content);
-                    practising.set(false);
+                    let requested = resume.try_update_value(Option::take).flatten();
+                    let continuing = requested
+                        .is_some_and(|(id, rev)| id == loaded.id && rev == loaded.revision);
+                    practising.set(continuing && !moves.is_empty());
+                    if page.ctx.shell.study_hub.get_untracked() == crate::model::Tab::Train {
+                        training.touch(crate::views::trainer::Exercise::Chapter);
+                    }
                     board_moves.set(moves);
                     board_arrows.set(shapes);
                     board.set(Some(loaded));
@@ -269,6 +278,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     if practising.get() {
                                         let on_done = Callback::new(mark_practised);
                                         return practice::practice(
+                                            (page.ctx,loaded.id.clone(),move_notes.revision.get_untracked()),
                                             language,
                                             board_moves,
                                             Signal::derive(move || start_fen.clone()),
@@ -398,7 +408,10 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                 class="study-practise"
                                 aria-pressed=move || practising.get().to_string()
                                 disabled=move || board_moves.with(Vec::is_empty)
-                                on:click=move |_| practising.update(|p| *p = !*p)
+                                on:click=move |_| {
+                                    training.chapter.set(None);
+                                    practising.update(|p| *p = !*p)
+                                }
                             >
                                 {move || t(if practising.get() { "study.stop_practice" } else { "study.practise" })}
                             </button>

@@ -200,6 +200,7 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library.players.set(Vec::new());
     s.library.events.set(Vec::new());
     s.library.collections.set(Vec::new());
+    s.training.clear(s);
     s.openings.reps.set(Vec::new());
     s.puzzles.attempts.set(Vec::new());
     s.settings.profile_player.set(String::new());

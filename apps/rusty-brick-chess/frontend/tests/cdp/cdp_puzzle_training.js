@@ -1,7 +1,7 @@
 // RBCUI-TRAIN-01. Import, filter, play, retry, and verify persisted attempts.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ evaluate, clickText, setField, view, open, clickSquare }) => {
+withBrowser(async ({ click, screenshot, evaluate, clickText, setField, view, open, clickSquare }) => {
   await view("home");
   await open("train", "puzzles");
   const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -42,6 +42,14 @@ withBrowser(async ({ evaluate, clickText, setField, view, open, clickSquare }) =
   await waitFor(async () => await fen() === expectedStart, "retry did not restore setup");
   await move("e7","e5");
   await waitFor(async () => (await fen())?.includes(" b ") && (await fen())?.includes("/5N2/"), "correct move did not apply the opponent reply");
+  const middle=await fen();
+  await click("[data-destination=train]");
+  await waitFor(()=>evaluate('document.querySelector(".train-start")?.textContent.includes("Continue training")'), "puzzle missing from Train");
+  await screenshot("train-puzzle");
+  await click(".train-start");
+  await view("puzzles");
+  await waitFor(async()=>await fen()===middle && (await attempts()).length===1,"resume lost a move or scored another attempt");
+  await screenshot("puzzle-resumed");
   await move("b8","c6");
   await waitFor(() => evaluate('document.querySelector(".puzzle-feedback.solved")?.textContent.includes("Rating")'), "solve and rating feedback missing");
   const scored = await attempts();

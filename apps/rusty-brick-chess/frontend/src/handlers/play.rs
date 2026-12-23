@@ -359,6 +359,7 @@ fn normalize_san(san: &str) -> String {
 
 /// Guessing `game`'s moves starts again from its first move.
 pub(crate) fn reset_guess(s: AppState, game: &api::Game) {
+    s.training.touch(crate::views::trainer::Exercise::Guess);
     s.practice.practice_step.set(0);
     s.practice.practice_hits.set(0);
     s.practice.practice_misses.set(0);
@@ -431,7 +432,10 @@ pub(crate) fn on_practice_move(s: AppState) -> impl Fn((String, String, String))
         if normalize_san(&san) == normalize_san(&sans[step]) {
             let hits = practice_hits.get_untracked() + 1;
             practice_hits.set(hits);
+            s.training.touch(crate::views::trainer::Exercise::Guess);
             practice_step.set(step + 1);
+            // Rebuild only the answered prefix when returning from another tab.
+            practice_goto.set(Some(step + 1));
             if step + 1 >= sans.len() {
                 practice_feedback.set(i18n::tf(
                     &language.get(),
@@ -552,6 +556,7 @@ pub(crate) fn start_spar(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             return;
         }
         spar_epoch.update(|epoch| *epoch += 1);
+        s.training.touch(crate::views::trainer::Exercise::Spar);
         spar_player.set(spar_color.get_untracked());
         spar_finished.set(false);
         spar_play.set(None);
@@ -563,6 +568,8 @@ pub(crate) fn start_spar(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
 pub(crate) fn on_spar_move(s: AppState) -> impl Fn((String, String, String)) + Copy + 'static {
     let advance_spar = crate::handlers::advance_spar(s);
     move |(_uci, _san, position): (String, String, String)| {
+        s.training.touch(crate::views::trainer::Exercise::Spar);
+        s.practice.spar_play.set(None);
         advance_spar(position);
     }
 }

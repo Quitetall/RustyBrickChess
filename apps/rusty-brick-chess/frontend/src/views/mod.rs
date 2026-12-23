@@ -22,6 +22,7 @@ pub mod stats;
 pub mod study;
 pub mod text_mode;
 pub mod tournaments;
+pub mod train;
 pub mod trainer;
 pub mod workspaces;
 pub mod you;
