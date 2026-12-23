@@ -8,37 +8,14 @@ default:
 # --- Start here ------------------------------------------------------------------------------
 
 # A tour built from the repository: the map, recent work, open work, your machine. Or one area:
-# data, training, serving, rules, app.
+# serving, rules, app.
 brief area="":
     @python3 scripts/brief.py {{area}}
-
-# Training experiments (arms/README.md): `just arm list`, `just arm show NAME`, `just arm check`,
-# `just arm new NAME [--from PARENT]`. Prints commands; runs no training.
-[no-exit-message]
-arm *args:
-    @python3 scripts/arm.py {{args}}
-
-# Browse the arms in the terminal: summary, diff, recipe and commands of each. Read-only.
-arms:
-    @python3 scripts/arm_tui.py
 
 # What this machine can do already, and the command that fixes each gap. Changes nothing.
 [no-exit-message]
 doctor:
     @python3 scripts/doctor.py
-
-# Build and audit a real corpus from the bundled Lichess sample (no GPU; the first run also builds the rules binary, a few
-# minutes). Optional: a new output dir.
-sample-corpus out="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build --release --locked -p knightlm-cli
-    out="{{ out }}"
-    [ -n "$out" ] || out="$(mktemp -d)/sample-corpus"
-    python3 -m model.corpus.pipeline build --pgn fixtures/lichess-sample/lichess_2026-09_sample.pgn.zst \
-        --output "$out" --reasoning --train-games 200 --holdout-games 20 --candidates 600
-    python3 -m model.corpus.pipeline audit "$out" --knightlm target/release/knightlm
-    echo "Corpus: $out (manifest.json, train-*.jsonl, holdout-*.jsonl). Delete it when you are done."
 
 # Format and lint-fix Python (ruff), then the Rust workspace (cargo fmt).
 fix:
@@ -61,14 +38,8 @@ check:
     cargo build --locked -j 2
     # One runner so every skip (module and reason) is printed at the end, not hidden in "skipped=N".
     python3 scripts/run_py_tests.py \
-        model.corpus.test_pipeline model.corpus.test_sample model.corpus.test_v3 model.corpus.test_reasoning model.corpus.test_reasoning2 model.corpus.test_s0 \
-        model.tests.test_materialize model.tests.test_train_run model.tests.test_pipeline model.tests.test_prompt \
-        model.eval.test_eval model.eval.test_oracles model.eval.test_explain model.eval.test_playmode model.eval.test_s0 \
-        model.serve.test_play model.serve.test_chat model.encoder.test_encoder model.encoder.test_writers \
-        model.tokenizer.test_tokenizer model.tokenizer.test_hf model.tokenizer.test_arms model.train.test_ctok \
-        model.policy_head.test_policy_head model.policy_head.test_joint model.eval.test_move_head model.serve.test_coach \
-        model.serve.test_head model.eval.test_playhead model.serve.test_uci_gate \
-        model.encoder.test_task model.train.test_masked model.coach.test_writer
+        model.tests.test_prompt model.serve.test_serve model.serve.test_play model.serve.test_chat \
+        model.serve.test_coach model.serve.test_head
     python3 scripts/test_run_py_tests.py
     python3 scripts/check_cli.py
     python3 scripts/test_check_pins.py
@@ -78,32 +49,21 @@ check:
     python3 scripts/check_model_runtime_files.py
     python3 scripts/check_layers.py
     python3 scripts/test_publish_checkpoint.py
-    python3 scripts/test_check_checkpoint.py
     python3 scripts/test_check_release.py
     python3 scripts/test_docs_tools.py
     python3 scripts/test_doctor.py
     python3 scripts/test_brief.py
-    python3 scripts/test_model_map.py
-    python3 scripts/test_arm.py
-    python3 scripts/test_arm_queue.py
-    python3 scripts/test_arm_tui.py
-    python3 scripts/arm.py check
     python3 scripts/test_check_python_pins.py
     python3 scripts/check_doc_links.py
     typos
 
 # python: one with the `ci` group installed (uv sync --group ci). CI also forbids "not built|not installed".
 # The two GPU tests (KNIGHTLM_BASE_DIR, CUDA) skip by design and name themselves.
-# Torch-dependent model tests; a skip for a missing dependency fails. Pass a venv python.
+# The bundled model server's tests; a skip for a missing dependency fails. Pass a venv python.
 check-torch python="python3" forbid="torch|transformers|peft|Pillow|numpy|fastapi|httpx|openai":
     {{ python }} scripts/run_py_tests.py --forbid-skip '{{ forbid }}' \
-        model.encoder.test_encoder model.tokenizer.test_hf \
-        model.policy_head.test_policy_head model.eval.test_move_head model.serve.test_uci_gate \
-        model.serve.test_serve model.serve.test_play model.serve.test_chat model.serve.test_coach model.serve.test_head \
-        model.policy_head.test_joint model.encoder.test_task model.encoder.test_writers model.train.test_masked \
-        model.corpus.test_sample model.blut_train.test_golden model.blut_train.test_parity \
-        model.blut_train.test_task_parity
-    {{ python }} scripts/check_checkpoint.py --fake --require-chat --python {{ python }}
+        model.serve.test_serve model.serve.test_play model.serve.test_chat model.serve.test_coach \
+        model.serve.test_head
 
 # The application crates, which the workspace excludes: the server and the wasm frontend.
 check-apps:
@@ -119,7 +79,7 @@ check-desktop:
 # [package.metadata.cargo-shear] ignored = [...], with a comment saying why.
 check-deps:
     cargo shear
-    for app in apps/rusty-brick-chess apps/rusty-brick-chess/src-tauri apps/blut-knightlm; do \
+    for app in apps/rusty-brick-chess apps/rusty-brick-chess/src-tauri; do \
         (cd "$app" && cargo shear) || exit 1; \
     done
 
@@ -137,7 +97,7 @@ check-secrets:
 # security advisories for it and every app's lockfile. Needs cargo-deny. Fetches the advisory database.
 deny:
     cargo deny check
-    for app in apps/rusty-brick-chess apps/rusty-brick-chess/frontend apps/rusty-brick-chess/src-tauri apps/blut-knightlm; do \
+    for app in apps/rusty-brick-chess apps/rusty-brick-chess/frontend apps/rusty-brick-chess/src-tauri; do \
         echo "advisories: $app"; cargo deny --manifest-path "$app/Cargo.toml" --config deny.toml check advisories || exit 1; \
     done
 

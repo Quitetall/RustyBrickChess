@@ -1,4 +1,4 @@
-//! Coach-mode tool executors (docs/model/modes-and-tools.md section 3).
+//! Coach-mode tool executors (docs/contract/modes-and-tools.md section 3).
 //!
 //! A [`CoachSession`] holds the real game position and a separate scratch branch.
 //! The tools never touch the real game: `scratch_set` and `scratch_step` move the

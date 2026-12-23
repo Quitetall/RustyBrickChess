@@ -70,7 +70,7 @@ pub struct KnightlmRequestExt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     /// Which turn this is: `play` (the default) or `coach` (chat on). In a coach turn the
-    /// model plays first, then replies; see `docs/model/modes-and-tools.md` section 3.
+    /// model plays first, then replies; see `docs/contract/modes-and-tools.md` section 3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<String>,
     /// Coach turn only: the rolling chat summary (at most 1200 characters). The recent

@@ -24,21 +24,16 @@ updates:
       - /apps/rusty-brick-chess
       - /apps/rusty-brick-chess/frontend
       - /apps/rusty-brick-chess/src-tauri
-      - /apps/blut-knightlm
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
     ignore:
-      # Exact pins on purpose. shakmaty is the rules engine: its version is the rules revision
-      # recorded in every corpus manifest and checked by model/tokenizer/test_tokenizer.py, so a
-      # bump is a deliberate change with new corpora. burn is pinned for the Track B parity study.
+      # Exact pin on purpose. shakmaty is the rules engine: its version is the rules revision
+      # recorded in every KnightLM corpus manifest (through the knightlm-tools wheel), so a bump
+      # is a deliberate change with new corpora.
       - dependency-name: shakmaty
-      - dependency-name: burn
-      # blut-knightlm implements BLUT's traits, which are built on BLUT's schemars version, so
-      # schemars moves when the BLUT dependency does, not on its own.
-      - dependency-name: schemars
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]

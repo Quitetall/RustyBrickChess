@@ -179,7 +179,7 @@ pub fn models_url(base: &str) -> String {
 /// `RBC_KNIGHTLM_SERVE_URL` moves it (the same variable the move seat reads).
 pub const KNIGHTLM_PRESET_LABEL: &str = "KnightLM server";
 /// The provider `kind` of a KnightLM server. Everything else is `openai_compatible`.
-/// A KnightLM provider is answered through the seam contract (docs/model/seam.md).
+/// A KnightLM provider is answered through the seam contract (docs/contract/seam.md).
 pub const KNIGHTLM_KIND: &str = "knightlm";
 pub const OPENAI_KIND: &str = "openai_compatible";
 /// What a KnightLM server's `/v1/models` entries say in `owned_by`.

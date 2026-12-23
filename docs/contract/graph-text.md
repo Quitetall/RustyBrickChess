@@ -1,7 +1,7 @@
 # Chess Graph Text (`cgt/1`)
 
-As a prompt it did not beat plain FEN on the rules questions ([results](training-gate.md)), and the
-[current design](one-model.md) does not show the model this text. The renderer stays useful: it is a tested source of
+As a prompt it did not beat plain FEN on the rules questions ([results](https://github.com/Quitetall/KnightLM/blob/main/docs/training-gate.md)), and the
+[current design](https://github.com/Quitetall/KnightLM/blob/main/docs/one-model.md) does not show the model this text. The renderer stays useful: it is a tested source of
 attacks, defences, pins and hanging pieces. Arms T1, T3 and T5 below are dropped.
 
 Status: specification and reference implementation (`crates/notation/src/cgt.rs`).
@@ -213,7 +213,7 @@ Review of the first pilot (v1) found two design flaws, fixed in v2:
   group only against an arm that shows the edges.
 
 Arms: `t0` (`play`), `t2` (`play-cgt`), `t2-full` (`play-cgt-full`), and the ctok arms `t1` (`play-t1`),
-`t3` (`play-t3`), `t3-full` (`play-t3-full`, docs/model/tokenizer.md). All six share ids, questions and
+`t3` (`play-t3`), `t3-full` (`play-t3-full`, KnightLM docs/tokenizer.md). All six share ids, questions and
 answers; `matched_sha256` is equal across them.
 
 ## Token cost (SmolVLM tokenizer)

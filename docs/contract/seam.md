@@ -8,8 +8,8 @@ share no code beyond it. RBC works with no KnightLM present and with any provide
 
 | Side | May import | May not import |
 |---|---|---|
-| RBC (`apps/rusty-brick-chess`, `crates/ai` provider layer) | `knightlm-contract` | `model/`, `apps/blut-knightlm`, any training or serving code |
-| KnightLM (`model/`, `apps/blut-knightlm`) | `knightlm-contract`, the rules core (`crates/notation`, `crates/core`) | anything from `apps/rusty-brick-chess` |
+| RBC (`apps/rusty-brick-chess`, `crates/ai` provider layer) | `knightlm-contract` | `model/` (the bundled server), any training or serving code |
+| [KnightLM](https://github.com/Quitetall/KnightLM) | the `knightlm-tools` wheel: the rules binaries, the contract schemas and the rules revision | anything from `apps/rusty-brick-chess` |
 
 `crates/contract` (`knightlm-contract`) holds only the contract:
 

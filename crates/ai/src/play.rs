@@ -642,7 +642,7 @@ impl Provider for Counted<'_> {
 // --- the modes-and-tools harness ---------------------------------------------
 //
 // Opt-in: `request_move` and every existing provider path above are unchanged.
-// Contract: docs/model/modes-and-tools.md.
+// Contract: docs/contract/modes-and-tools.md.
 
 /// How a model's move is obtained.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -655,7 +655,7 @@ pub enum MoveHarness {
     Play,
     /// Coach mode: the last legal `Provisional:` line is the move.
     Coach(CoachContext),
-    /// Play mode against a KnightLM server (docs/model/seam.md): the contract's play request
+    /// Play mode against a KnightLM server (docs/contract/seam.md): the contract's play request
     /// (the packet with `legal_moves`) and the `submit_move` call it answers with.
     ServedPlay,
     /// Coach mode against a KnightLM server: the contract's coach turn. The server renders the
@@ -904,7 +904,7 @@ fn coach_with_provisional(
     })
 }
 
-// --- the seam contract: a KnightLM server (docs/model/seam.md) -----------------
+// --- the seam contract: a KnightLM server (docs/contract/seam.md) -----------------
 
 /// The packet a KnightLM server needs: with `legal_moves`, which the server keeps for its
 /// own commit gate and does not show the model in a coach turn.
@@ -1158,7 +1158,7 @@ fn is_knightlm_seat(model: &ModelRef) -> bool {
 /// Obtain one model move with the chosen harness.
 ///
 /// [`MoveHarness::Default`] is exactly [`request_move`]. [`MoveHarness::Play`]
-/// and [`MoveHarness::Coach`] follow docs/model/modes-and-tools.md: the retry
+/// and [`MoveHarness::Coach`] follow docs/contract/modes-and-tools.md: the retry
 /// budget is `MatchConfig::max_retries` (at least one), and when the model
 /// commits no legal move the existing constrained-decoding path chooses one and
 /// the result says so (`fallback`). The match is untouched on failure.

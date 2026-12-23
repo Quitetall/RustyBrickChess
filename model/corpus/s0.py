@@ -6,7 +6,7 @@ derived from compiler output: the cgt-full text (`knightlm cgt`, which refuses t
 parse back), the packet's legal-move list and `knightlm corpus-facts`. No engine, no model.
 
 Question types: side_to_move, piece_on_square, attackers_of, defenders_of, legal_moves_of,
-in_check, captures, material. "Attack" and "defend" are the cgt/1 edges (docs/model/graph-text.md):
+in_check, captures, material. "Attack" and "defend" are the cgt/1 edges (docs/contract/graph-text.md):
 geometric, pins ignored. The prompt is the play prompt of the arm (`play` = T0 FEN packet,
 `play-cgt` = T2 cgt-lite, `play-cgt-full` = T2-full, which prints the atk/def edges; `play-t1`, `play-t3`,
 `play-t3-full` = the same positions as ctok/1 token strings, model/tokenizer/arms.py) plus one question line (model/prompt.py `qa_prompt`);

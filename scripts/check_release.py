@@ -28,7 +28,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-REPO = "Quitetall/KnightLM"
+REPO = "Quitetall/RustyBrickChess"
 WORKFLOW = "release.yml"
 # (label, glob) for every asset a release must carry; see docs/app/releasing.md step 4.
 EXPECTED_ASSETS = [

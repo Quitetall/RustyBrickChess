@@ -73,7 +73,7 @@ enum Command {
     CorpusReads,
     /// Rules-QA labels (squares, attack maps, legal moves, check, material) for JSONL `{fen}` on stdin; board-encoder pretraining.
     BoardLabels,
-    /// Render a position as Chess Graph Text (cgt/1); see docs/model/graph-text.md.
+    /// Render a position as Chess Graph Text (cgt/1); see docs/contract/graph-text.md.
     Cgt {
         #[arg(long)]
         fen: String,

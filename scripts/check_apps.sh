@@ -28,10 +28,4 @@ step "frontend crate: fmt, clippy (wasm), tests"
   || fail "frontend clippy"
 (cd "$APP/frontend" && cargo test) || fail "frontend tests"
 
-step "BLUT cookbook crate: fmt, clippy, tests"
-BLUT="$ROOT/apps/blut-knightlm"
-(cd "$BLUT" && cargo fmt --all -- --check) || fail "blut-knightlm fmt"
-(cd "$BLUT" && cargo clippy --locked --all-targets -- -D warnings) || fail "blut-knightlm clippy"
-(cd "$BLUT" && cargo test --locked) || fail "blut-knightlm tests"
-
 printf '\nAPPS_PASS\n'

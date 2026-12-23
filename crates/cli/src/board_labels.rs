@@ -1,4 +1,4 @@
-//! Rules-QA labels for the board-encoder pretraining (docs/model/board-encoder.md).
+//! Rules-QA labels for the board-encoder pretraining (KnightLM docs/board-encoder.md).
 //!
 //! stdin is JSONL `{"fen": "...", "id"?: ...}`; stdout is one JSON line per input.
 //! Every field is a rules fact computed by shakmaty on the notation crate's

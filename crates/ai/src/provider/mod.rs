@@ -273,7 +273,7 @@ pub struct CompletionRequest {
     #[serde(default)]
     pub stream: bool,
     /// The namespaced `knightlm` request extension of the seam contract
-    /// (`{"turn": "coach", "summary": ...}`, docs/model/seam.md). Sent only to a KnightLM server.
+    /// (`{"turn": "coach", "summary": ...}`, docs/contract/seam.md). Sent only to a KnightLM server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub knightlm: Option<serde_json::Value>,
 }

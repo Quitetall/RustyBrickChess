@@ -8,7 +8,7 @@ providers are optional.
 ## Install a release
 
 Download an installer from the newest **RustyBrickChess** entry on the
-[Releases page](https://github.com/Quitetall/KnightLM/releases) (the entry marked "Latest" is a model, not the app).
+[Releases page](https://github.com/Quitetall/RustyBrickChess/releases) (the entry marked "Latest" is a model, not the app).
 Each has a Linux `.AppImage`, `.deb` and `.rpm`, a Windows `-setup.exe` and `.msi`, and
 `rusty-brick-chess-web-linux-x64.tar.gz`, the web server without the desktop window. There is no macOS build (GitHub assigned no macOS runner); build from
 source on a Mac. The installers are not code-signed (Windows SmartScreen warns: "More info > Run
@@ -198,7 +198,7 @@ that provider, and never stored with the conversation. **Model URL
 The verified LAMU build of the KnightLM pilot merges the PEFT adapter into its
 pinned SmolVLM base and serves the resulting GGUF under the model ID
 `knightlm-smolvlm-500m`. Register that ID in LAMU before using the Assistant
-shortcut or selecting KnightLM in Play. [KnightLM model map](../model/README.md)
+shortcut or selecting KnightLM in Play. [KnightLM model map](https://github.com/Quitetall/KnightLM/blob/main/docs/README.md)
 
 ## The tabs
 

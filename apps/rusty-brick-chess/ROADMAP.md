@@ -1,25 +1,16 @@
-# RustyBrickChess and KnightLM roadmap
+# RustyBrickChess roadmap
 
-Last reviewed against `main` at the merge of PR #191 (2026-12-10).
+Last reviewed against `main` at the repository split (2026-12-23).
 
 ## Vision
 
-This repository holds two products that meet at one wire contract.
+RustyBrickChess (RBC) is a local, open-source chess workstation that anyone can install: play a
+person on the same device, an engine or an AI model; import and search games; analyse with
+Stockfish; build studies and run tournaments. It reaches models only through an OpenAI-compatible
+API ([the seam](../../docs/contract/seam.md)), so it works with any provider.
 
-- **RustyBrickChess (RBC)** is a local, open-source chess workstation that anyone can install:
-  play a person on the same device, an engine or an AI model; import and search games; analyse
-  with Stockfish; build studies and run tournaments. It reaches models only through an
-  OpenAI-compatible API, so it works with no KnightLM present and with any provider.
-- **KnightLM** is the research path: one plain language model that learns to play chess and to talk
-  about it. Engines label its training data, and no engine is reachable while it plays. No chess
-  network is connected to it. The rules compiler checks what it claims about a board. The open
-  question is whether one small model can do both well. [One model](../../docs/model/one-model.md)
-  has the design.
-
-The two meet at `/v1/chat/completions` ([the seam](../../docs/model/seam.md)) and share only
-`crates/contract`. A new checkpoint reaches the app by a manifest edit, with no app change
-([models](../../docs/app/models.md)). The end state: KnightLM becomes the coach and opponent
-inside an RBC that people already use for its own sake.
+The chess model, [KnightLM](https://github.com/Quitetall/KnightLM), is researched in its own repository. The end state:
+KnightLM becomes the coach and opponent inside an RBC that people already use for its own sake.
 
 ## Where things stand
 
@@ -28,9 +19,7 @@ inside an RBC that people already use for its own sake.
 | RBC app | Pre-release `v0.1.0-prealpha.6`; `prealpha.7` is drafted and waits for the owner to publish it. Linux AppImage, deb, rpm; Windows setup.exe, msi. Unsigned; only Linux tried by a person; no macOS build. Stockfish 19 bundled. | [Install](../../docs/app/running.md#install-a-release) |
 | RBC interface (`main`) | UI v2 ("Deep water" look; three more in Settings). Home shows your recent games, puzzles from your mistakes and a study in progress. Play is one board-first screen (#94); finished games go to the Library. Game Review gives accuracy, move labels, an eval graph and key moments; with a model set up you can also ask the coach about a move. Analysis has engine lines that preview on hover and an explorer tab. Puzzles come from your games or Lichess. Openings and Library each have their own board. Study supports per-move comments, marks, saved arrows and guess-the-move. Text mode, the command bar (`/`) and the shortcut sheet (`?`) work from the keyboard. The new look, tabs and command bar are in `prealpha.6`; the rest comes with `prealpha.7`. | [Running RBC](../../docs/app/running.md) |
 | Playing an AI | Built-in test bot works at once; the KnightLM model is opt-in (**Get the model**, about 1.4 GB). The published adapter plays at about random strength and does not chat. | [Playing an AI](../../docs/app/models.md#playing-an-ai-one-click-opponent) |
-| KnightLM serving | `/v1/chat/completions` (play and coach, raw or constrained), `/v1/move`, `/v1/play`, and `knightlm-uci`. | [Seam](../../docs/model/seam.md) |
-| KnightLM evaluation | Scorecard with separate axes and no composite score. | [Scorecard](../../docs/model/scorecard.md) |
-| KnightLM training | Nothing has trained under the new design. Before it, Run 1 short learned the format but plays at random strength with false board claims; FEN text and graph text tied at about 44% on rules questions; a separate board encoder failed its gate and was dropped. | [One model](../../docs/model/one-model.md), [past results](../../docs/model/training-gate.md) |
+| KnightLM serving | `/v1/chat/completions` (play and coach, raw or constrained), `/v1/move`, `/v1/play`, and `knightlm-uci`. | [Seam](../../docs/contract/seam.md) |
 
 ## RBC: next
 
@@ -38,32 +27,18 @@ inside an RBC that people already use for its own sake.
 | --- | --- | --- |
 | 1 | Publish `prealpha.7`, the finished UI v2. | The owner publishes the draft. |
 | 2 | Playtest UI v2. | The owner's playtest notes are fixed or answered. |
-| 3 | Release 0.2.0: an isolated browser gate against the packaged build ([#59](https://github.com/Quitetall/KnightLM/issues/59)), then the tag. | All browser suites pass against the bundle; the owner pushes the tag. |
-| later | Windows on a native host ([#60](https://github.com/Quitetall/KnightLM/issues/60), [#63](https://github.com/Quitetall/KnightLM/issues/63)); a macOS build (needs a runner or a Mac); signing if wanted; **Stop** during a provider stall ([#61](https://github.com/Quitetall/KnightLM/issues/61)); opening-explorer latency (about 1.3 s on a million games). | Each has its own check in the linked issue. |
+| 3 | Release 0.2.0: an isolated browser gate against the packaged build ([#59](https://github.com/Quitetall/RustyBrickChess/issues/59)), then the tag. | All browser suites pass against the bundle; the owner pushes the tag. |
+| later | Windows on a native host ([#60](https://github.com/Quitetall/RustyBrickChess/issues/60), [#63](https://github.com/Quitetall/RustyBrickChess/issues/63)); a macOS build (needs a runner or a Mac); signing if wanted; **Stop** during a provider stall ([#61](https://github.com/Quitetall/RustyBrickChess/issues/61)); opening-explorer latency (about 1.3 s on a million games). | Each has its own check in the linked issue. |
 
-## KnightLM: next
+## Model connection: next
 
-Every GPU launch needs the owner's explicit go on a named command. [One model](../../docs/model/one-model.md#order-of-work-and-gates)
-has the gate each step must pass.
-
-1. **A thin coach, with no training.** The [facts command](../../crates/cli/src/position_facts.rs) is done: who attacks,
-   defends and pins what, and what each move of a line does. Next are the writer and a blind test of 50 explanations.
-2. **Data.** Lichess's Stockfish-scored positions and puzzles, balanced from opening to endgame.
-3. **A trainer and a speed test**, one token per square.
-4. **Short runs** of five arms, about an hour each.
-5. **One night** on the best one, then games against known opponents.
-6. **Talking**, mixed in without losing strength.
-7. **A larger base model**, and a first real game in RBC
-   ([#62](https://github.com/Quitetall/KnightLM/issues/62)).
+1. **Connect to any OpenAI-compatible server** and drop the bundled Python model runtime (`model/`,
+   **Get the model**). Waits for PR #218, which changes the same code.
+2. **A first real KnightLM game in RBC** ([#62](https://github.com/Quitetall/RustyBrickChess/issues/62)),
+   once KnightLM has a model worth playing. KnightLM's own plan is in its repository.
 
 ## Owner decisions
 
-- Each training launch.
-- The engine rule: [proposed wording](../../docs/model/one-model.md#the-engine-rule-wording-waiting-for-the-owner).
-- Licences: whether share-alike text (Wikipedia, Wikibooks) may be trained on; the Leela network, for scoring; Lichess
-  studies and broadcasts.
+- Licences: Lichess studies and broadcasts.
 - ADR acceptance ([docs/adr](../../docs/adr/)).
 - Release tags.
-
-[Model map](../../docs/model/README.md) · [Training gate](../../docs/model/training-gate.md) ·
-[Research plan](../../docs/model/plan.md)

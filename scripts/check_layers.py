@@ -6,7 +6,7 @@ The rules layer is the code whose output defines what is true on the board: `cra
 git tree ids (model/corpus/s0.py), so anything that can change a rule must live inside it. It may
 not depend on the app and model layers: crates/ai, crates/play, crates/player,
 crates/cli, crates/contract, or anything under apps/. brick-chess* is not part of the set: the
-compiler does not need it (confirmed with `cargo metadata`; docs/model/seam.md).
+compiler does not need it (confirmed with `cargo metadata`; docs/contract/seam.md).
 
 Rule, on declared dependencies of every rules crate (normal, dev, build and target tables):
 a path dependency (directly or through `workspace = true`) must resolve to another rules crate,

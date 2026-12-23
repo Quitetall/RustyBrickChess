@@ -1,5 +1,5 @@
 //! Chess Graph Text (`cgt/1`): a canonical, deterministic text form of one
-//! position as a graph, and its strict parser. Spec: `docs/model/graph-text.md`.
+//! position as a graph, and its strict parser. Spec: `docs/contract/graph-text.md`.
 //!
 //! The renderer adds no chess logic: legality, attacks, check and mate come from
 //! shakmaty. The parser rebuilds the position from the board and state lines
