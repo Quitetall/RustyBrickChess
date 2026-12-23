@@ -1,3 +1,4 @@
 # model/tests
 
-Shared test fixtures and cross-module tests for the model path: the BLUT payload on `sys.path` (`_payload.py`), a fake backend, crash-resume and prompt parity.
+Only the files the bundled model server imports (packaging/model-runtime.files). The rest, and its
+tests, are in [KnightLM](https://github.com/Quitetall/KnightLM).

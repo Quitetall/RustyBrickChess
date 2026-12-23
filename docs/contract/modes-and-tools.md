@@ -1,13 +1,13 @@
 # Modes and tools contract
 
 Status: proposed (ADR `KLM-ADR-modes-and-tools`, not signed). Extends
-`docs/model/plan.md` and `docs/model/contracts.md`; where this file is silent,
+`KnightLM docs/plan.md` and `KnightLM docs/contracts.md`; where this file is silent,
 those govern. The implemented parts are marked **Implemented**; the rest is
 **Spec only**. The owner's decisions on the former open questions are recorded
 in section 8 and applied below.
 
 Since 2026-12-10 the owner also wants the app to be able to pass engine lines to the model in coach mode, as data
-([one model](one-model.md)). That is not implemented or specified here yet.
+([one model](https://github.com/Quitetall/KnightLM/blob/main/docs/one-model.md)). That is not implemented or specified here yet.
 
 ## 1. Context rule
 
@@ -31,7 +31,7 @@ unchanged. Existing corpora, the baseline eval and the served model use it;
 `model/tests/test_prompt.py` pins its bytes. The mode prompts are additive and
 are not used to build any current training row. Play mode is served (`POST /v1/play`) and
 scored (`model.eval.run --prompt-kind play`) by `model.serve` and `model.eval`; see
-`docs/model/strength-baseline.md`.
+`KnightLM docs/strength-baseline.md`.
 
 ## 2. Play mode (competition, chat off)
 

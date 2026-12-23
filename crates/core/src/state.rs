@@ -70,7 +70,7 @@ pub struct DerivedFeatures {
 pub struct PacketOptions {
     pub legal_choices: bool,
     pub derived_features: bool,
-    /// Experiment arm "state plus consequences" (docs/model/modes-and-tools.md
+    /// Experiment arm "state plus consequences" (docs/contract/modes-and-tools.md
     /// section 6): adds `legal_move_effects` and sets the packet to schema v2.
     /// Off by default; with it off the packet bytes are exactly v1.
     pub legal_move_effects: bool,

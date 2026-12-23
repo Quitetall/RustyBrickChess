@@ -49,11 +49,6 @@ class PromptTests(unittest.TestCase):
         )
         self.assertTrue(INSTRUCTION.endswith("\n"))
 
-    def test_harness_uses_the_shared_prompt(self):
-        import model.train.harness as harness
-
-        self.assertIs(harness.user_chat, user_chat)
-
 
 class TrieTests(unittest.TestCase):
     def test_only_continuations_of_legal_sequences(self):

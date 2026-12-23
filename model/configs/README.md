@@ -1,3 +1,4 @@
 # model/configs
 
-Base-model profiles (`models/smolvlm-500m.json`: the pinned base the server and the training harness read) and the research experiment definition (`experiment.json`).
+Only the files the bundled model server imports (packaging/model-runtime.files). The rest, and its
+tests, are in [KnightLM](https://github.com/Quitetall/KnightLM).

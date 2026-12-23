@@ -6,7 +6,7 @@ The model plays from one fresh context packet per turn, in one of two modes with
 separate tool schemas: play (competition, chat off) and coach (chat on). Each
 mode sees only its own schema; the model never calls an engine; tools act on the
 board only; the fixed instruction and schema come first and the packet last, so
-the prefix caches. The full contract is `docs/model/modes-and-tools.md`.
+the prefix caches. The full contract is `docs/contract/modes-and-tools.md`.
 
 Owner decisions recorded here. Coach commits by a `Provisional: <uci>` line the
 model may revise; every line goes through the `submit_move` gate and the last

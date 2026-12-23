@@ -384,7 +384,7 @@ fn teacher_evaluation_depth_and_score_validation() {
     assert!(row.validate().is_err());
 }
 
-/// The modes-and-tools contract (docs/model/modes-and-tools.md section 6) relies on
+/// The modes-and-tools contract (docs/contract/modes-and-tools.md section 6) relies on
 /// the packet carrying the repetition count, the claim flags and the halfmove clock.
 /// A per-legal-move consequence flag is proposed there and deliberately absent.
 #[test]

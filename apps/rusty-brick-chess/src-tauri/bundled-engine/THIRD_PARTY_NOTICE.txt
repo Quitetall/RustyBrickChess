@@ -22,4 +22,4 @@ UCI engine): set STOCKFISH_PATH, or choose an engine in Settings.
 
 Per GPL-3.0 section 6, the corresponding source for the Stockfish binary is available at the
 link above for as long as this release is offered. To receive a copy of it by other means,
-open an issue at https://github.com/Quitetall/KnightLM.
+open an issue at https://github.com/Quitetall/RustyBrickChess.

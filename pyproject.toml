@@ -1,12 +1,10 @@
 # The Python side of the repository, for uv: `uv sync --group ci` makes .venv with everything the
-# model tests need, at the versions in uv.lock. Not a published package.
+# bundled model server's tests need, at the versions in uv.lock. Not a published package.
 #
-# Two requirement sets live elsewhere on purpose:
-#   model/serve/requirements.txt  ships inside the app; the app pip-installs it on users' machines.
-#                                 scripts/check_python_pins.py keeps it equal to the `ci` group.
-#   model/train/requirements.txt  added on top of a CUDA training environment (docs/model/training-gate.md).
+# model/serve/requirements.txt ships inside the app; the app pip-installs it on users' machines.
+# scripts/check_python_pins.py keeps it equal to the `ci` group.
 [project]
-name = "knightlm-dev"
+name = "rbc-dev"
 version = "0.1.0"
 requires-python = ">=3.11"
 # `just check` runs on the standard library alone.
