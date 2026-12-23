@@ -299,18 +299,6 @@ fn legal_lines(fen: &str, content: &str) -> Vec<(String, String)> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn preview_only_legal_lines() {
-        let items =
-            super::legal_lines(crate::model::START_FEN, "1.e4 e5 2.Nf3\n1. e5 e4\n<script>");
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].0, "e4 e5 Nf3");
-        assert!(items[0].1.contains("5N2"));
-    }
-}
-
 fn chat(ctx: AppState, tasks: Tasks, alive: crate::latest::Ticket, key: String) -> Chat {
     Chat {
         scope: Some(StoredValue::new(key)),
@@ -381,4 +369,16 @@ pub fn drawer(ctx: AppState) -> impl IntoView {
         }
     });
     view! {<div class="drawer-sessions assistant-chat">{rail::rail(chat,ctx)}</div>}
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn preview_only_legal_lines() {
+        let items =
+            super::legal_lines(crate::model::START_FEN, "1.e4 e5 2.Nf3\n1. e5 e4\n<script>");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].0, "e4 e5 Nf3");
+        assert!(items[0].1.contains("5N2"));
+    }
 }
