@@ -56,6 +56,7 @@ withBrowser(async (ctx) => {
   await waitFor(async () => (await reasoning())?.includes("controls the centre"), "Black's reasoning for ply 2 is not shown");
   if (!await evaluate('document.querySelector(\'[data-match-ply="2"]\').classList.contains("noted")')) throw new Error("a ply with reasoning is not marked");
   await click(".match-reset");
+  await click(".confirm-action");
   await waitFor(async () => await count() === 0, "reset did not return to the start");
 
   // The other route in, with Black's reasoning off: only White's plies are annotated.

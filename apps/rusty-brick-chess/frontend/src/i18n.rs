@@ -351,19 +351,19 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("play.no_clock", "No clock", "Sin reloj"),
     ("play.no_moves", "No moves yet.", "Aún no hay jugadas."),
     ("play.on_time", "On time", "Por tiempo"),
-    ("play.opp_ai", "An AI model", "Un modelo de IA"),
+    ("play.opp_ai", "AI", "IA"),
     (
         "play.opp_ai_note",
         "Talks to you about the game as it plays.",
         "Te habla de la partida mientras juega.",
     ),
-    ("play.opp_engine", "An engine", "Un motor"),
+    ("play.opp_engine", "Engine", "Motor"),
     (
         "play.opp_engine_note",
         "Stockfish at the strength you choose.",
         "Stockfish con la fuerza que elijas.",
     ),
-    ("play.opp_person", "A person", "Una persona"),
+    ("play.opp_person", "Person", "Persona"),
     (
         "play.opp_person_note",
         "Pass and play on this device.",
@@ -940,6 +940,18 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "play.by_fivefold",
         "By fivefold repetition",
         "Por quíntuple repetición",
+    ),
+    ("play.spectating", "Spectating", "Espectador"),
+    ("play.details", "Details", "Detalles"),
+    (
+        "play.confirm_resign",
+        "Confirm resignation",
+        "Confirmar abandono",
+    ),
+    (
+        "play.confirm_reset",
+        "Restart this game?",
+        "¿Reiniciar la partida?",
     ),
     ("play.opp_watch", "Custom", "Personalizada"),
     (

@@ -72,6 +72,7 @@ pub fn play(ctx: AppState) -> impl IntoView {
         }
     });
     play_keys(play);
+    let material = Memo::new(move |_| board::material(play));
     if ctx.shell.custom_setup.get_untracked() {
         ctx.shell.custom_setup.set(false);
         play.new_game();
@@ -109,14 +110,14 @@ pub fn play(ctx: AppState) -> impl IntoView {
         // data-match-id names the game on the board (empty in setup), for tests and tools.
         <section class="play play-screen" data-layout="board" data-match-id=move || play.selected.get().unwrap_or_default()>
             {crate::views::layouts::board("play-stage","play-panel",view!{
-                {move || player_bar(play, true)}
+                {move || player_bar(play, true, material)}
                 {move || {
                     // A new board only for another game (or the setup): within a
                     // game the board follows it through signals.
                     let _ = game_key.get();
                     untrack(move || board(play))
                 }}
-                {move || player_bar(play, false)}
+                {move || player_bar(play, false, material)}
             },view!{
                 <span id="play-heading" class="sr-only">{move || i18n::t(&language.get(), "nav.play")}</span>
                 {move || match play.detail.get() {

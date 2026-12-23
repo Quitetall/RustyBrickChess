@@ -16,6 +16,7 @@ use wasm_bindgen::closure::Closure;
 mod ghost;
 mod keybinds;
 mod material;
+pub(crate) use material::seat_material;
 mod play;
 mod shapes;
 

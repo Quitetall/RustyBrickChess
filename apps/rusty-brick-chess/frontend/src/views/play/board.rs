@@ -16,7 +16,11 @@ fn bar_seat(play: Play, top: bool) -> (Player, Side, Option<i64>, bool) {
     match play.detail.get() {
         Some(payload) => {
             let bottom = orientation(&payload, play.setup.turn_board.get());
-            let side = if top { bottom.other() } else { bottom };
+            let side = if top != play.flipped.get() {
+                bottom.other()
+            } else {
+                bottom
+            };
             let clocks = live_clocks(&payload, play.now.get());
             let clock = clocks.map(|(white, black)| match side {
                 Side::White => white,
@@ -57,8 +61,13 @@ fn bar_seat(play: Play, top: bool) -> (Player, Side, Option<i64>, bool) {
     }
 }
 
-pub(super) fn player_bar(play: Play, top: bool) -> impl IntoView {
+pub(super) fn player_bar(
+    play: Play,
+    top: bool,
+    material: Memo<[(String, i32); 2]>,
+) -> impl IntoView {
     let (seat, side, clock, running) = bar_seat(play, top);
+    let (icons, advantage) = material.with(|both| both[usize::from(side == Side::Black)].clone());
     let lang = play.language.get();
     let name = match &seat {
         Player::Engine { engine, .. } => {
@@ -93,6 +102,8 @@ pub(super) fn player_bar(play: Play, top: bool) -> impl IntoView {
                 <b class="player-name">{name}</b>
                 <small class="player-detail">{seat_detail(&lang, &seat)}</small>
             </span>
+            <span class="seat-captures" inner_html=icons></span>
+            {(advantage > 0).then(||view!{<b class="seat-plus">{format!("+{advantage}")}</b>})}
             {clock.map(|ms| view! {
                 <span class=clock_class data-clock=side.as_str() role="timer">{clock_text(ms)}</span>
             })}
@@ -124,6 +135,11 @@ pub(super) fn play_keys(play: Play) {
             return;
         };
         let bound = keybinds.get_untracked();
+        if key.eq_ignore_ascii_case(&bound.flip) {
+            ev.prevent_default();
+            play.flipped.update(|v| *v = !*v);
+            return;
+        }
         let current = play.replay_ply.get_untracked().unwrap_or(total);
         let next = if key == bound.previous {
             current.saturating_sub(1)
@@ -157,13 +173,10 @@ struct BoardState {
     premove_marks: Vec<brick_chess::Shape>,
 }
 
-fn board_state(play: Play) -> Option<BoardState> {
-    let payload = play.detail.get()?;
-    let moves = payload.moves.len();
-    let replay = play.replay_ply.get().filter(|ply| *ply < moves);
+fn shown_fen(payload: &rbc_wire::MatchView, replay: Option<usize>) -> String {
     let pgn = payload.pgn.clone();
     let live_fen = payload.fen.clone();
-    let fen = replay
+    replay
         .and_then(|ply| {
             let mut board = brick_chess::Widget::new();
             board.apply(brick_chess::Command::LoadPgn { pgn });
@@ -172,7 +185,24 @@ fn board_state(play: Play) -> Option<BoardState> {
                 board.fen()
             })
         })
-        .unwrap_or(live_fen);
+        .unwrap_or(live_fen)
+}
+
+pub(super) fn material(play: Play) -> [(String, i32); 2] {
+    play.detail.with(|detail| {
+        let Some(game) = detail else {
+            return Default::default();
+        };
+        let start = crate::model::pgn_tag(&game.pgn, "FEN").unwrap_or(START_FEN);
+        crate::board::seat_material(start, &shown_fen(game, play.replay_ply.get()))
+    })
+}
+
+fn board_state(play: Play) -> Option<BoardState> {
+    let payload = play.detail.get()?;
+    let moves = payload.moves.len();
+    let replay = play.replay_ply.get().filter(|ply| *ply < moves);
+    let fen = shown_fen(&payload, replay);
     // The move that led to the position shown, highlighted on its squares.
     let shown = replay.unwrap_or(moves);
     let last_move = shown
@@ -189,6 +219,11 @@ fn board_state(play: Play) -> Option<BoardState> {
         payload.result.is_some() || !your_turn || replay.is_some() || payload.tournament;
     let facing = orientation(&payload, play.setup.turn_board.get_untracked());
     // Your move on its way to the server is shown played, with the other side to move.
+    let facing = if play.flipped.get() {
+        facing.other()
+    } else {
+        facing
+    };
     let sending = play.sending.get().filter(|_| replay.is_none());
     let (fen, last_move) = match sending
         .as_deref()

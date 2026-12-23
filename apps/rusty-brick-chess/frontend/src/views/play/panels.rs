@@ -9,6 +9,7 @@ use crate::ai_api::MatchAction;
 use crate::board::Board;
 use crate::i18n;
 use crate::latest::spawn_detached;
+use crate::views::icons::icon;
 
 /// The scoresheet: numbered rows, each move a button that shows its position.
 /// A move with reasoning kept for it is marked.
@@ -19,7 +20,34 @@ fn scoresheet(play: Play, payload: &MatchView) -> impl IntoView + use<> {
         .map(|mv| (mv.san.clone(), mv.comment.is_some()))
         .collect();
     let total = moves.len();
+    let finished = payload.result.is_some();
     let language = play.language;
+    let t = move |key: &'static str| move || i18n::t(&language.get(), key);
+    let list = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        play.replay_ply.track();
+        play.panel_tab.track();
+        let Some(sheet) = list.get() else { return };
+        request_animation_frame(move || {
+            use wasm_bindgen::JsCast;
+            if let Some(cell) = sheet
+                .query_selector("[aria-pressed=true]")
+                .ok()
+                .flatten()
+                .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let top = cell.offset_top();
+                if top < sheet.scroll_top()
+                    || top + cell.offset_height() > sheet.scroll_top() + sheet.client_height()
+                {
+                    sheet.set_scroll_top(top - sheet.client_height() / 2);
+                }
+            } else {
+                sheet.set_scroll_top(0);
+            }
+        });
+    });
+    let current = move || play.replay_ply.get().unwrap_or(total);
     let cell = move |ply: usize, san: Option<(String, bool)>| match san {
         Some((san, noted)) => view! {
             <button type="button" data-match-ply=ply
@@ -47,7 +75,8 @@ fn scoresheet(play: Play, payload: &MatchView) -> impl IntoView + use<> {
         .map(|(row, pair)| (row, pair.first().cloned(), pair.get(1).cloned()))
         .collect();
     view! {
-        <div class="match-moves scoresheet">
+        <div class="sheet-heading"><span>"#"</span><span>{t("common.white")}</span><span>{t("common.black")}</span></div>
+        <div class="match-moves scoresheet" node_ref=list>
             {rows.into_iter().map(|(row, white, black)| view! {
                 <span class="move-no">{format!("{}.", row + 1)}</span>
                 {cell(row * 2 + 1, white)}
@@ -57,12 +86,25 @@ fn scoresheet(play: Play, payload: &MatchView) -> impl IntoView + use<> {
                 <span class="hint scoresheet-empty">{move || i18n::t(&language.get(), "play.no_moves")}</span>
             })}
         </div>
+        <div class="play-navigation">
+            {[("first","review.first"),("prev","board.previous"),("next","board.next"),("last","review.last"),("flip","board.flip")].into_iter().map(|(action,key)| view!{
+                <button type="button" class="btn quiet" data-replay=action title=t(key) aria-label=t(key)
+                    disabled=move || match action { "first"|"prev"=> current()==0,"last"|"next"=> current()>=total,_=>false }
+                    on:click=move |_| {
+                        let next=match action {
+                            "first"=>0,"prev"=>current().saturating_sub(1),"next"=>current()+1,"last"=>total,
+                            _=>{play.flipped.update(|v| *v = !*v);return;}
+                        };
+                        play.replay_ply.set((next<total).then_some(next));
+                    }>{icon(action)}</button>
+            }).collect_view()}
+        </div>
         {move || play.replay_ply.get().map(|ply| view! {
             <p class="replay-note" role="status">
                 {move || i18n::tf(&language.get(), "play.reviewing_ply", &[("ply", ply.to_string())])}
                 " "
                 <button type="button" class="btn quiet" on:click=move |_| play.replay_ply.set(None)>
-                    {move || i18n::t(&language.get(), "play.return_live")}
+                    {move || i18n::t(&language.get(), if finished {"review.last"} else {"play.return_live"})}
                 </button>
             </p>
         })}
@@ -155,8 +197,36 @@ pub(super) fn game_panel(play: Play, payload: MatchView) -> impl IntoView {
     let claimable = payload.can_claim_draw;
     // Moves only: no takebacks, no chat, the model's reasoning after the game.
     let competitive = payload.competitive && !watching;
+    let chat = has_model && !watching && !competitive;
+    let confirming = RwSignal::new(false);
+    let pgn = named_pgn(&lang, &payload);
+    let variant = if payload.ruleset == rbc_wire::CHESS960_RULESET {
+        "play.start_chess960"
+    } else {
+        "play.start_standard"
+    };
+    let time = crate::model::pgn_tag(&pgn, "TimeControl").and_then(|tag| {
+        let (seconds, increment) = tag.split_once(['+', ':']).unwrap_or((tag, "0"));
+        let seconds = seconds.parse::<u32>().ok()?;
+        let increment = increment.parse::<u32>().ok()?;
+        Some(if seconds.is_multiple_of(60) {
+            format!("{}+{increment}", seconds / 60)
+        } else {
+            format!("{}:{:02}+{increment}", seconds / 60, seconds % 60)
+        })
+    });
+    let tab = move |id: &'static str, key: &'static str| {
+        view! {
+            <button class="btn quiet" data-game-tab=id aria-pressed=move || (play.panel_tab.get()==id).to_string()
+                on:click=move |_| play.panel_tab.set(id)>{t(key)}</button>
+        }
+    };
     view! {
         <div class="play-game">
+            <header class="play-meta"><span>{t(if watching {"play.spectating"} else {variant})}
+                {time.map(|value|format!(" · {value}"))}</span>
+                <button type="button" class="btn quiet play-leave" on:click=move |_| play.new_game()>{t("play.leave")}</button>
+            </header>
             <h2>{title}</h2>
             <div class="match-status" role="status">{status}</div>
             {move || play.vote.get().map(|vote| {
@@ -169,8 +239,20 @@ pub(super) fn game_panel(play: Play, payload: MatchView) -> impl IntoView {
                 view! { <p class="hint">{summary}</p> }
             })}
             {competitive.then(|| view! { <p class="hint match-competitive">{t("play.competitive_game")}</p> })}
-            {scoresheet(play, &payload)}
-            {reasoning_box(play, &payload)}
+            <div class="play-tabs">
+                {tab("moves","board.moves")}
+                {chat.then(||tab("chat","analysis.ai_chat"))}
+                {tab("details","play.details")}
+            </div>
+            <div class="play-notation" hidden=move || play.panel_tab.get()!="moves">
+                {scoresheet(play, &payload)}
+                {reasoning_box(play, &payload)}
+            </div>
+            {chat.then(|| view!{<div class="game-content" hidden=move || play.panel_tab.get()!="chat">{chat_box(play)}</div>})}
+            <div class="game-content" hidden=move || play.panel_tab.get()!="details">
+                <pre>{pgn.clone()}</pre>
+                <button class="btn" on:click=move |_|crate::model::download("game.pgn",&pgn)>{t("play.export")}</button>
+            </div>
             <p class="match-error" role="alert">{move || play.message.get()}</p>
             {move || play.offer_bot.get().then(|| view! {
                 <button type="button" class="btn playai-use-bot" on:click=move |_| {
@@ -202,25 +284,30 @@ pub(super) fn game_panel(play: Play, payload: MatchView) -> impl IntoView {
                 })}
                 {(!watching && !tournament).then(|| view! {
                     <button type="button" class="btn match-resign" disabled=move || play.busy.get()
-                        on:click=move |_| play.resign()>{t("play.resign")}</button>
+                        on:click=move |_| confirming.set(true)>{t("play.resign")}</button>
                 })}
                 {(watching && !tournament).then(|| view! {
-                    <button type="button" class="btn match-step" disabled=move || play.busy.get()
+                    <button type="button" class="btn primary match-step" disabled=move || play.busy.get()
                         on:click=move |_| play.act(MatchAction::Step(1))>{t("play.step")}</button>
                     <button type="button" class="btn match-step-5" disabled=move || play.busy.get()
                         on:click=move |_| play.act(MatchAction::Step(5))>{t("play.step5")}</button>
-                    <button type="button" class="btn match-pause"
+                    <button type="button" class="btn match-pause" hidden=paused
                         on:click=move |_| play.act(MatchAction::Pause)>{t("common.pause")}</button>
-                    <button type="button" class="btn match-resume"
+                    <button type="button" class="btn match-resume" hidden=!paused
                         on:click=move |_| play.act(MatchAction::Resume)>{t("play.resume")}</button>
                     <button type="button" class="btn match-reset"
-                        on:click=move |_| play.act(MatchAction::Reset)>{t("common.reset")}</button>
+                        on:click=move |_| confirming.set(true)>{t("common.reset")}</button>
                 })}
             </div>
-            {(has_model && !watching && !competitive).then(|| chat_box(play))}
-            <button type="button" class="btn quiet play-leave" on:click=move |_| play.new_game()>
-                {t("play.leave")}
-            </button>
+            {move || confirming.get().then(||view!{
+                <div class="match-confirm" role="alert">
+                    <button class="btn cancel-action" on:click=move |_| confirming.set(false)>{t("common.cancel")}</button>
+                    <button class="btn primary confirm-action" disabled=move || play.busy.get() on:click=move |_| {
+                        confirming.set(false);
+                        if watching {play.act(MatchAction::Reset)} else {play.resign()}
+                    }>{t(if watching {"play.confirm_reset"} else {"play.confirm_resign"})}</button>
+                </div>
+            })}
         </div>
     }
 }
@@ -288,30 +375,40 @@ pub(super) fn result_panel(play: Play, payload: MatchView) -> impl IntoView {
     let tournament = payload.tournament;
     view! {
         <div class="play-result">
+            <header class="play-meta">
+                <button type="button" class="btn match-save" class:saved=move || play.saved.get() disabled=move || play.saved.get() || play.saving.get()
+                    on:click=move |_| play.save(Then::Stay)>
+                    {move || i18n::t(&language.get(), if play.saved.get() { "play.saved" } else { "play.save" })}
+                </button>
+                <button type="button" class="btn match-export"
+                    on:click=move |_| crate::model::download("game.pgn", &pgn)>{t("play.export")}</button>
+            </header>
+            <div class="result-symbol">{icon("trophy")}</div>
             <p class="result-head" role="status">{t(head)}</p>
             <p class="result-why">
                 {move || i18n::tn(&language.get(), plies.div_ceil(2), "play.result_line_1", "play.result_line", &[
                     ("why", i18n::t(&language.get(), why).to_string()),
                 ])}
             </p>
+            <div class="result-score">
+                <span>{seat_name(&language.get_untracked(),&payload.white)}</span>
+                <b>{payload.result.as_ref().map(|r|r.score.pgn().replace("1/2","½").replace('-', " – "))}</b>
+                <span>{seat_name(&language.get_untracked(),&payload.black)}</span>
+            </div>
+            <div class="play-notation">
+                {scoresheet(play, &payload)}
+                {reasoning_box(play, &payload)}
+            </div>
             <div class="result-actions">
                 {(!tournament).then(|| view! {
-                    <button type="button" class="btn primary match-rematch" disabled=move || play.busy.get()
+                    <button type="button" class="btn match-rematch" disabled=move || play.busy.get()
                         on:click=move |_| play.rematch()>{t("play.rematch")}</button>
                 })}
-                <button type="button" class="btn match-review" on:click=move |_| play.save(Then::Review)>{t("review.open")}</button>
+                <button type="button" class="btn primary match-review" on:click=move |_| play.save(Then::Review)>{t("review.open")}</button>
                 <button type="button" class="btn match-open" on:click=move |_| play.save(Then::Analyse)>{t("play.analyse")}</button>
-                <button type="button" class="btn match-save" disabled=move || play.saved.get()
-                    on:click=move |_| play.save(Then::Stay)>
-                    {move || i18n::t(&language.get(), if play.saved.get() { "play.saved" } else { "play.save" })}
-                </button>
-                <button type="button" class="btn match-export"
-                    on:click=move |_| crate::model::download("game.pgn", &pgn)>{t("play.export")}</button>
                 <button type="button" class="btn quiet match-new" on:click=move |_| play.new_game()>{t("play.new_game")}</button>
             </div>
             <p class="match-error" role="alert">{move || play.message.get()}</p>
-            {scoresheet(play, &payload)}
-            {reasoning_box(play, &payload)}
         </div>
     }
 }

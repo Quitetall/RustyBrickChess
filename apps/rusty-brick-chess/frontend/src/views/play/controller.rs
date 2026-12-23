@@ -48,6 +48,8 @@ pub(super) struct Play {
     pub(super) waiting_elsewhere: RwSignal<bool>,
     /// The config of the game on the board, for a rematch.
     last_config: RwSignal<Option<MatchConfig>>,
+    pub(super) flipped: RwSignal<bool>,
+    pub(super) panel_tab: RwSignal<&'static str>,
     pub(super) replay_ply: RwSignal<Option<usize>>,
     pub(super) vote: RwSignal<Option<KnightLmVote>>,
     pub(super) chat_log: RwSignal<Vec<(String, String)>>,
@@ -68,7 +70,7 @@ pub(super) struct Play {
     /// The Library game this one was saved as, so saving again adds no copy.
     saved_id: RwSignal<Option<i64>>,
     /// A save on its way: another waits for it instead of importing twice.
-    saving: RwSignal<bool>,
+    pub(super) saving: RwSignal<bool>,
     /// The game this page last showed in progress. Only a game seen to finish
     /// here is saved by itself; reopening an old one does not import it again.
     live: RwSignal<Option<String>>,
@@ -108,6 +110,8 @@ impl Play {
             offer_bot: RwSignal::new(false),
             waiting_elsewhere: RwSignal::new(false),
             last_config: RwSignal::new(None),
+            flipped: RwSignal::new(false),
+            panel_tab: RwSignal::new("moves"),
             replay_ply: RwSignal::new(None),
             vote: RwSignal::new(None),
             chat_log: RwSignal::new(Vec::new()),
@@ -198,6 +202,8 @@ impl Play {
     }
 
     fn clear_game_state(self) {
+        self.flipped.set(false);
+        self.panel_tab.set("moves");
         self.replay_ply.set(None);
         self.premove.set(Vec::new());
         self.marks.set(Vec::new());

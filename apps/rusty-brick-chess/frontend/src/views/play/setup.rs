@@ -281,11 +281,11 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                 {opponents.into_iter().map(|(opponent, piece, title, note)| view! {
                     <button type="button" role="radio"
                         class=move || if setup.opponent.get() == opponent { "opponent on" } else { "opponent" }
-                        aria-checked=move || (setup.opponent.get() == opponent).to_string()
+                        title=t(note) aria-checked=move || (setup.opponent.get() == opponent).to_string()
                         data-opponent=opponent.key()
                         on:click=move |_| { setup.opponent.set(opponent); save(); }>
                         <span class="opponent-icon" inner_html=crate::board::piece_icon(piece)></span>
-                        <span><b>{t(title)}</b><small>{t(note)}</small></span>
+                        <span><b>{t(title)}</b><small class="sr-only">{t(note)}</small></span>
                     </button>
                 }).collect_view()}
             </div>
@@ -312,7 +312,9 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                             prop:value=move || setup.elo.get().to_string()
                             on:input=move |event| setup.elo.set(event_target_value(&event).parse().unwrap_or(ELO_DEFAULT))
                             on:change=move |_| save() />
-                        <p class="hint">{t("play.strength_note")}</p>
+                        <div class="strength-scale" title=t("play.strength_note")><span>{ENGINE_ELO_MIN}</span>
+                            {crate::views::layouts::link(play.ctx,crate::model::Tab::Engines,"settings.engines")}
+                            <span>{ENGINE_ELO_MAX}</span></div>
                     </div>
                 }.into_any(),
                 Opponent::Ai => ai_fields(play).into_any(),
@@ -330,7 +332,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
             <div class="field" hidden=move || matches!(setup.opponent.get(), Opponent::Ai | Opponent::Watch)>
                 <span class="lab">{t("play.start_position")}</span>
                 {chips("play-start-position", start_choices, setup.start, save)}
-                <p class="hint">{t("play.chess960_note")}</p>
+                <p class="hint" hidden=move || setup.start.get() != "chess960">{t("play.chess960_note")}</p>
             </div>
             <button type="button" class="btn primary big play-start"
                 disabled=start_blocked
@@ -364,7 +366,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                     {t("settings.manage_models")}
                 </button>
             })}
-            {move || matches!(setup.opponent.get(),Opponent::Engine|Opponent::Watch).then(||
+            {move || (setup.opponent.get() == Opponent::Watch).then(||
                 crate::views::layouts::link(play.ctx,crate::model::Tab::Engines,"settings.engines"))}
             {recent_games(play)}
         </div>

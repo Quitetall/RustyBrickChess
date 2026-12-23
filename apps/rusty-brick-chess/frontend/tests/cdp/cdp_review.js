@@ -132,6 +132,7 @@ withBrowser(async (ctx) => {
   const count = () => evaluate(`fetch("/api/games").then(r => r.json()).then(g => (g.games || g).length)`);
   const before = await count();
   await click(".match-resign");
+  await click(".confirm-action");
   await waitFor(() => evaluate(`!!document.querySelector(".match-review")`), "no Review button on the finished game");
   // A finished game saves itself; the button says so.
   await waitFor(() => evaluate(`document.querySelector(".match-save")?.disabled`), "the finished game did not save itself");
