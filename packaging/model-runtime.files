@@ -26,6 +26,7 @@ model/serve/inference.py
 model/serve/play.py
 model/serve/requirements.txt
 model/serve/server.py
+model/tools.py
 model/tokenizer/arms.py
 model/tokenizer/cgt.py
 model/tokenizer/errors.py

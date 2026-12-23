@@ -45,6 +45,7 @@
       "../../../model/policy_head/manifest.py": "model-runtime/model/policy_head/manifest.py",
       "../../../model/policy_head/space.py": "model-runtime/model/policy_head/space.py",
       "../../../model/prompt.py": "model-runtime/model/prompt.py",
+      "../../../model/tools.py": "model-runtime/model/tools.py",
       "../../../model/serve/coach.py": "model-runtime/model/serve/coach.py",
       "../../../model/serve/fake_server.py": "model-runtime/model/serve/fake_server.py",
       "../../../model/serve/head.py": "model-runtime/model/serve/head.py",
