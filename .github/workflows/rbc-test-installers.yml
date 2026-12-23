@@ -77,6 +77,23 @@ jobs:
         working-directory: apps/rusty-brick-chess/frontend
         run: ./deploy.sh
 
+      # Use the same pinned engine and UCI handshake as the release packages.
+      - name: Stage and verify the bundled engine
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          os="${PLATFORM%%-*}"
+          if [ "$os" = macos ]; then
+            brew list coreutils >/dev/null 2>&1 || brew install coreutils
+            export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+          fi
+          scripts/fetch_bundled_stockfish.sh "$os"
+          engine=apps/rusty-brick-chess/src-tauri/bundled-engine/stockfish
+          if [ "$os" = windows ]; then engine="$engine.exe"; fi
+          reply="$(printf 'uci\nquit\n' | timeout 60 "$engine")"
+          grep -q '^uciok' <<< "$reply"
+          sha256sum "$engine" > rbc-engine-receipt.txt
+
       - name: Build test installer
         working-directory: apps/rusty-brick-chess/src-tauri
         env:
@@ -104,5 +121,6 @@ jobs:
           path: |
             rbc-desktop-target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
             rbc-build-receipt.txt
+            rbc-engine-receipt.txt
           if-no-files-found: error
           retention-days: 14
