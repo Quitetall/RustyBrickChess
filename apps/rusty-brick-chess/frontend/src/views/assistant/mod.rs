@@ -11,6 +11,8 @@
 //! and the composer. What they all read is [`Chat`].
 
 mod approvals;
+mod coach;
+pub use coach::{Memory, drawer, panel};
 mod composer;
 mod inspector;
 mod rail;
@@ -33,6 +35,7 @@ use turn::Turn;
 /// The conversations, the one on screen and its turns, shared by every part.
 #[derive(Clone, Copy)]
 struct Chat {
+    scope: Option<StoredValue<String>>,
     tasks: Tasks,
     /// Current while this panel exists: a reply that arrives after you left
     /// is stored by the server and shown next time, not applied to a gone view.
@@ -137,6 +140,7 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
     } = ctx.analysis;
     let language = ctx.settings.language;
     let chat = Chat {
+        scope: None,
         tasks,
         alive,
         language,
@@ -156,7 +160,14 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
         assistant_draft,
         ..
     } = ctx.assistant;
-    let inspector = Inspector::new(chat, fen, boards_changed);
+    ctx.assistant.coach.bind_draft(chat, assistant_draft);
+    let context = coach::Context::new(
+        ctx,
+        chat,
+        Signal::derive(move || fen.get()),
+        Signal::derive(move || selected_pgn.get()),
+    );
+    let inspector = Inspector::new(chat, context.fen, boards_changed);
     let approvals = Approvals::new(chat, ctx.assistant);
     let turn = Turn::new(chat, inspector, approvals, assistant_draft);
 
@@ -186,7 +197,7 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
         if let Some(board) = target_board.get() {
             return line_pgn(start_of(&board), &moves_of(&board), &board.variant);
         }
-        let current = fen.get();
+        let current = context.fen.get();
         if !current.trim().is_empty() {
             return line_pgn(&current, &[], "standard");
         }
@@ -235,14 +246,14 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
                     {rail::rail(chat,ctx)}
                     <span id="assistant-chat-heading" class="chat-title">{move || selected_title()}</span>
                 </div>
-                {transcript::transcript(chat, turn, inspector)}
+                {transcript::transcript(chat, turn, inspector,context)}
                 <div class="chat-tools-row">
                     {approvals::toggle(approvals, language)}
                     {inspector::buttons(inspector, chat)}
                 </div>
                 {approvals::queue(approvals, chat)}
                 {inspector::panel(inspector, language)}
-                {composer::composer(chat, turn, ctx)}
+                {composer::composer(chat, turn, ctx,context)}
             })}
         </section>
     }

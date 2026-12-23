@@ -238,6 +238,7 @@ struct Data {
     mistake: Option<api::YourMistake>,
     sets: usize,
     count: i64,
+    sets_loaded: Option<Vec<api::Repertoire>>,
     failed: bool,
 }
 
@@ -393,7 +394,7 @@ fn suggestion(ctx: AppState, data: &Data, lang: &str) -> Suggestion {
     }
 }
 
-fn due_count(lang: &str, n: i64) -> String {
+pub(super) fn due_count(lang: &str, n: i64) -> String {
     i18n::tn(lang, n, "train.one", "train.count", &[])
 }
 
@@ -405,6 +406,7 @@ async fn load(ctx: AppState) -> Data {
     let rating = ctx.settings.puzzle_rating.get_untracked();
     match api::repertoires().await {
         Ok(sets) => {
+            d.sets_loaded = Some(sets.clone());
             d.sets = sets.len();
             d.count = sets.iter().map(|s| s.due).sum();
             if let Some(rep) = sets.into_iter().find(|r| r.due > 0) {
@@ -450,8 +452,11 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
         let ticket = latest.ticket();
         data.set(None);
         tasks.spawn(async move {
-            let d = load(ctx).await;
+            let mut d = load(ctx).await;
             if ticket.current() {
+                if let Some(sets) = d.sets_loaded.take() {
+                    ctx.openings.reps.set(sets);
+                }
                 data.set(Some(d));
             }
         });

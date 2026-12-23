@@ -620,6 +620,13 @@ pub fn App() -> impl IntoView {
     });
 
     global_keys(state, restoring);
+    let drawer = state.assistant.drawer;
+    let board_query = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        tab.track();
+        drawer.set("");
+        board_query.set(String::new());
+    });
     let nav = state.nav;
     let rail = move || nav.state(state);
     let label = move || {
@@ -694,15 +701,43 @@ pub fn App() -> impl IntoView {
                 </nav>
                 // The board tree: every workspace and the boards it holds, so a
                 // board can be reached without first switching to its tab.
-                <details class="side-boards">
-                    <summary class="side-boards-title" title=move ||i18n::t(&language.get(),"boards.label")>
-                        {views::icons::icon("analysis")}<span>{move || i18n::t(&language.get(), "boards.label")}</span>
-                    </summary>
+                <div class="rail-utilities">
+                    {[("boards","boards.label","analysis"),("chats","coach.chats","assistant")].into_iter().map(|(id,key,ico)|view!{
+                        <button class="nav" data-drawer=id title=move ||i18n::t(&language.get(),key)
+                            aria-label=move ||i18n::t(&language.get(),key) aria-expanded=move ||(drawer.get()==id).to_string()
+                            on:click=move |_|drawer.update(|v|*v=if *v==id{""}else{id})>
+                            {views::icons::icon(ico)}<span>{move ||i18n::t(&language.get(),key)}</span>
+                        </button>
+                    }).collect_view()}
+                </div>
+                <button class="cmd-hint" title=move || i18n::t(&language.get(), "cmd.label")
+                    aria-label=move || i18n::t(&language.get(), "cmd.label") on:click=move |_| state.shell.palette_open.set(true)>
+                    {views::icons::icon("search")}<span>{move || i18n::t(&language.get(), "cmd.hint")}</span><kbd>"/"</kbd>
+                </button>
+                <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
+            </aside>
+            <div class="drawer-shade" hidden=move ||drawer.get().is_empty() on:click=move |_|drawer.set("")></div>
+            <aside class="workspace-drawer" hidden=move ||drawer.get().is_empty() aria-label=move ||i18n::t(&language.get(),"coach.workspace")>
+                <div class="drawer-heading"><h2>{move ||i18n::t(&language.get(),"coach.workspace")}</h2>
+                    <button class="drawer-close" aria-label=move ||i18n::t(&language.get(),"common.cancel") on:click=move |_|drawer.set("")>{views::icons::icon("close")}</button>
+                </div>
+                <div class="drawer-switch">
+                    {[("boards","boards.label"),("chats","coach.chats")].into_iter().map(|(id,key)|view!{
+                        <button aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
+                    }).collect_view()}
+                </div>
+                {move ||(drawer.get()=="chats").then(||views::assistant::drawer(state))}
+                <details open=true class="side-boards" hidden=move ||drawer.get()!="boards">
+                    <summary class="sr-only">{move ||i18n::t(&language.get(),"boards.label")}</summary>
+                    <input class="drawer-search" placeholder=move ||i18n::t(&language.get(),"coach.search") aria-label=move ||i18n::t(&language.get(),"coach.search")
+                        prop:value=move ||board_query.get() on:input=move |e|board_query.set(event_target_value(&e))/>
+                    {move ||matches!(tab.get(),Tab::Analysis|Tab::Assistant).then(||views::boards::boards_bar(state))}
                     <ul class="board-tree">
                         {move || {
                             let list = workspaces.get();
                             let current_ws = active_ws.get();
-                            list.into_iter().map(|ws| {
+                            let needle=board_query.get().trim().to_lowercase();
+                            list.into_iter().filter(|w|w.title.to_lowercase().contains(&needle)||w.boards.iter().any(|b|b.title.to_lowercase().contains(&needle))).map(|ws| {
                                 let ws_key = ws.key;
                                 let ws_active = ws_key == current_ws;
                                 let title = ws.title.clone();
@@ -734,7 +769,7 @@ pub fn App() -> impl IntoView {
                                                                 if ws_key != active_ws.get_untracked() {
                                                                     activate_workspace(ws_key);
                                                                 }
-                                                                select(id.clone());
+                                                                select(id.clone());drawer.set("");
                                                             }
                                                         >
                                                             {label}
@@ -792,16 +827,6 @@ pub fn App() -> impl IntoView {
                         </ul>
                     </details>
                 </details>
-                <button
-                    class="cmd-hint" title=move || i18n::t(&language.get(), "cmd.label")
-                    aria-label=move || i18n::t(&language.get(), "cmd.label")
-                    on:click=move |_| state.shell.palette_open.set(true)
-                >
-                    {views::icons::icon("search")}
-                    <span>{move || i18n::t(&language.get(), "cmd.hint")}</span>
-                    <kbd>"/"</kbd>
-                </button>
-                <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
             </aside>
             <main class="main" id="app-main" data-screen=move || views::screens::current(state).key() tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
                 <button class="rail-restore" hidden=move || rail()!="hidden" aria-label=label title=label on:click=move |_|{
@@ -849,16 +874,6 @@ pub fn App() -> impl IntoView {
                     })
                 }}
                 {views::workspaces::workspaces_bar(state)}
-                // Stored boards belong to the analysis workspace, so the strip
-                // appears where a board is on screen: Analysis, and the
-                // Assistant, which writes to them.
-                {move || {
-                    if matches!(tab.get(), Tab::Analysis | Tab::Assistant) {
-                        views::boards::boards_bar(state).into_any()
-                    } else {
-                        ().into_any()
-                    }
-                }}
                 {move || views::screens::render(state,tab.get())}
             </main>
         </div>
@@ -883,6 +898,11 @@ fn global_keys(state: AppState, restoring: RwSignal<bool>) {
             return;
         }
         let key = ev.key();
+        if key == "Escape" && !state.assistant.drawer.get_untracked().is_empty() {
+            state.assistant.drawer.set("");
+            ev.prevent_default();
+            return;
+        }
         if restoring.get_untracked() {
             return;
         }

@@ -68,6 +68,7 @@ pub(super) fn current_note(page: Page) -> impl IntoView {
 pub(super) fn inspector(page: Page) -> impl IntoView {
     let t = move |key| move || page.t(key);
     let question = RwSignal::new(String::new());
+    let conversation = RwSignal::new(false);
     let answer = RwSignal::new(String::new());
     let busy = RwSignal::new(false);
     let latest = Latest::new();
@@ -138,7 +139,16 @@ pub(super) fn inspector(page: Page) -> impl IntoView {
                 <button data-study-tab=id aria-pressed=move ||(page.inspector.get()==id).to_string() on:click=move |_|page.inspector.set(id)>{t(key)}</button>
             }).collect_view()}
         </div>
-        <div class="study-tools" hidden=move ||!matches!(page.inspector.get(),"engine"|"assistant")>
+        {move ||conversation.get().then(||{
+            let id=page.active_board.get().unwrap_or_default();
+            view!{<div class="study-conversation" hidden=move ||page.inspector.get()!="assistant">
+                {super::super::assistant::panel(page.ctx,format!("study:{id}"),Signal::derive(move ||page.board_fen.get()),Signal::derive(move ||page.board.with(|b|b.as_ref().map(|b|crate::board::pgn_for(b,&page.board_moves.get())).unwrap_or_default())))}
+            </div>}
+        })}
+        <button class="study-conversation-toggle" hidden=move ||page.inspector.get()!="assistant" on:click=move |_|conversation.update(|v|*v = !*v)>
+            {move ||page.t(if conversation.get(){"coach.quick"}else{"review.coach"})}
+        </button>
+        <div class="study-tools" hidden=move ||conversation.get() && page.inspector.get()=="assistant" ||!matches!(page.inspector.get(),"engine"|"assistant")>
             <textarea class="study-question" hidden=move ||page.inspector.get()!="assistant"
                 placeholder=t("play.chat_placeholder") aria-label=t("play.chat_placeholder")
                 prop:value=move ||question.get() on:input=move |e|question.set(event_target_value(&e))></textarea>

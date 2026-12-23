@@ -203,7 +203,7 @@ pub fn practice(
             Guess::Right => "right",
             Guess::Done => "done",
         }>
-            {crate::views::trainer::session(ctx,|| Some(crate::views::trainer::Exercise::Chapter),"practice-side",view!{
+            {crate::views::trainer::session(ctx,|| Some(crate::views::trainer::Exercise::Chapter),"practice-side",(),view!{
             <Board
                 pgn=Signal::derive(String::new)
                 board_only=true
@@ -218,6 +218,7 @@ pub fn practice(
                 on_move=Callback::new(move |(_, san, _): (String, String, String)| on_move(san))
             />
             },view!{
+                <progress class="exercise-progress" max=move ||total().max(1) value=move ||at.get()></progress>
                 <h3 class="practice-turn">{move || {
                     let pos = at.get();
                     let label = moves.with(|m| m.get(pos).map(|_| move_label(&start_fen.get(), pos, ""))).unwrap_or_default();
@@ -249,6 +250,10 @@ pub fn practice(
                         },
                     }
                 }}</p>
+                <div class="exercise-record">{move ||{
+                    let (n,missed)=tries.get();
+                    i18n::tf(&language.get(),"trainer.try",&[("first",(n-missed).to_string()),("missed",(missed+usize::from(missed_here.get())).to_string()),("hints",hints_taken.get().to_string())])
+                }}</div>
                 <div class="practice-buttons">
                     <button type="button" data-practice="hint" disabled=move || state.get() == Guess::Done
                         on:click=move |_| {

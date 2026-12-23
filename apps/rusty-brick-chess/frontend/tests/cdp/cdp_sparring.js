@@ -41,6 +41,7 @@ withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, ope
   await click(".train-start");
   await view("practice");
   await waitFor(async () => await fen() === position && (await status())?.includes("Your move"),"sparring position lost");
+  await require("./trainer").layouts({evaluate,click,screenshot},"spar");
   await screenshot("spar-resumed");
   const mate = "7k/6pp/5KQ1/8/8/8/8/8 w - - 0 1";
   await open("workbench", "analysis");

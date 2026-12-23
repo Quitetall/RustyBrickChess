@@ -217,10 +217,32 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     let import_csv = ctx.training.import_csv.get_untracked();
     ctx.training.import_csv.set(false);
     let shown = move || source.get().unwrap_or("library");
+    let exercise_index = view! {
+        {move || if shown()=="mine"{
+            view!{
+                <h2>{i18n::t(&language.get(),"train.mine")}</h2>
+                <p>{i18n::tf(&language.get(),"puzzles.mine_left",&[("n",mine.left.with(Vec::len).to_string())])}</p>
+                {mine.left.get().into_iter().map(|m|{
+                    let label=format!("{} · {}",m.opponent,played(&m));
+                    view!{<button on:click=move |_|mine.start(m.clone())>{label}</button>}
+                }).collect_view()}
+            }.into_any()
+        }else{
+            view!{
+                <h2>{i18n::t(&language.get(),"puzzles.recent")}</h2>
+                {attempts.get().into_iter().map(|a|view!{
+                    <div class="attempt-row" data-solved=a.solved.to_string()>
+                        <b>{if a.solved{"✓"}else{"×"}}</b>{a.puzzle_id}<span>{format!("{:+}",a.rating_after-a.rating_before)}</span>
+                    </div>
+                }).collect_view()}
+                <p>{i18n::t(&language.get(),"puzzles.start")}</p>
+            }.into_any()
+        }}
+    };
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
     view! {
         <section class="analysis puzzles-page" data-layout="board" data-puzzle-source=shown>
-            {super::trainer::session(ctx,move || Some(if shown()=="mine" { super::trainer::Exercise::Mistake } else { super::trainer::Exercise::Puzzle }), "engine-pane puzzle-pane",view!{
+            {super::trainer::session(ctx,move || Some(if shown()=="mine" { super::trainer::Exercise::Mistake } else { super::trainer::Exercise::Puzzle }), "engine-pane puzzle-pane",exercise_index,view!{
                 <div class="puzzle-board" hidden=move || shown() != "library">
                 <Board
                     pgn=puzzle_pgn
@@ -287,7 +309,9 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                                         ("id", p.id.clone()),
                                         ("rating", p.rating.to_string()),
                                     ])}</div>
-                                    <div class="muted puzzle-themes">{themes}</div>
+                                    <h3 class="exercise-question">{move ||tr("train.tactics")}</h3>
+                                    <progress class="exercise-progress" max=move ||puzzle_solution.with(Vec::len).max(1) value=move ||puzzle_step.get()></progress>
+                                    <div class="muted puzzle-themes" hidden=move ||!show_solution.get() && matches!(puzzle_state.get(),PuzzleState::Waiting|PuzzleState::Correct)>{themes}</div>
                                     {move || {
                                         let msg = feedback();
                                         (!msg.is_empty()).then(|| view! {
@@ -537,6 +561,7 @@ impl Mine {
                             self.tf("play.side_turn", &[("side", side.to_string())])
                         }}</h2>
                         <div class="muted">{move || self.tf("you.puzzle_from", &[("name", name.clone())])}</div>
+                        <h3 class="exercise-question">{move ||self.tr("trainer.improve")}</h3>
                         <p role="status" class="mine-said">{move || solver.said(&shown)}</p>
                         <div class="row-btns">
                             <Show when=move || !solver.done()>

@@ -711,6 +711,7 @@ impl Play {
                     }
                 }
             };
+            ctx.assistant.coach.link_game(&payload.id, id);
             self.set_saved.set(true);
             self.saved_id.set(Some(id));
             if then == Then::Stay {

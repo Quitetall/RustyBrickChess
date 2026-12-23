@@ -106,7 +106,12 @@ fn tool_names(json: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl IntoView {
+pub(super) fn transcript(
+    chat: Chat,
+    turn: Turn,
+    inspector: Inspector,
+    position: super::coach::Context,
+) -> impl IntoView {
     let Chat {
         tasks,
         language,
@@ -204,6 +209,7 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                                     </details>
                                 })}
                                 <div>{turn.content.clone()}</div>
+                                {super::coach::reference(&turn,position,language)}
                                 {(!cards.is_empty()).then(|| view! {
                                     <div class="chat-tools">
                                         {cards

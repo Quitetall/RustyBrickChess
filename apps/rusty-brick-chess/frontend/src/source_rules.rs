@@ -203,10 +203,12 @@ fn handlers_keep_their_state_in_app_state() {
 /// A part drawn inside a block of its page (a `move ||`, a <Show>, a <For> row)
 /// lives until that block redraws, so a task of its own that writes what the
 /// block reads cancels itself: such a part takes its page's `Tasks` instead.
-const VIEW_LIFETIMES: [(&str, &str); 15] = [
+const VIEW_LIFETIMES: [(&str, &str); 17] = [
     ("board/mod.rs", "Board"), // its own move animations
     ("views/analysis/mod.rs", "analysis"),
     ("views/assistant/mod.rs", "assistant"),
+    ("views/assistant/coach.rs", "panel"),
+    ("views/assistant/coach.rs", "drawer"),
     ("views/compare.rs", "CompareView"),
     ("views/home.rs", "home"),
     ("views/train.rs", "hub"),

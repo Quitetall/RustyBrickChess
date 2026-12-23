@@ -57,6 +57,11 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
     view! {
         <div class="workspaces" role="tablist" aria-label=move || tr("ws.label")>
             <button class="focus-mode" title=move ||tr("rail.focus") aria-label=move ||tr("rail.focus") aria-pressed=move ||state.nav.focus.get().to_string() on:click=move |_|state.nav.focus.update(|v|*v = !*v)>{icon("focus")}</button>
+            {move ||matches!(state.shell.tab.get(),crate::model::Tab::Analysis|crate::model::Tab::Assistant).then(||view!{
+                <button class="workspace-boards" title=move ||tr("boards.label") on:click=move |_|state.assistant.drawer.set("boards")>
+                    {icon("analysis")}{move ||workspaces.with(|list|list.iter().find(|ws|ws.key==active_ws.get()).and_then(|ws|ws.open_board()).map(|b|b.title.clone()).unwrap_or_else(||tr("boards.label").into()))}
+                </button>
+            })}
             <For
                 each=move || workspaces.get()
                 key=|ws| (ws.key, ws.title.clone(), ws.kind)

@@ -62,6 +62,8 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
             }
         });
     };
+    let coach_open = RwSignal::new(false);
+    let mounted = RwSignal::new(false);
     let preview = Preview::new(ctx);
     let shown = RwSignal::new(if ctx.editor.editor_open.get_untracked() {
         Pane::Tools
@@ -84,6 +86,15 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                             }
                         }>{move || i18n::t(&language.get(),"screen.review")}</button>
                 </div>
+                <button class="coach-launch" aria-pressed=move ||coach_open.get().to_string()
+                    on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};coach_open.update(|v|*v = !*v)}>
+                    {super::icons::icon("assistant")}{move ||i18n::t(&language.get(),"review.coach")}
+                </button>
+                {move ||{
+                    if !mounted.get()||in_review(){return None}
+                    let scope=ctx.analysis.selected_game_id.get().map_or_else(||format!("analysis:{}",ctx.shell.active_ws.get()),|id|format!("game:{id}"));
+                    Some(super::assistant::panel(ctx,scope,Signal::derive(move ||ctx.analysis.fen.get()),Signal::derive(move ||ctx.analysis.selected_pgn.get())))
+                }}
                 {simple(ctx)}
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx)>
                     {tabs(ctx, shown)}

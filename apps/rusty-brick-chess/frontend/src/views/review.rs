@@ -405,6 +405,8 @@ pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) 
 fn side(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     let pane = RwSignal::new("overview");
+    let mounted = RwSignal::new(false);
+    let (coach_id, coach_by) = ("review-pane-chat", "review-tab-chat");
     let has_ai = move || rv.ctx.settings.chat_model_configured();
     let tab = move |id: &'static str, key: &'static str| {
         view! {
@@ -416,7 +418,7 @@ fn side(rv: Review) -> impl IntoView {
                 data-review-tab=id
                 aria-controls=format!("review-pane-{id}")
                 aria-selected=move || (pane.get() == id).to_string()
-                on:click=move |_| pane.set(id)
+                on:click=move |_| {if id=="chat" && !mounted.get_untracked(){mounted.set(true);}pane.set(id)}
             >
                 {move || i18n::t(&language.get(), key)}
             </button>
@@ -450,7 +452,13 @@ fn side(rv: Review) -> impl IntoView {
             <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}
                 {tab("moves", "review.moves")}
+                {tab("chat","review.coach")}
                 {move || has_ai().then(|| tab("ask", "review.tab_ask"))}
+            </div>
+            <div class="review-pane review-conversation" role="tabpanel" id=coach_id aria-labelledby=coach_by hidden=move ||pane.get()!="chat">
+                {move ||mounted.get().then(||super::assistant::panel(rv.ctx,format!("game:{}",rv.id),
+                    Signal::derive(move ||rv.line.with(|l|l.last().map(|(_,f)|f.clone())).or_else(||rv.with_game(|g|g.steps[rv.pos.get().min(g.plies())].fen.clone())).unwrap_or_default()),
+                    Signal::derive(move ||rv.source.with_value(|g|g.as_ref().map(crate::model::game_pgn).unwrap_or_default()))))}
             </div>
             <div class="review-pane" role="tabpanel" id=overview_id aria-labelledby=overview_by hidden=overview_hidden>
                 {coach(rv)}

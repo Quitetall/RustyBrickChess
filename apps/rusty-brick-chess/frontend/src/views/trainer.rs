@@ -3,6 +3,8 @@
 use crate::model::PracticeMode;
 use leptos::prelude::*;
 
+const LAYOUTS: &str = "rbc.trainer.layouts";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Exercise {
     Puzzle,
@@ -30,10 +32,64 @@ pub fn session(
     ctx: super::AppState,
     kind: impl Fn() -> Option<Exercise> + Copy + Send + 'static,
     panel: &'static str,
+    index: impl IntoView,
     stage: impl IntoView,
     feedback: impl IntoView,
 ) -> impl IntoView {
-    super::layouts::board(
+    let language = ctx.settings.language;
+    let t = move |key| move || crate::i18n::t(&language.get(), key);
+    let prefs = RwSignal::new(
+        crate::store::get_json::<std::collections::BTreeMap<String, String>>(LAYOUTS)
+            .unwrap_or_default(),
+    );
+    let layout = move || {
+        kind().map(|exercise| {
+            prefs
+                .with(|m| m.get(exercise.key()).cloned())
+                .filter(|v| matches!(v.as_str(), "standard" | "workspace" | "focus"))
+                .unwrap_or_else(|| {
+                    if matches!(
+                        exercise,
+                        Exercise::Chapter | Exercise::Recall | Exercise::Guess
+                    ) {
+                        "workspace"
+                    } else {
+                        "standard"
+                    }
+                    .to_owned()
+                })
+        })
+    };
+    let split = super::layouts::Split::new("rbc.trainer.split");
+    let tools = RwSignal::new(false);
+    let set_layout = move |value: &'static str| {
+        if let Some(exercise) = kind() {
+            prefs.update(|m| {
+                m.insert(exercise.key().to_owned(), value.to_owned());
+                crate::store::set_json(LAYOUTS, m);
+            });
+        }
+    };
+    let chapter = panel == "practice-side";
+    let controls = view! {
+        <div class="exercise-controls" hidden=move ||kind().is_none() role="group" aria-label=t("trainer.layout")>
+            { [("standard","trainer.standard"),("workspace","trainer.workspace"),("focus","trainer.focus")].into_iter().map(|(value,key)|view!{
+                <button data-trainer-layout=value aria-pressed=move ||(layout().as_deref()==Some(value)).to_string()
+                    on:click=move |_|set_layout(value)>{t(key)}</button>
+            }).collect_view()}
+            {(!chapter).then(||view!{
+                <button class="exercise-tools" aria-label=t("trainer.tools") title=t("trainer.tools") aria-pressed=move ||tools.get().to_string() on:click=move |_|tools.update(|v|*v = !*v)>{super::icons::icon("settings")}</button>
+            })}
+        </div>
+    };
+    view! {
+        <div class="trainer-frame" data-trainer=layout style=move ||split.style() class:tools-open=move ||tools.get()>
+        {(!chapter).then(||view!{
+            <aside class="exercise-index" aria-label=t("trainer.source")>{index}</aside>
+            {split.grip(0,t("trainer.source"))}
+            {split.grip(1,t("trainer.layout"))}
+        })}
+        {super::layouts::board(
         "board-pane",
         panel,
         view! {<div class="exercise-stage" data-exercise=move || kind().map(Exercise::key)>{stage}</div>},
@@ -55,14 +111,17 @@ pub fn session(
                     crate::i18n::t(&ctx.settings.language.get(),key)
                 }}</span>
             </div>
+            {controls}
             {feedback}
         },
-    )
+    )}
+    </div>}
 }
 
 pub fn practice_board(
     ctx: super::AppState,
     mode: RwSignal<PracticeMode>,
+    index: impl IntoView,
     stage: impl IntoView,
     feedback: impl IntoView,
 ) -> impl IntoView {
@@ -75,6 +134,7 @@ pub fn practice_board(
             PracticeMode::Engine => None,
         },
         "engine-pane",
+        index,
         stage,
         feedback,
     )

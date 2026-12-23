@@ -173,7 +173,7 @@ struct BoardState {
     premove_marks: Vec<brick_chess::Shape>,
 }
 
-fn shown_fen(payload: &rbc_wire::MatchView, replay: Option<usize>) -> String {
+pub(super) fn shown_fen(payload: &rbc_wire::MatchView, replay: Option<usize>) -> String {
     let pgn = payload.pgn.clone();
     let live_fen = payload.fen.clone();
     replay

@@ -201,6 +201,12 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library.events.set(Vec::new());
     s.library.collections.set(Vec::new());
     s.training.clear(s);
+    s.assistant.coach.clear();
+    s.assistant.drawer.set("");
+    s.assistant.ai_session_id.set(None);
+    s.assistant.ai_target_board.set(None);
+    s.assistant.assistant_draft.set(String::new());
+    crate::model::write_active_ai_session(None);
     s.openings.reps.set(Vec::new());
     s.puzzles.attempts.set(Vec::new());
     s.settings.profile_player.set(String::new());

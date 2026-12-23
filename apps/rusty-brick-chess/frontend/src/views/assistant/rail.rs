@@ -30,13 +30,17 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
     // one that was last open. Read now: until the list arrives nothing is
     // selected, and the remember effect below clears the stored one.
     let active = active_ws.get_untracked();
-    let remembered = workspaces
-        .with_untracked(|list| {
-            list.iter()
-                .find(|ws| ws.key == active)
-                .and_then(|ws| ws.session_id.clone())
-        })
-        .or_else(crate::model::read_active_ai_session);
+    let remembered = if let Some(scope) = chat.scope {
+        ctx.assistant.coach.session(&scope.get_value())
+    } else {
+        workspaces
+            .with_untracked(|list| {
+                list.iter()
+                    .find(|ws| ws.key == active)
+                    .and_then(|ws| ws.session_id.clone())
+            })
+            .or_else(crate::model::read_active_ai_session)
+    };
     // Rail controls: a search filter and an inline rename.
     let query = RwSignal::new(String::new());
     let renaming = RwSignal::new(None::<String>);
@@ -114,7 +118,11 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
                     // exists; otherwise start from the newest one.
                     let restored = remembered
                         .filter(|id| list.iter().any(|session| &session.id == id))
-                        .or_else(|| list.first().map(|session| session.id.clone()));
+                        .or_else(|| {
+                            list.first()
+                                .filter(|_| chat.scope.is_none())
+                                .map(|session| session.id.clone())
+                        });
                     if selected.get_untracked().is_none() {
                         sessions.set(list);
                         selected.set(restored);
@@ -136,14 +144,23 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
 
     // Remember the open conversation so a reload comes back to it.
     Effect::new(move |_| {
-        crate::model::write_active_ai_session(selected.get().as_deref());
+        let id = selected.get();
+        if let Some(scope) = chat.scope {
+            if let Some(id) = id
+                && scope.get_value() != "drawer"
+            {
+                ctx.assistant.coach.remember(scope.get_value(), id);
+            }
+        } else {
+            crate::model::write_active_ai_session(id.as_deref());
+        }
     });
 
     view! {
         <button class="chat-new" disabled=move || chat.creating.get() || in_flight.with(Option::is_some) on:click=move |_| chat.start_session(|_| {})>
             {move || i18n::t(&language.get(), "assistant.new_chat")}
         </button>
-        <details class="chat-history" name="assistant-menu">
+        <details class="chat-history" open=chat.scope.is_some_and(|key|key.get_value()=="drawer") name=if chat.scope.is_some_and(|key|key.get_value()=="drawer"){"drawer-menu"}else{"assistant-menu"}>
             <summary>{move || i18n::t(&language.get(),"assistant.sessions")}</summary>
             <div class="history-list">
                 <button
@@ -275,7 +292,9 @@ pub(super) fn rail(chat: Chat, ctx: AppState) -> impl IntoView {
                                             }
                                             style="flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:.4rem;text-align:left;"
                                             title=title.clone()
-                                            on:click=move |_| selected.set(Some(id_click.clone()))
+                                            on:click=move |_| {
+                                                if selected.get_untracked().as_ref()!=Some(&id_click){selected.set(Some(id_click.clone()));}
+                                            }
                                         >
                                             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                                                 {title.clone()}

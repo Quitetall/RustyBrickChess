@@ -41,6 +41,7 @@ withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, ope
   await click(".train-start");
   await view("practice");
   await waitFor(async () => await fen() === position && (await stats())?.includes("1 correct · 1 missed"),"guess progress lost");
+  await require("./trainer").layouts({evaluate,click,screenshot},"guess");
   await screenshot("guess-resumed");
   await clickText(".practice .engine-body button", "Restart");
   await waitFor(async () => (await stats())?.includes("0 correct · 0 missed") && (await stats())?.includes("Move 1 / 2") && await fen() === start, "restart did not reset the drill");

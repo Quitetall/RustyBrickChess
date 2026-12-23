@@ -373,8 +373,21 @@ pub(super) fn result_panel(play: Play, payload: MatchView) -> impl IntoView {
     // The names the screen shows, as in the Library copy.
     let pgn = named_pgn(&language.get_untracked(), &payload);
     let tournament = payload.tournament;
+    let coach = RwSignal::new(false);
+    let moves_only = RwSignal::new(false);
+    let mounted = RwSignal::new(false);
+    let game = StoredValue::new(payload.clone());
+    let game_pgn = StoredValue::new(pgn.clone());
     view! {
-        <div class="play-result">
+        <div class="play-result" class:show-coach=move ||coach.get() class:moves-only=move ||moves_only.get()>
+            <div class="coach-tabs">
+                <button aria-pressed=move ||(!coach.get()&&!moves_only.get()).to_string() on:click=move |_|{coach.set(false);moves_only.set(false)}>{t("coach.results")}</button>
+                <button class="result-moves" aria-pressed=move ||moves_only.get().to_string() on:click=move |_|{coach.set(false);moves_only.set(true)}>{t("board.moves")}</button>
+                <button class="coach-launch" aria-pressed=move ||coach.get().to_string() on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};moves_only.set(false);coach.set(true)}>{icon("assistant")}{t("review.coach")}</button>
+            </div>
+            {move ||mounted.get().then(||crate::views::assistant::panel(play.ctx,format!("match:{}",game.with_value(|g|g.id.clone())),
+                Signal::derive(move ||game.with_value(|g|super::board::shown_fen(g,play.replay_ply.get()))),
+                Signal::derive(move ||game_pgn.get_value())))}
             <header class="play-meta">
                 <button type="button" class="btn match-save" class:saved=move || play.saved.get() disabled=move || play.saved.get() || play.saving.get()
                     on:click=move |_| play.save(Then::Stay)>

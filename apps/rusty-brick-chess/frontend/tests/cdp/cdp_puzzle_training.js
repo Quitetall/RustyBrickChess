@@ -49,6 +49,7 @@ withBrowser(async ({ click, screenshot, evaluate, clickText, setField, view, ope
   await click(".train-start");
   await view("puzzles");
   await waitFor(async()=>await fen()===middle && (await attempts()).length===1,"resume lost a move or scored another attempt");
+  await require("./trainer").layouts({evaluate,click,screenshot},"puzzle");
   await screenshot("puzzle-resumed");
   await move("b8","c6");
   await waitFor(() => evaluate('document.querySelector(".puzzle-feedback.solved")?.textContent.includes("Rating")'), "solve and rating feedback missing");

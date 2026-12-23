@@ -57,6 +57,9 @@ pub fn practice(ctx: AppState) -> impl IntoView {
         ..
     } = ctx.settings;
     let tasks = Tasks::new();
+    // A training move must not replace the position supplied by Analysis.
+    let analysis_start = StoredValue::new(fen.get_untracked());
+    let fen = RwSignal::new(fen.get_untracked());
     let on_match_play = crate::handlers::on_match_play(ctx);
     let on_practice_move = crate::handlers::on_practice_move(ctx);
     let on_spar_move = crate::handlers::on_spar_move(ctx);
@@ -115,6 +118,25 @@ pub fn practice(ctx: AppState) -> impl IntoView {
         <section class="practice">
             <div class="analysis practice-board" data-layout="board">
                 {super::trainer::practice_board(ctx,practice_mode,view!{
+                    {move ||if practice_mode.get()==PracticeMode::Guess {
+                        view!{
+                            <h2>{i18n::t(&language.get(),"train.games")}</h2>
+                            {practice_games.get().into_iter().map(|g|{
+                                let id=g.id;
+                                view!{<button class="guess-source" on:click=move |_|{
+                                    practice_pick.set(id);start_guess(id);
+                                }><b>{g.white}</b><small>{g.black}</small></button>}
+                            }).collect_view()}
+                        }.into_any()
+                    }else{
+                        view!{
+                            <h2>{i18n::t(&language.get(),"play.start_position")}</h2>
+                            <button on:click=move |_|spar_fen.set(String::new())>{i18n::t(&language.get(),"trainer.start")}</button>
+                            <button on:click=move |_|spar_fen.set(analysis_start.get_value())>{i18n::t(&language.get(),"trainer.from")}</button>
+                            <button on:click=move |_|practice_mode.set(PracticeMode::Engine)>{i18n::t(&language.get(),"practice.match")}</button>
+                        }.into_any()
+                    }}
+                },view!{
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
                             if let Some(game) = practice_game.get_untracked() {
@@ -178,7 +200,11 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                         }
                     }}
                 },view!{
-                    <div class="panel practice-controls">
+                    <div class="panel practice-controls" class:has-session=move ||match practice_mode.get(){
+                        PracticeMode::Guess=>practice_game.with(Option::is_some),
+                        PracticeMode::Spar=>!spar_pgn.with(String::is_empty),
+                        PracticeMode::Engine=>false,
+                    }>
                         <div class="row-btns practice-modes" role="tablist" aria-label=move || i18n::t(&language.get(), "nav.practice")>
                             {modes
                                 .into_iter()
@@ -350,6 +376,8 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                             let lang = language.get();
                             view! {
                                 <div class="engine-body">
+                                    <h3 class="exercise-question">{i18n::t(&lang,if total>0 && step>=total{"trainer.complete"}else{"trainer.predict"})}</h3>
+                                    <progress class="exercise-progress" max=total.max(1) value=step></progress>
                                     <div class="practice-stats">
                                         {i18n::tf(&lang, "practice.move_of", &[
                                             ("n", (step + 1).min(total).to_string()),
@@ -394,7 +422,12 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                         } else if practice_mode.get() == PracticeMode::Spar {
                             view! {
                                 <div class="engine-body">
-                                    <div class="best">{move || spar_status.get()}</div>
+                                    <h3 class="exercise-question">{move ||i18n::t(&language.get(),"trainer.ending")}</h3>
+                                    <div class="best" role="status">{move || spar_status.get()}</div>
+                                    <button class="swap-spar" on:click=move |e|{
+                                        spar_color.set(if spar_color.get_untracked()=="white"{"black"}else{"white"}.into());
+                                        start_spar(e);
+                                    }>{move ||i18n::t(&language.get(),"trainer.side")}</button>
                                     <div class="row-btns">
                                         <button on:click=start_spar>{move || i18n::t(&language.get(), "practice.new_game")}</button>
                                     </div>

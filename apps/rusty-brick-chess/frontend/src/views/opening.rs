@@ -339,6 +339,17 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                         view! {
                             <section class="analysis" data-layout="board">
                                 {super::trainer::session(ctx,|| Some(super::trainer::Exercise::Recall),"engine-pane",view!{
+                                    <h2>{move ||i18n::t(&language.get(),"openings.repertoires")}</h2>
+                                    {move ||reps.get().into_iter().map(|r|{
+                                        let id=r.id;
+                                        view!{<button class="recall-source" aria-pressed=move ||(rep_id.get()==id).to_string()
+                                            disabled=move ||card_loading.get() || rep_id.get()==id
+                                            on:click=move |_|load_card(id)>
+                                            <strong>{r.name}</strong>
+                                            <small>{i18n::side(&language.get(),r.color=="white")}" · "{super::train::due_count(&language.get(),r.due)}</small>
+                                        </button>}
+                                    }).collect_view()}
+                                },view!{
                                     <Board
                                         pgn=rep_board
                                         title=Signal::derive(move || i18n::t(&language.get(), "openings.rep_training").to_string())
@@ -361,7 +372,11 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                             if white_to_move(&card.fen) { "openings.play_white" } else { "openings.play_black" },
                                         )}
                                     </div>
-                                    <div class="muted">{move || rep_feedback.get()}</div>
+                                    <h3 class="exercise-question">{move ||i18n::t(&language.get(),"trainer.recall")}</h3>
+                                    <div class="muted recall-answer" role="status">{move || rep_feedback.get()}</div>
+                                    <p class="exercise-record">{move ||i18n::tf(&language.get(),"openings.card_stats",&[
+                                        ("ease",format!("{:.2}",card.ease)),("reviews",card.reviews.to_string()),("lapses",card.lapses.to_string())
+                                    ])}</p>
                                     <div class="row-btns">
                                         <button class="recall-finish" on:click=move |_| {
                                             card_load.cancel();

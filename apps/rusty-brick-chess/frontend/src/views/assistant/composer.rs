@@ -10,7 +10,7 @@ use crate::ai_api;
 use crate::api;
 use crate::i18n;
 use crate::latest::spawn_detached;
-use crate::views::{AnalysisState, AppState, SettingsState};
+use crate::views::{AppState, SettingsState};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -73,7 +73,12 @@ const COMMANDS: [(&str, &str, &str); 5] = [
     ("/drills", "assistant.cmd_drills", "assistant.prompt_drills"),
 ];
 
-pub(super) fn composer(chat: Chat, turn: Turn, ctx: AppState) -> impl IntoView {
+pub(super) fn composer(
+    chat: Chat,
+    turn: Turn,
+    ctx: AppState,
+    context: super::coach::Context,
+) -> impl IntoView {
     let Chat {
         tasks,
         language,
@@ -83,12 +88,21 @@ pub(super) fn composer(chat: Chat, turn: Turn, ctx: AppState) -> impl IntoView {
         error,
         ..
     } = chat;
-    let AnalysisState { fen, .. } = ctx.analysis;
+    let fen = context.fen;
     let SettingsState {
         settings_loaded, ..
     } = ctx.settings;
     let draft = ctx.assistant.assistant_draft;
     let attachments = RwSignal::new(Vec::<Attachment>::new());
+    // Attachments belong to the selected chat. A switch must not send
+    // files or references left in another conversation.
+    Effect::new(move |last: Option<Option<String>>| {
+        let id = selected.get();
+        if last.flatten().is_some() {
+            attachments.set(Vec::new());
+        }
+        id
+    });
     let palette = RwSignal::new(None::<Palette>);
     let palette_index = RwSignal::new(0usize);
     let palette_items = RwSignal::new(Vec::<(String, String)>::new());
@@ -300,6 +314,10 @@ pub(super) fn composer(chat: Chat, turn: Turn, ctx: AppState) -> impl IntoView {
         if chat.creating.get_untracked() {
             return;
         }
+        if context.blocked.get_untracked() {
+            error.set(i18n::t(&language.get_untracked(), "coach.editing").into());
+            return;
+        }
         let session_id = selected.get_untracked();
         let from_composer = resend.is_none();
         let mut message = resend
@@ -356,6 +374,12 @@ pub(super) fn composer(chat: Chat, turn: Turn, ctx: AppState) -> impl IntoView {
             });
             return;
         }
+        if from_composer && context.game.get_untracked() && !context.target.get_untracked() {
+            let pgn = context.pgn.get_untracked();
+            if !pgn.trim().is_empty() {
+                message.push_str(&format!("\n\n[PGN]\n{pgn}"));
+            }
+        }
         let fen = fen.get_untracked();
         let model = model_override.get_untracked();
         let provider = provider.get_untracked();
@@ -384,6 +408,7 @@ pub(super) fn composer(chat: Chat, turn: Turn, ctx: AppState) -> impl IntoView {
         // Attachments ride in the turn as references, so the model sees
         // what "this board" means without an upload step.
         <div class="chat-compose-box">
+            {super::coach::context_bar(context,chat,ctx)}
             <div class="composer-chips">
                 {move || attachments.get().into_iter().enumerate().map(|(index, Attachment { kind, label, .. })| {
                     view! {

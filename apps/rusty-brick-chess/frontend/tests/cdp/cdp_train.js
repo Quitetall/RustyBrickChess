@@ -54,6 +54,7 @@ withBrowser(async ({ command, destination, view, evaluate, click, screenshot }) 
   await click(".train-start");
   await view("openings");
   await waitFor(()=>evaluate('!!document.querySelector("[data-exercise=recall]")'),"review failed");
+  await require("./trainer").layouts({evaluate,click,screenshot},"recall");
   await screenshot("recall");
   await hub();
   await click("[data-train-link=openings]");

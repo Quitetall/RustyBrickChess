@@ -106,6 +106,7 @@ withBrowser(async ({ command, evaluate, click, setField, view, open, clickSquare
   await click(".train-start");
   await view("study");
   await waitFor(async () => (await guess()) === "waiting" && (await piece("e5")), "chapter exercise lost progress");
+  await require("./trainer").layouts({evaluate,click,screenshot},"chapter");
   await guessMove("g1", "f3");
   await waitFor(async () => (await guess()) === "done", "the line did not finish");
   assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /1 of 2 found first time/);
