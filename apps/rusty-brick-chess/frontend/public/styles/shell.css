@@ -455,7 +455,16 @@ kbd {
 }
 
 /* ---- Train and Workbench hubs: a card per destination, what it is for under its name. ---- */
-.destination-grid.hub-cards { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .75rem; }
+/* Use the available panel width so a sidebar or larger text cannot
+   squeeze the tools into an extra, mostly empty row. */
+.destination-hub { container-type: inline-size; }
+.destination-grid.hub-cards { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+@container (min-width: 28rem) {
+  .destination-grid.hub-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 42rem) {
+  .main[data-view="workbench"] .hub-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .destination-grid.hub-cards .newtab-card { min-height: 132px; font: inherit; font-weight: 400; background: var(--surface); }
 .destination-grid.hub-cards .newtab-card:hover { background: var(--raised); border-color: var(--act); }
 .destination-hub h1 { font-family: var(--display); font-weight: var(--display-wt); font-stretch: calc(var(--display-wdth) * 1%); }
