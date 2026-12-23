@@ -30,8 +30,10 @@ with open(${JSON.stringify(path + ".uci")}, "ab", buffering=0) as log:
   if (!configured) throw new Error("engine fixtures not configured");
   await command("Page.reload");
   await waitFor(() => evaluate('performance.getEntriesByType("navigation")[0]?.type === "reload" && document.querySelector("main")?.dataset.view === "home"'), "app did not reload");
-  await open("train", "practice");
-  await clickText(".practice-modes button", "Engine match");
+  await open("workbench", "engines");
+  await clickText(".engine-manager-links button", "Engine match");
+  await view("practice");
+  await waitFor(() => evaluate('!!document.querySelector("[data-destination=workbench][aria-current=page]")'), "engine match left Workbench");
   await waitFor(() => evaluate('document.querySelector(".practice-row select")?.textContent.includes("White fixture")'), "engine selectors did not load");
   const row = ".practice .practice-row";
   const fen = () => evaluate('document.querySelector(".practice .fen-line code")?.textContent');
@@ -90,6 +92,7 @@ with open(${JSON.stringify(path + ".uci")}, "ab", buffering=0) as log:
   await waitFor(async () => await fen() === start && await moves() === "", "reset did not restore initial position");
 
   await open("train", "practice");
+  await waitFor(() => evaluate('!!document.querySelector("[data-destination=train][aria-current=page]")'), "Train reopened a machine match");
   await clickText(".practice button", "Engine match");
   await selectEngines();
   await setField(row + " input[type=text]", mate);

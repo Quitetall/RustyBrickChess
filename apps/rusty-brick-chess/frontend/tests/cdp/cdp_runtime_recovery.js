@@ -23,8 +23,9 @@ withBrowser(async ctx => {
   await click(".playai-retry");
   await waitFor(() => evaluate('!!document.querySelector(".playai-get")'), "status did not recover");
   assert.ok(await evaluate('document.querySelector(".play-start").disabled'));
-  await destination("settings");
+  await click(".play-providers");
   await view("settings");
+  await waitFor(() => evaluate('document.querySelector(".settings-providers")?.getBoundingClientRect().top < innerHeight'), "provider manager not shown from Play");
   await click(".provider-preset-lamu");
   await waitFor(() => evaluate('fetch("/api/providers").then(r=>r.json()).then(data=>data.providers.some(p=>p.kind==="lamu" && p.label==="LAMU"))'), "LAMU registration missing");
   console.log("RUNTIME_RECOVERY_PASS");

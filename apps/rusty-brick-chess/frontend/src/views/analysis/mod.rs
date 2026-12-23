@@ -54,7 +54,11 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
         });
     };
     let preview = Preview::new(ctx);
-    let shown = RwSignal::new(Pane::Engine);
+    let shown = RwSignal::new(if ctx.editor.editor_open.get_untracked() {
+        Pane::Tools
+    } else {
+        Pane::Engine
+    });
     view! {
         <section class="analysis" data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
             {board::column(ctx, preview)}

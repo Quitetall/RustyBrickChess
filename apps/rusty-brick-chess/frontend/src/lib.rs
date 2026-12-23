@@ -200,6 +200,13 @@ pub fn App() -> impl IntoView {
     let select_board = handlers::select_board(state);
     let activate_workspace = handlers::activate_workspace(state);
     let switch_tab = handlers::switch_tab(state);
+    let active_destination = move || match tab.get() {
+        Tab::Study => state.shell.study_hub.get(),
+        Tab::Practice if state.practice.practice_mode.get() == PracticeMode::Engine => {
+            Tab::Workbench
+        }
+        page => page.destination(),
+    };
     let reopen_workspace = handlers::reopen_workspace(state);
 
     // A move on a stored board is written to it. The handler decides whether
@@ -649,8 +656,8 @@ pub fn App() -> impl IntoView {
                         .map(|destination| {
                             view! {
                                 <button
-                                    class=move || if tab.get().destination() == destination { "nav active" } else { "nav" }
-                                    aria-current=move || (tab.get().destination() == destination).then_some("page")
+                                    class=move || if active_destination() == destination { "nav active" } else { "nav" }
+                                    aria-current=move || (active_destination() == destination).then_some("page")
                                     data-destination=tab_name(destination)
                                     on:click=move |_| switch_tab(destination)
                                 >
@@ -664,7 +671,7 @@ pub fn App() -> impl IntoView {
                                     <span>{move || i18n::t(&language.get(), destination.label())}</span>
                                 </button>
                                 // The open hub lists its pages under it, as in the mockup.
-                                {move || (tab.get().destination() == destination && !hub_pages(destination).is_empty()).then(|| view! {
+                                {move || (active_destination() == destination && !hub_pages(destination).is_empty()).then(|| view! {
                                     <ul class="subnav">
                                         {hub_pages(destination).iter().map(|&page| view! {
                                             <li>
@@ -1005,7 +1012,7 @@ fn crash_notice() {
 fn hub_pages(hub: Tab) -> &'static [Tab] {
     match hub {
         Tab::Train => &[Tab::Puzzles, Tab::Study, Tab::Openings, Tab::Practice],
-        Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database],
+        Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Study],
         _ => &[],
     }
 }

@@ -72,7 +72,13 @@ pub fn play(ctx: AppState) -> impl IntoView {
         }
     });
     play_keys(play);
-    play.resume();
+    if ctx.shell.custom_setup.get_untracked() {
+        ctx.shell.custom_setup.set(false);
+        play.new_game();
+        play.setup.opponent.set(seats::Opponent::Watch);
+    } else {
+        play.resume();
+    }
     // KnightLM is the default AI once it is on this computer.
     Effect::new(move |_| {
         if !play.setup.ai_chosen.get_untracked() && play.models.runtime.installed() {

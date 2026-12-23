@@ -1127,6 +1127,16 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "The match position did not load.",
         "No se cargó la posición de la partida.",
     ),
+    (
+        "settings.custom_game",
+        "Custom game",
+        "Partida personalizada",
+    ),
+    (
+        "hub.study_practice",
+        "Continue a chapter and practise its moves",
+        "Continúa un capítulo y practica sus jugadas",
+    ),
     ("practice.match", "Engine match", "Partida de motores"),
     ("analysis.analyze", "Analyze", "Analizar"),
     ("analysis.lines", "Lines", "Líneas"),
@@ -1883,13 +1893,13 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     (
         "hub.study_sub",
-        "Chapters, notes on moves, and guess-the-move practice",
-        "Capítulos, notas en las jugadas y práctica de adivinar la jugada",
+        "Import, edit and work through chapters",
+        "Importa, edita y recorre los capítulos",
     ),
     (
         "hub.practice_sub",
-        "Play a position out against the engine",
-        "Juega una posición contra el motor",
+        "Guess the move or spar against an engine",
+        "Adivina la jugada o practica contra un motor",
     ),
     (
         "hub.engines_sub",

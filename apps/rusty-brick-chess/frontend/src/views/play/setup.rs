@@ -341,6 +341,29 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
             {move || (play.offer_bot.get() || (waits_for_knightlm() && setup.opponent.get() == Opponent::Ai && models.runtime.needs_alternative())).then(|| view! {
                 <button type="button" class="btn playai-use-bot" on:click=move |_| play.use_bot()>{t("playai.use_bot")}</button>
             })}
+            {move || (setup.opponent.get() == Opponent::Watch).then(|| view! {
+                <div class="row-btns custom-tools">
+                    <button class="custom-spar" on:click=move |_| {
+                        play.ctx.practice.practice_mode.set(crate::model::PracticeMode::Spar);
+                        crate::handlers::switch_tab(play.ctx)(crate::model::Tab::Practice);
+                    }>{t("practice.spar")}</button>
+                    <button class="custom-editor" on:click=move |event| {
+                        let ctx = play.ctx;
+                        crate::handlers::switch_tab(ctx)(crate::model::Tab::Analysis);
+                        if !ctx.editor.editor_open.get_untracked() {
+                            crate::handlers::open_editor(ctx)(event);
+                        }
+                        ctx.analysis.detailed_workspaces.update(|set| {
+                            set.insert(ctx.shell.active_ws.get_untracked());
+                        });
+                    }>{t("analysis.edit_position")}</button>
+                </div>
+            })}
+            {move || matches!(setup.opponent.get(), Opponent::Ai | Opponent::Watch).then(|| view! {
+                <button class="btn quiet play-providers" on:click=move |_| crate::views::settings::open_providers(play.ctx)>
+                    {t("settings.manage_models")}
+                </button>
+            })}
             {recent_games(play)}
         </div>
     }

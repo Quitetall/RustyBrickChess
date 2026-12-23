@@ -9,6 +9,9 @@ withBrowser(async ({ view, open, click, evaluate, screenshot, command, destinati
   await screenshot("workbench");
   await click('[data-open-view="study"]');
   await view("study");
+  assert.ok(await evaluate('!!document.querySelector("[data-destination=workbench][aria-current=page]")'), "Study left Workbench");
+  await open("train","study");
+  assert.ok(await evaluate('!!document.querySelector("[data-destination=train][aria-current=page]")'), "Study left Train");
   await open("workbench","engines");
   await screenshot("engines");
   await click(".manage-models");

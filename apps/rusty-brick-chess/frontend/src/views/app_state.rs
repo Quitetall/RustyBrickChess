@@ -57,6 +57,10 @@ pub struct ShellState {
     pub tab: RwSignal<Tab>,
     /// The match the Play page shows: You opens one there.
     pub play_match_id: RwSignal<Option<String>>,
+    /// One-shot entry into Custom, even when Play has a match to resume.
+    pub custom_setup: RwSignal<bool>,
+    /// Shared Study retains the destination from which it was opened.
+    pub study_hub: RwSignal<Tab>,
     /// The study the Study page shows: You opens one there.
     pub study_id: RwSignal<Option<String>>,
     pub workspaces: RwSignal<Vec<Workspace>>,
@@ -95,6 +99,14 @@ impl ShellState {
         Self {
             tab: RwSignal::new(Tab::Home),
             play_match_id: RwSignal::new(None::<String>),
+            custom_setup: RwSignal::new(false),
+            study_hub: RwSignal::new(
+                if crate::store::get(crate::store::STUDY_HUB).as_deref() == Some("workbench") {
+                    Tab::Workbench
+                } else {
+                    Tab::Train
+                },
+            ),
             study_id: RwSignal::new(None),
             palette_open: RwSignal::new(false),
             keys_open: RwSignal::new(false),

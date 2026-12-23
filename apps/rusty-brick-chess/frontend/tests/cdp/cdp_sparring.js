@@ -4,7 +4,22 @@ const { withBrowser, waitFor } = require("./browser");
 withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSquare }) => {
   await view("home");
   if (!process.env.STOCKFISH_PATH) throw new Error("Set STOCKFISH_PATH for sparring verification");
-  // Engine games on Play are their own screen; sparring from a position lives in Train > Practice.
+  const custom = async () => {
+    await click("[data-destination=play]");
+    await view("play");
+    await click("[data-opponent=watch]");
+  };
+  await custom();
+  await click(".custom-editor");
+  await view("analysis");
+  await waitFor(() => evaluate('document.querySelector(".detailed-analysis [data-pane=tools] .editor")?.offsetWidth > 0'), "Custom did not show the position editor");
+  await click(".editor-vision-settings");
+  await view("settings");
+  await waitFor(() => evaluate('document.querySelector(".vision-settings")?.getBoundingClientRect().top < innerHeight'),"vision settings missing");
+  await custom();
+  await click(".custom-spar");
+  await view("practice");
+  await waitFor(() => evaluate('document.querySelector(".practice-modes .active")?.textContent === "Sparring" && !!document.querySelector("[data-destination=train][aria-current=page]")'), "Custom did not open Sparring in Train");
   await open("train", "practice");
   await clickText(".practice button.mode", "Sparring");
   const fen = () => evaluate('document.querySelector(".practice .fen-line code")?.textContent');

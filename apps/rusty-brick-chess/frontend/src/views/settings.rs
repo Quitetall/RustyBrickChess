@@ -831,9 +831,13 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
 }
 
 pub(crate) fn open_providers(ctx: AppState) {
+    open_section(ctx, ".settings-providers");
+}
+
+pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
     crate::handlers::switch_tab(ctx)(crate::model::Tab::Settings);
     request_animation_frame(move || {
-        if let Ok(Some(list)) = document().query_selector(".settings-providers") {
+        if let Ok(Some(list)) = document().query_selector(selector) {
             list.scroll_into_view();
         }
     });
@@ -987,6 +991,14 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
             </div>
             <div class="row-btns engine-manager-links">
+                <button class="engine-watch" on:click=move |_| {
+                    ctx.shell.custom_setup.set(true);
+                    crate::handlers::switch_tab(ctx)(crate::model::Tab::Play);
+                }>{move || i18n::t(&language.get(), "settings.custom_game")}</button>
+                <button class="engine-match" on:click=move |_| {
+                    ctx.practice.practice_mode.set(crate::model::PracticeMode::Engine);
+                    crate::handlers::switch_tab(ctx)(crate::model::Tab::Practice);
+                }>{move || i18n::t(&language.get(), "practice.match")}</button>
                 <button class="manage-models" on:click=move |_| open_providers(ctx)>{move || i18n::t(&language.get(), "settings.manage_models")}</button>
             </div>
             <div class="panel-sub">{move || i18n::t(&language.get(), "settings.defaults")}</div>
@@ -1180,7 +1192,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     on:input=move |ev| settings_variant_engine.set(event_target_value(&ev))
                 />
             </label>
-            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
+            <div class="panel-sub vision-settings">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
             {move || {
                 vision
                     .get()

@@ -1,0 +1,97 @@
+# Rusty Brick Chess screen map
+
+Use this alongside the [60 acceptance checks](plan.md). Screen numbers are for design reviews and bug reports. The app has five main destinations and 18 page kinds, including New tab. A numbered screen below can be a mode or a dialog within a page. It does not imply another sidebar button or a new saved tab.
+
+## Which destination owns a task?
+
+**Train** asks the player to try something and gives feedback. The next action should be a move, an answer or the next repetition. Keep four tiles for Puzzles, Openings, Study and Practice.
+
+**Workbench** lets the player inspect, create, organize or run something. The next action should open an existing object or create one. Keep the nine tiles in this order.
+
+| | | |
+| --- | --- | --- |
+| Game review | Analysis | Library |
+| Engines | Tournaments | Assistant |
+| Compare | Stats | Study |
+
+**Play** owns a game in progress. **Home** launches or resumes work. **Settings** owns defaults, connections and preferences.
+
+| Shared object | Train entry | Workbench entry | Preserve on handoff |
+| --- | --- | --- | --- |
+| Study | Continue the chapter and try its moves | Import a study file, progress through chapters, edit or publish | Study, chapter, board, progress, version and lock |
+| Opening | Review due cards or explore continuations | Inspect a position in Analysis or edit a repertoire via Library | FEN, side, repertoire and scheduling history |
+| Engine | Spar against it from a position | Configure a UCI engine or run a two-engine experiment | Engine selection, options and starting position |
+| Played game | Guess a move or retry a mistake | Review, annotate and compare lines | Database, game, ply, variant and branch |
+
+The two Study entries share the same reader and editor. Opening Study from the Library or Workbench keeps Workbench selected. Train keeps Train selected. A direct restore without a saved origin defaults to Train. Engine match is a Workbench task even when reached from Practice. Train → Practice returns to a player exercise. Play → Custom runs a match with independent seats. Use Engines → Engine match for repeatable UCI experiments with depth and start FEN.
+
+The current Openings view still shares exploration and editing with training. The next design pass should make due cards the default training action and give repertoire editing an explicit return to Library. Keep all existing entry points and records.
+
+## Screen index
+
+Use the final column to find the corresponding RBCUI rows. A range includes both ends. Review one screen at a time, then follow its outgoing links and confirm that Back or reopening the originating workspace retains the expected position and identity.
+
+| ID | Screen or mode | Focus for playtesting | Parity |
+| --- | --- | --- | --- |
+| 01 | Home | Empty launch, shortcuts, recent games and resume | SHELL-02, NEW-01 |
+| 02 | Home → Your chess | Last review, personal form, openings and mistake puzzles | SHELL-02, TRAIN-01 |
+| 03 | Home → Profile and linked accounts | Name, player record, Lichess and Chess.com | LIB-04–05 |
+| 04 | Play → Person | Pass and play, clocks, orientation and Chess960 | PLAY-07, NEW-03 |
+| 05 | Play → Engine | Strength, side, starting position and first reply | PLAY-06 |
+| 06 | Play → AI model | Provider, model, download, thinking, coach and competitive restrictions | PLAY-01–02, CFG-02 |
+| 07 | Play → Custom | Independent seats, reasoning and links to Sparring and Edit position | PLAY-08, AN-08, TRAIN-05, NEW-03 |
+| 08 | Live game | Board, clocks, moves, premove, Stop, chat and takeback | PLAY-03, PLAY-07, BOARD-01 |
+| 09 | Watch | Step one or five plies, pause, resume, reset and annotations | PLAY-08 |
+| 10 | Recent games and result | Reopen, save, rematch, export or analyze the selected ply | PLAY-04–05 |
+| 11 | Train | Choose an exercise and see the correct active destination | SHELL-01, NEW-01 |
+| 12 | Puzzles | Filters, CSV import, solve, reveal, retry and history | TRAIN-01 |
+| 13 | Openings → Explorer | FEN, local, Lichess and Masters continuations | TRAIN-02 |
+| 14 | Openings → Repertoire review | Due cards, move feedback and scheduling after reopen | TRAIN-03 |
+| 15 | Study → Practice | Resume chapter, answer and mark complete | LIB-06–07 |
+| 16 | Practice → Guess the move | Pick a game or position, reveal and restart | TRAIN-04 |
+| 17 | Practice → Sparring | Both colors, FEN handoff, restart and result | TRAIN-05 |
+| 18 | Workbench | Nine tools, contextual shortcuts and return paths | SHELL-01, NEW-01 |
+| 19 | Game review | Game picker, accuracy, mistakes, coaching and report | AN-06, PLAY-05 |
+| 20 | Analysis → Simple | Replay, engine suggestion, line preview and return | AN-01, AN-04, NEW-02 |
+| 21 | Analysis → Detailed → Engine | MultiPV, multiple engines, cloud, tablebase, clocks and play from here | AN-04–05, PLAY-06–07 |
+| 22 | Detailed → Explorer | Continuations from the selected variation | TRAIN-02 |
+| 23 | Detailed → Notes | Comments, NAGs, arrows and circles per node | AN-03 |
+| 24 | Detailed → Tools | Move tree edits, report, tags, files, collections and repertoires | AN-01–02, AN-06, AN-09 |
+| 25 | Tools → Position editor | Piece placement, transforms, image scan, FEN and variant | AN-08, CFG-06 |
+| 26 | Analysis → Coach dock | Position prompts, board actions and full Assistant handoff | AN-10, AI-03 |
+| 27 | Analysis → UCI console | Start, send commands, inspect and stop | AN-07 |
+| 28 | Library → Databases and imports | Switch files, import PGN or online games and verify counts | LIB-01, LIB-04 |
+| 29 | Library → Search and collections | Filters, paging, sorting, membership and open game | SHELL-03, LIB-02–03 |
+| 30 | Library → Repertoires | Create, import branches and pass to training | TRAIN-03 |
+| 31 | Engines → Manager and configuration | Add, test, select, edit UCI options and remove | CFG-01 |
+| 32 | Engines → Engine match | Start FEN, depth, selected engines, pause and terminal result | PLAY-09 |
+| 33 | Tournaments → Setup | Format, participants and schedule | PLAY-10 |
+| 34 | Tournaments → Run and standings | Step, actual match creation, pairings and results | PLAY-10 |
+| 35 | Tournaments → Leaderboard | Rating, confidence, games, tokens and filters | PLAY-11 |
+| 36 | Assistant → Conversation | First message, model, attachments, streaming, Stop and retry | AI-02–03 |
+| 37 | Assistant → Sessions | Search, rename, pin, archive, restore and delete | AI-01 |
+| 38 | Assistant → Context and approvals | Target board, replay, scope, revocation and stale actions | SHELL-07, AI-04–05 |
+| 39 | Compare | Differences, divergence, export and scoped coaching | LIB-08 |
+| 40 | Stats | Counts for the active database, players and events | LIB-05 |
+| 41 | Study → Files and chapters | Import, export, order, progress and resume | LIB-06 |
+| 42 | Study → Board and notes | Replay, edit, preview, publish, lock and reopen | LIB-07 |
+| 43 | Settings → Board and pieces | Colors, coordinates, themes and custom assets | CFG-03 |
+| 44 | Settings → Sound | Playback, volume, theme and upload | CFG-04 |
+| 45 | Settings → Language and controls | English, Spanish, shortcuts and reset | CFG-05, SHELL-08 |
+| 46 | Settings → Analysis defaults and vision | Engine paths, resources, tablebases and image model | CFG-01, CFG-06 |
+| 47 | Settings → Providers and MCP | Connect, test, scan, refresh, edit, revoke and transport settings | CFG-02, AI-05 |
+| 48 | New tab and workspace strip | Create, reorder, rename, close, reopen and restore | SHELL-04–05 |
+| 49 | Boards navigator and history | Identity, revisions, copy, move, lock and Assistant target | SHELL-06–07 |
+| 50 | Shared board and text mode | Pointer, touch, keyboard, notation, files and focus | BOARD-01–03, SHELL-08 |
+| 51 | Command palette and shortcuts | Find a tool, keyboard navigation and focus return | SHELL-01, SHELL-08 |
+| 52 | Installed desktop shell | Native pickers, cancel, import refresh, accelerators, new window, reload, quit | LIB-09 |
+
+## Suggested review sequence
+
+1. Follow 07 → 25 → 46 and 07 → 17. Verify the shortcuts land on the right control without starting a match.
+2. Follow 41 → 15 → 42. Use an imported multi-chapter study, complete one chapter and reopen through the other hub. Confirm progress and notes belong to the same study.
+3. Follow 31 → 32 and 31 → 07 → 09. Verify configured UCI options, a paused step, model reasoning and one saved move per ply.
+4. Follow 08 → 10 → 20 → 21 → 36. Compare game ID, variation, FEN, ply and target before approving a board edit.
+5. Repeat with a restored profile, a narrow window and Spanish labels. Record the screen ID, build, viewport, action, expected result and observed result with each issue. Verify 52 on the installed platforms separately.
+
+Source landmarks are [page and workspace kinds](../../../apps/rusty-brick-chess/frontend/src/model.rs), [hub routing](../../../apps/rusty-brick-chess/frontend/src/lib.rs) and [view implementations](../../../apps/rusty-brick-chess/frontend/src/views/).

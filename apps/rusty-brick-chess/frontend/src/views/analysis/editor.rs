@@ -146,6 +146,9 @@ pub(super) fn editor(ctx: AppState) -> impl IntoView {
                                 }>{move || i18n::t(&language.get(), "editor.rotate")}</button>
                             </div>
                             <button on:click=apply_editor>{move || i18n::t(&language.get(), "editor.use_position")}</button>
+                            <button class="editor-vision-settings" on:click=move |_| crate::views::settings::open_section(ctx, ".vision-settings")>
+                                {move || i18n::t(&language.get(), "settings.vision_model")}
+                            </button>
                             <div class="muted">{move || vision_msg.get()}</div>
                         </div>
                     }
