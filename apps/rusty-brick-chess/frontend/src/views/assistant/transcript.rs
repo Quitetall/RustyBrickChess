@@ -159,7 +159,8 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                 // Ignore a late response for a session the user already left.
                 Ok(list) if selected.get_untracked().as_deref() == Some(id.as_str()) => {
                     inspector.show_stored(&list);
-                    turns.set(list)
+                    // A delayed GET may predate the reply appended by send.
+                    turns.update(|shown| super::turn::merge_turns(shown, list));
                 }
                 Ok(_) => {}
                 Err(e) => error.set(e),
