@@ -15,9 +15,9 @@ pub fn stats_view(ctx: AppState) -> impl IntoView {
         }
     };
     let s = ctx.library.stats.get();
-    view! {
-        <section class="panel">
+    super::layouts::browser("panel library-stats",view! {
             <div class="panel-head">
+                {super::layouts::link(ctx,crate::model::Tab::Database,"nav.library")}
                 <h2>{move || i18n::t(&ctx.settings.language.get(), "db.statistics")}</h2>
                 <span class="muted">{move || ctx.library.db_list.get().into_iter().find(|d| d.current).map(|d| d.name).unwrap_or_default()}</span>
             </div>
@@ -67,7 +67,6 @@ pub fn stats_view(ctx: AppState) -> impl IntoView {
                     }}
                 </div>
             </div>
-        </section>
-    }
+    })
     .into_any()
 }

@@ -1010,3 +1010,67 @@ kbd {
 .assistant-chat .composer-send:disabled:hover { background: var(--act); }
 .assistant-chat .model-catalog { padding: .6rem; }
 .chat-messages > * { flex-shrink: 0; }
+
+/* Shared screen frames. A mode can keep its underlying document mounted. */
+.main .analysis[hidden], .analysis-mode button[hidden] { display: none; }
+[data-slot="board"], [data-slot="inspector"] { min-width: 0; min-height: 0; }
+.exercise-stage { display: contents; }
+.assistant-page [data-slot="board"] { display: flex; flex-direction: column; gap: .6rem; overflow-y: auto; }
+.section-heading, .section-links { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.section-heading { justify-content: space-between; margin-bottom: .6rem; }
+.section-heading h3 { margin: 0; }
+.main .section-links button, .main button.screen-link {
+  color: var(--ink-2); font-size: .85rem; padding: .4rem .65rem; border: 1px solid var(--line);
+  border-radius: var(--radius-s); background: var(--surface); cursor: pointer;
+}
+.main .section-links button:hover, .main button.screen-link:hover { background: var(--raised); color: var(--ink); }
+.preferences > .section-links { padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.preferences :is(.settings-card,.settings-mcp,.settings-providers) { scroll-margin-top: .75rem; }
+.review .analysis-mode button { background: var(--surface); color: var(--ink-2); border: none; padding: .35rem .8rem; cursor: pointer; }
+.review .analysis-mode button[aria-pressed=true] { background: var(--act); color: var(--act-ink); }
+.review .analysis-mode { flex: none; }
+.analysis .analysis-mode { max-width: 100%; flex-wrap: nowrap; flex: none; }
+.analysis .analysis-mode button { min-width: 0; padding-inline: .65rem; }
+.play-setup > .screen-link { margin-top: .7rem; }
+.competition-view > .panel-head { flex-wrap: wrap; gap: .45rem; }
+/* A single inspector width keeps enough space for the board and moves. */
+@media (min-width: 1001px) and (max-width: 1439px) {
+  .analysis[data-layout] [data-slot="board"] .layout { grid-template-columns: minmax(0, 1fr); }
+  .analysis[data-layout] .board-wrap { margin-inline: auto; }
+  .analysis[data-layout] [data-slot="board"] { overflow-y: auto; }
+}
+.preferences > .section-links {
+  position: sticky; top: -1rem; z-index: 2; background: var(--surface);
+  flex-wrap: nowrap; overflow-x: auto; padding-block: .65rem; flex-shrink: 0;
+}
+.preferences > .section-links button { flex: none; }
+.preferences :is(.settings-card,.settings-mcp,.settings-providers,.home-profile,.vision-settings) { scroll-margin-top: 4rem; }
+.preferences .home-profile { width: 100%; max-width: 1200px; }
+.preferences .home-link[hidden], .competition-view [hidden] { display: none; }
+.main .section-links button[aria-pressed=true] { background: var(--raised); border-color: var(--act); color: var(--ink); }
+@media (min-width: 1150px) {
+  .preferences > .settings-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .preferences .general { grid-area: 1 / 1; }
+  .preferences .feel { grid-area: 2 / 1; }
+  .preferences .access { grid-area: 3 / 1; }
+  .preferences .look { grid-area: 1 / 2 / 4 / 3; }
+}
+.opening-layout[hidden] { display: none; }
+.preferences > .section-links { flex-wrap: wrap; overflow: visible; }
+.preferences :is(.settings-card,.settings-mcp,.settings-providers,.home-profile,.vision-settings) { scroll-margin-top: 6rem; }
+@media (max-width: 760px) {
+  .preferences > .section-links { position: static; }
+  .preferences .settings-form { grid-template-columns: minmax(0, 1fr); }
+}
+/* Move controls and suggestions share the right column in Simple mode. */
+@media (min-width: 1001px) {
+  .analysis[data-analysis-mode="simple"]:not([hidden]):not(:has(.clocks)) {
+    grid-template-rows: auto minmax(0,1fr); row-gap: .75rem;
+  }
+  .analysis[data-analysis-mode="simple"]:not(:has(.clocks)) :is(.board-pane,.recorded-board:not([hidden]),.recorded-board > .layout) { display: contents; }
+  .analysis[data-analysis-mode="simple"]:not(:has(.clocks)) .board-col { grid-column: 1; grid-row: 1 / span 2; }
+  .analysis[data-analysis-mode="simple"]:not(:has(.clocks)) > .engine-pane { grid-column: 2; grid-row: 1; }
+  .analysis[data-analysis-mode="simple"]:not(:has(.clocks)) .recorded-board > .layout > .panel {
+    grid-column: 2; grid-row: 2; max-height: 100%; overflow: auto; min-height: 0;
+  }
+}

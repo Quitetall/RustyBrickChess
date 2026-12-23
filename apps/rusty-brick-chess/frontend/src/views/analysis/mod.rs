@@ -43,7 +43,16 @@ impl Pane {
 pub fn analysis(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let language = ctx.settings.language;
+    // Inline review leaves the recorded board, tree and notes mounted. The
+    // existing Review workspace action stays available for a separate tab.
+    let reviewing = RwSignal::new(None::<(u32, i64)>);
+    let in_review = move || {
+        reviewing.get().is_some_and(|(key, id)| {
+            ctx.shell.active_ws.get() == key && ctx.analysis.selected_game_id.get() == Some(id)
+        })
+    };
     let select_mode = move |detailed| {
+        reviewing.set(None);
         let active = ctx.shell.active_ws.get_untracked();
         ctx.analysis.detailed_workspaces.update(|set| {
             if detailed {
@@ -60,14 +69,20 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
         Pane::Engine
     });
     view! {
-        <section class="analysis" data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
-            {board::column(ctx, preview)}
-            <aside class="engine-pane">
+        <section class="analysis" hidden=in_review data-layout=move || if is_detailed(ctx) { "advanced-board" } else { "board" } data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
+            {super::layouts::advanced(board::column(ctx,preview),view!{
                 <div class="row-btns analysis-mode" role="group" aria-label=move || i18n::t(&language.get(), "analysis.mode")>
                     <button data-analysis-view="simple" aria-pressed=move || if is_detailed(ctx) { "false" } else { "true" }
                         on:click=move |_| select_mode(false)>{move || i18n::t(&language.get(), "analysis.simple")}</button>
                     <button data-analysis-view="detailed" aria-pressed=move || if is_detailed(ctx) { "true" } else { "false" }
                         on:click=move |_| select_mode(true)>{move || i18n::t(&language.get(), "analysis.detailed")}</button>
+                    <button data-analysis-view="review" aria-pressed="false"
+                        hidden=move || ctx.analysis.selected_game_id.get().is_none()
+                        on:click=move |_| {
+                            if let Some(id)=ctx.analysis.selected_game_id.get_untracked() {
+                                reviewing.set(Some((ctx.shell.active_ws.get_untracked(),id)));
+                            }
+                        }>{move || i18n::t(&language.get(),"screen.review")}</button>
                 </div>
                 {simple(ctx)}
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx)>
@@ -77,9 +92,37 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                     {pane(shown, Pane::Tools, tools::tools(ctx))}
                     {pane(shown, Pane::Notes, notes::notes(ctx))}
                 </div>
-            </aside>
-            {dock::dock(ctx)}
+            },dock::dock(ctx))}
         </section>
+        {move || {
+            let (key,id)=reviewing.get()?;
+            if !in_review() { return None; }
+            let ply=ctx.analysis.tree_ply.get_untracked();
+            let node=ctx.analysis.tree_current.get_untracked();
+            let return_to_board=Callback::new(move |(detailed,at):(bool,Option<usize>)| {
+                if ctx.shell.active_ws.get_untracked()!=key || ctx.analysis.selected_game_id.get_untracked()!=Some(id) {
+                    return;
+                }
+                if let Some(at)=at {
+                    // Explicit navigation in Review selects a recorded ply.
+                    // A mode round trip alone leaves a variation untouched.
+                    if let Some(game)=ctx.analysis.game_detail.get_untracked().filter(|g|g.id==id) {
+                        ctx.analysis.selected_pgn.set(crate::model::game_pgn(&game));
+                    }
+                    let path=ctx.analysis.game_detail.with_untracked(|game| {
+                        let nodes=game.as_ref()?.movetext.as_deref()?;
+                        let items=tree_items(&crate::api::parse_movetext(nodes));
+                        items.into_iter().find(|item|item.depth==0 && item.ply+1==at).map(|item|item.path)
+                    });
+                    ctx.analysis.tree_current.set(path.unwrap_or_default());
+                    ctx.analysis.tree_ply.set(at);
+                    ctx.analysis.ann_ply.set(at.saturating_sub(1) as i64);
+                    ctx.analysis.goto_sig.set(Some(at));
+                }
+                select_mode(detailed);
+            });
+            Some(super::review::review_game(ctx,id,Some(super::review::InlineReview {ply,node,return_to_board})))
+        }}
     }
     .into_any()
 }
@@ -184,7 +227,7 @@ fn review_button(ctx: AppState) -> impl IntoView {
                 }
             }
         >
-            {move || i18n::t(&language.get(), "review.open")}
+            {move || i18n::t(&language.get(), "screen.review_tab")}
         </button>
     }
 }

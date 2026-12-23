@@ -14,12 +14,10 @@ use wasm_bindgen::JsCast;
 
 pub(super) fn column(ctx: AppState, preview: Preview) -> impl IntoView {
     view! {
-        <div class="board-pane">
             {clocks(ctx)}
             {recorded_board(ctx, preview)}
             {preview.board()}
             {eval_graph(ctx)}
-        </div>
     }
 }
 

@@ -112,8 +112,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             }
         })
     };
-    view! {
-        <section class="panel library">
+    super::layouts::browser("panel library",view! {
             <div class="panel-head lib-head">
                 <h2>{move || i18n::t(&language.get(), "nav.library")}</h2>
                 <span class="muted">{move || {
@@ -586,8 +585,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     }}
                 </div>
             </div>
-        </section>
-    }
+    })
     .into_any()
 }
 

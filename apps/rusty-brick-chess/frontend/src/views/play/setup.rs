@@ -364,6 +364,8 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                     {t("settings.manage_models")}
                 </button>
             })}
+            {move || matches!(setup.opponent.get(),Opponent::Engine|Opponent::Watch).then(||
+                crate::views::layouts::link(play.ctx,crate::model::Tab::Engines,"settings.engines"))}
             {recent_games(play)}
         </div>
     }

@@ -129,6 +129,12 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                         })
                         .collect_view()}
                 </div>
+                {move || (practice_mode.get()==PracticeMode::Engine).then(|| view!{
+                    <div class="section-links">
+                        {super::layouts::link(ctx,Tab::Tournaments,"play.tournaments")}
+                        {super::layouts::link(ctx,Tab::Engines,"settings.engines")}
+                    </div>
+                })}
                 {move || {
                     if practice_mode.get() == PracticeMode::Guess {
                         view! {
@@ -273,8 +279,8 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                 }}
             </div>
 
-            <div class="analysis practice-board">
-                <div class="board-pane">
+            <div class="analysis practice-board" data-layout="board">
+                {super::trainer::practice_board(practice_mode,view!{
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
                             let side = practice_game
@@ -327,8 +333,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 .into_any()
                         }
                     }}
-                </div>
-                <aside class="engine-pane">
+                },view!{
                     <div class="panel-head"><h2>{move || i18n::t(&language.get(), "nav.practice")}</h2></div>
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
@@ -433,7 +438,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 .into_any()
                         }
                     }}
-                </aside>
+                })}
             </div>
         </section>
     }

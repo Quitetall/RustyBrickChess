@@ -167,6 +167,7 @@ pub fn practice(
             Guess::Right => "right",
             Guess::Done => "done",
         }>
+            {crate::views::trainer::session(|| Some(crate::views::trainer::Exercise::Chapter),"practice-side",view!{
             <Board
                 pgn=Signal::derive(String::new)
                 board_only=true
@@ -180,7 +181,7 @@ pub fn practice(
                 shapes=shapes
                 on_move=Callback::new(move |(_, san, _): (String, String, String)| on_move(san))
             />
-            <div class="practice-side">
+            },view!{
                 <h3 class="practice-turn">{move || {
                     let pos = at.get();
                     let label = moves.with(|m| m.get(pos).map(|_| move_label(&start_fen.get(), pos, ""))).unwrap_or_default();
@@ -226,7 +227,7 @@ pub fn practice(
                         {move || t(if as_white.get() { "study.play_black" } else { "study.play_white" })}
                     </button>
                 </div>
-            </div>
+            })}
         </div>
     }
 }

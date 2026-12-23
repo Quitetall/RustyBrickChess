@@ -153,8 +153,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
         });
     };
 
-    view! {
-        <section class="panel">
+    super::layouts::settings(ctx,false,view! {
             <div class="panel-head">
                 <h2>{move || i18n::t(&language.get(), "settings.title")}</h2>
                 <span class="muted">{move || i18n::tf(&language.get(), "settings.puzzle_rating", &[("rating", puzzle_rating.get().to_string())])}</span>
@@ -642,9 +641,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                     <div class="status">{move || provider_status.get()}</div>
                     <div class="status">{move || if provider_busy.get() > 0 { i18n::t(&language.get(), "settings.testing") } else { "" }}</div>
                 </div>
+                {super::home::profile_panel(ctx,tasks,true)}
                 {mcp_settings(language, tasks)}
-        </section>
-    }
+    })
     .into_any()
 }
 
@@ -835,9 +834,14 @@ pub(crate) fn open_providers(ctx: AppState) {
 }
 
 pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
-    crate::handlers::switch_tab(ctx)(crate::model::Tab::Settings);
+    if ctx.shell.tab.get_untracked() != crate::model::Tab::Settings {
+        crate::handlers::switch_tab(ctx)(crate::model::Tab::Settings);
+    }
     request_animation_frame(move || {
-        if let Ok(Some(list)) = document().query_selector(selector) {
+        if let Ok(Some(list)) = document().query_selector(&format!(".preferences {selector}")) {
+            if list.tag_name() == "DETAILS" {
+                let _ = list.set_attribute("open", "");
+            }
             list.scroll_into_view();
         }
     });

@@ -107,8 +107,8 @@ pub fn play(ctx: AppState) -> impl IntoView {
     let game_key = Memo::new(move |_| (play.detail.with(Option::is_some), play.selected.get()));
     view! {
         // data-match-id names the game on the board (empty in setup), for tests and tools.
-        <section class="play play-screen" data-match-id=move || play.selected.get().unwrap_or_default()>
-            <div class="play-stage">
+        <section class="play play-screen" data-layout="board" data-match-id=move || play.selected.get().unwrap_or_default()>
+            {crate::views::layouts::board("play-stage","play-panel",view!{
                 {move || player_bar(play, true)}
                 {move || {
                     // A new board only for another game (or the setup): within a
@@ -117,8 +117,8 @@ pub fn play(ctx: AppState) -> impl IntoView {
                     untrack(move || board(play))
                 }}
                 {move || player_bar(play, false)}
-            </div>
-            <aside class="play-panel" aria-label=move || i18n::t(&language.get(), "nav.play")>
+            },view!{
+                <span id="play-heading" class="sr-only">{move || i18n::t(&language.get(), "nav.play")}</span>
                 {move || match play.detail.get() {
                     None if play.selected.get().is_some() => view! {
                         <div class="play-resuming">
@@ -138,7 +138,7 @@ pub fn play(ctx: AppState) -> impl IntoView {
                         }
                     }
                 }}
-            </aside>
+            })}
         </section>
     }
 }

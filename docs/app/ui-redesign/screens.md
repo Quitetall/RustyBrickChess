@@ -1,6 +1,29 @@
 # Rusty Brick Chess screen map
 
-Use this alongside the [60 acceptance checks](plan.md). Screen numbers are for design reviews and bug reports. The app has five main destinations and 18 page kinds, including New tab. A numbered screen below can be a mode or a dialog within a page. It does not imply another sidebar button or a new saved tab.
+## First release
+
+The five destinations lead to **12 primary screens**. The 52 numbered items below are review cases for modes, panels and shared controls. Keep their numbers when discussing a bug. The [60 functional checks](plan.md) remain the cutover gate.
+
+| Screen | Layout | Review cases | Entry points and modes |
+| --- | --- | --- | --- |
+| 01 Home | Hub | 01–03 | Launch, resume, recent games, profile and the blank workspace chooser |
+| 02 Play | Board | 04–10 | Setup, play, watch, results and rematch |
+| 03 Train | Hub | 11 | Four exercise choices |
+| 04 Trainer | Board | 12, 14–17 | Puzzles, mistakes, repertoire recall, chapter exercises, guess and spar |
+| 05 Openings | Advanced board | 13, 30 | Explorer and repertoire management |
+| 06 Study | Advanced board / browser | 15, 39, 41–42 | Read, practise, edit and compare |
+| 07 Workbench | Hub | 18 | Nine direct shortcuts |
+| 08 Analysis | Board / advanced board | 19–27 | Simple, Detailed and Review, plus the console and coach |
+| 09 Library | Browser | 28–29, 40 | Games, files, collections and statistics |
+| 10 Competition | Browser / board | 32–35 | Engine matches, tournaments, standings and leaderboard |
+| 11 Assistant | Board | 36–38 | Chat, sessions, context and approvals |
+| 12 Settings | Settings | 03, 31, 43–47 | Preferences, engines, providers, linked accounts and MCP |
+
+Cases 48–52 belong to the shell and shared controls. A repeated case exercises the same component in two places. For example, Home and Settings use one profile form.
+
+[Screen routing](../../../apps/rusty-brick-chess/frontend/src/views/screens.rs) preserves the 18 existing route names, including New tab. They remain valid for saved sessions, workspace links, and the command palette. The shell exposes the screen as `data-screen` and the original address as `data-view`. Review inside Analysis keeps the recorded board mounted. Use **Review in new tab** for an independent review. A saved review can still open from the workspace strip.
+
+[Shared layouts](../../../apps/rusty-brick-chess/frontend/src/views/layouts.rs) own frame structure. The [Trainer](../../../apps/rusty-brick-chess/frontend/src/views/trainer.rs) supplies board and feedback slots. Each exercise retains its own scoring, persistence and move rules. Test screen ownership, the shortcuts and variation round trips with `cdp_screens` alongside the feature suites.
 
 ## Which destination owns a task?
 
@@ -25,13 +48,13 @@ Use this alongside the [60 acceptance checks](plan.md). Screen numbers are for d
 
 The two Study entries share the same reader and editor. Opening Study from the Library or Workbench keeps Workbench selected. Train keeps Train selected. A direct restore without a saved origin defaults to Train. Engine match is a Workbench task even when reached from Practice. Train → Practice returns to a player exercise. Play → Custom runs a match with independent seats. Use Engines → Engine match for repeatable UCI experiments with depth and start FEN.
 
-The current Openings view still shares exploration and editing with training. The next design pass should make due cards the default training action and give repertoire editing an explicit return to Library. Keep all existing entry points and records.
+The current Openings view still shares exploration and editing with training. Selecting Train on a repertoire opens its recall exercise. Return through Repertoires without losing the selected record.
 
-## Screen index
+## Review case index
 
 Use the final column to find the corresponding RBCUI rows. A range includes both ends. Review one screen at a time, then follow its outgoing links and confirm that Back or reopening the originating workspace retains the expected position and identity.
 
-| ID | Screen or mode | Focus for playtesting | Parity |
+| ID | Surface or mode | Focus for playtesting | Parity |
 | --- | --- | --- | --- |
 | 01 | Home | Empty launch, shortcuts, recent games and resume | SHELL-02, NEW-01 |
 | 02 | Home → Your chess | Last review, personal form, openings and mistake puzzles | SHELL-02, TRAIN-01 |

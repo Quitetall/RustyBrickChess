@@ -328,8 +328,8 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     .get()
                     .map(|card| {
                         view! {
-                            <section class="analysis">
-                                <div class="board-pane">
+                            <section class="analysis" data-layout="board">
+                                {super::trainer::session(|| Some(super::trainer::Exercise::Recall),"engine-pane",view!{
                                     <Board
                                         pgn=rep_board
                                         title=Signal::derive(move || i18n::t(&language.get(), "openings.rep_training").to_string())
@@ -344,8 +344,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                         on_move=Callback::new(on_rep_move)
                                         interaction_disabled=Signal::derive(move || card_loading.get() || !rep_feedback.get().is_empty())
                                     />
-                                </div>
-                                <aside class="engine-pane">
+                                },view!{
                                     <div class="panel-head"><h2>{move || i18n::t(&language.get(), "openings.repertoire")}</h2></div>
                                     <div class="best">
                                         {move || i18n::t(
@@ -355,14 +354,19 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                     </div>
                                     <div class="muted">{move || rep_feedback.get()}</div>
                                     <div class="row-btns">
+                                        <button class="recall-finish" on:click=move |_| {
+                                            card_load.cancel();
+                                            card_loading.set(false);
+                                            rep_card.set(None);
+                                        }>{move || i18n::t(&language.get(),"openings.repertoires")}</button>
                                         <button on:click=next_card>{move || i18n::t(&language.get(), "practice.next_card")}</button>
                                     </div>
-                                </aside>
+                                })}
                             </section>
                         }
                     })
             }}
-            <div class="opening-layout" data-mode=move || opening_mode.get().as_str()>
+            <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
             <div class="opening-board" hidden=move || opening_mode.get() != OpeningMode::Explorer || rep_card.with(Option::is_some)>
                 <Board
                     pgn=explore_pgn

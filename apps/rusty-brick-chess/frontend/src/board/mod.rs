@@ -324,7 +324,18 @@ pub fn Board(
         if let Some(el) = moves_ref.get()
             && let Ok(Some(cur)) = el.query_selector(".move.current")
         {
-            cur.scroll_into_view_with_bool(false);
+            // Scroll notation only. scrollIntoView also scrolls the board
+            // pane when the move list sits below the board.
+            let list = el.get_bounding_client_rect();
+            let item = cur.get_bounding_client_rect();
+            let delta = if item.top() < list.top() {
+                item.top() - list.top()
+            } else {
+                (item.bottom() - list.bottom()).max(0.0)
+            };
+            if delta != 0.0 {
+                el.set_scroll_top(el.scroll_top() + delta.round() as i32);
+            }
         }
     });
 

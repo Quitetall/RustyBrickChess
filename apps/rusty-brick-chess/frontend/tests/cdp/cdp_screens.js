@@ -1,0 +1,88 @@
+// Every legacy address remains reachable through one of twelve screen owners.
+const assert = require("node:assert/strict");
+const { withBrowser, waitFor } = require("./browser");
+withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) => {
+  const seen = new Set();
+  const screen = async name => {
+    await waitFor(()=>evaluate(`document.querySelector("main").dataset.screen === "${name}"`),"wrong screen: "+name);
+    seen.add(name);
+  };
+  await view("home");
+  await screen("home");
+  await command("Emulation.setDeviceMetricsOverride",{width:1180,height:781,deviceScaleFactor:1,mobile:false});
+  for (const hub of ["train","workbench"]) {
+    await destination(hub);
+    await view(hub);
+    await screen(hub);
+    await screenshot(hub);
+  }
+  await destination("play");
+  await view("play");
+  await screen("play");
+  await click("[data-opponent=engine]");
+  await click(".play-setup [data-screen-link=engines]");
+  await view("engines");
+  await screen("settings");
+  await click('[data-preference=".settings-providers"]');
+  await view("settings");
+  await waitFor(()=>evaluate('document.querySelector(".settings-providers").getBoundingClientRect().top < innerHeight'),"provider settings off screen");
+  await click('[data-preference=".settings-card.general"]');
+  await screenshot("settings");
+  await click('[data-preference=".home-profile"]');
+  await waitFor(()=>evaluate('document.querySelector(".preferences .home-profile")?.open && document.querySelector(".preferences #home-name").getBoundingClientRect().top < innerHeight'),"settings profile not reachable");
+  for (const [tab,owner] of [["puzzles","trainer"],["openings","openings"],["study","study"],["practice","trainer"]]) {
+    await open("train",tab);
+    await screen(owner);
+  }
+  await click(".practice-modes button:last-child");
+  await screen("competition");
+  await click(".practice [data-screen-link=tournaments]");
+  await view("tournaments");
+  await screen("competition");
+  await click("[data-competition=matches]");
+  await view("practice");
+  await screen("competition");
+  for (const [tab,owner] of [["assistant","assistant"],["compare","study"],["stats","library"],["review","analysis"]]) {
+    await open("workbench",tab);
+    await screen(owner);
+  }
+  assert.equal(seen.size,12);
+  await open("workbench","stats");
+  await click(".library-stats [data-screen-link=database]");
+  await view("database");
+  const id=await evaluate(`(async()=> {
+    const pgn='[White "Switch"]\\n[Black "Modes"]\\n[Result "*"]\\n\\n1. e4 e5 (1... c5) 2. Nf3 *';
+    return (await (await fetch("/api/games",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pgn})})).json()).imported[0];
+  })()`);
+  await click(".lib-search button");
+  await waitFor(()=>evaluate(`!!document.querySelector('[data-game-id="${id}"]')`),"fixture missing");
+  await click('[data-game-id="'+id+'"]');
+  await view("analysis");
+  await click('[data-analysis-view="detailed"]');
+  await click('[data-pane-tab="tools"]');
+  await waitFor(()=>evaluate('!!document.querySelector(".tnode.variation")'),"branch missing");
+  await click(".tnode.variation");
+  const fen=()=>evaluate('document.querySelector(".recorded-board .fen-line code").textContent');
+  await waitFor(async()=> (await fen()).includes("2p5"),"branch not selected");
+  const before=await fen();
+  await evaluate('window.originalBoard=document.querySelector(".recorded-board .board");true');
+  await click('.analysis [data-analysis-view="review"]');
+  await waitFor(()=>evaluate('!!document.querySelector(".review [data-square=c5] svg")'),"review lost the selected variation");
+  await screenshot("inline-review");
+  await click('.review [data-analysis-view="detailed"]');
+  await waitFor(()=>evaluate('!!document.querySelector(".tnode.current.variation") && !document.querySelector(".review")'),"review reset the tree");
+  assert.equal(await fen(),before);
+  assert.ok(await evaluate('document.querySelector(".recorded-board .board")===window.originalBoard'));
+  await click('.analysis [data-analysis-view="review"]');
+  await waitFor(()=>evaluate(`!!document.querySelector('.review [data-ply="1"]')`),"missing review ply");
+  await click('.review [data-ply="1"]');
+  await click('.review [data-analysis-view="simple"]');
+  await waitFor(async()=> (await fen()).includes(" b ") && (await fen()).includes("4P3"),"changed review ply not transferred");
+  await waitFor(()=>evaluate(`(() => {
+    const b=document.querySelector(".recorded-board .board").getBoundingClientRect();
+    const viewport=document.querySelector(".analysis[data-analysis-mode=simple]").getBoundingClientRect();
+    return b.top >= viewport.top-1 && b.bottom <= viewport.bottom+1 && b.width > 400;
+  })()`),"mode change scrolled the chessboard out of view");
+  await screenshot("simple");
+  console.log("RBC_SCREENS_PASS");
+}).catch(error=>{console.error(error);process.exitCode=1;});

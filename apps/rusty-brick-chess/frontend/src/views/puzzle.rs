@@ -203,8 +203,8 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     let shown = move || source.get().unwrap_or("library");
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
     view! {
-        <section class="analysis puzzles-page" data-puzzle-source=shown>
-            <div class="board-pane">
+        <section class="analysis puzzles-page" data-layout="board" data-puzzle-source=shown>
+            {super::trainer::session(move || Some(if shown()=="mine" { super::trainer::Exercise::Mistake } else { super::trainer::Exercise::Puzzle }), "engine-pane puzzle-pane",view!{
                 <div class="puzzle-board" hidden=move || shown() != "library">
                 <Board
                     pgn=puzzle_pgn
@@ -228,8 +228,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 <div class="puzzle-board" hidden=move || shown() != "mine">
                     {mine.board()}
                 </div>
-            </div>
-            <aside class="engine-pane puzzle-pane">
+            },view!{
                 <div class="an-tabs" role="tablist" aria-label=move || tr("nav.puzzles")>
                     <button type="button" role="tab" class="an-tab" data-puzzle-tab="mine"
                         aria-selected=move || if shown() == "mine" { "true" } else { "false" }
@@ -394,7 +393,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 }>{move || tr("puzzles.import_csv")}</button>
                 </details>
                 </div>
-            </aside>
+            })}
         </section>
     }
     .into_any()

@@ -54,6 +54,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                     {move || i18n::t(&language.get(), "analysis.you_black")}
                 </option>
             </select>
+            {crate::views::layouts::link(ctx,Tab::Engines,"settings.engines")}
             {move || thinking.get().then(|| view! {
                 <span class="muted">
                     {i18n::t(&language.get(), "analysis.engine_thinking")}

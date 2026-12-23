@@ -183,7 +183,10 @@ pub fn App() -> impl IntoView {
     // Home, the New tab page and Review's game chooser list the recent games.
     Effect::new(move |_| {
         let request = home_refresh.get();
-        if matches!(tab.get(), Tab::Home | Tab::Blank | Tab::Review) {
+        if matches!(
+            tab.get(),
+            Tab::Home | Tab::Blank | Tab::Review | Tab::Settings
+        ) {
             spawn_detached(async move {
                 if let Ok((list, _)) = api::list_games(&api::Filters::default(), 0).await
                     && home_refresh.get_untracked() == request
@@ -618,27 +621,6 @@ pub fn App() -> impl IntoView {
 
     global_keys(state, restoring);
 
-    let home_view = move || views::home::home(state);
-
-    let database_view = move || views::database::database(state);
-
-    let analysis_view = move || views::analysis::analysis(state);
-
-    let assistant_view = move || views::assistant::assistant(state);
-    let play_view = move || views::play::play(state);
-
-    let practice_view = move || views::practice::practice(state);
-    let study_view = move || views::study::study(state);
-    let compare_view = move || {
-        view! { <views::compare::CompareView ctx=state /> }
-    };
-
-    let opening_view = move || views::opening::opening(state);
-
-    let puzzle_view = move || views::puzzle::puzzle(state);
-
-    let settings_view = move || views::settings::settings(state);
-
     view! {
         <a class="skip-link" href="#app-main">{move || i18n::t(&language.get(), "a11y.skip")}</a>
         {move || (views::text_mode::on().get() && tab.get() == Tab::Analysis).then(|| view! {
@@ -802,7 +784,7 @@ pub fn App() -> impl IntoView {
                 </button>
                 <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
             </aside>
-            <main class="main" id="app-main" tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
+            <main class="main" id="app-main" data-screen=move || views::screens::current(state).key() tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
                 <header class="topbar">
                     <span class="status" aria-live="polite">{move || status.get()}</span>
                     // Writes waiting for a person, from the Assistant or an MCP client.
@@ -855,37 +837,7 @@ pub fn App() -> impl IntoView {
                         ().into_any()
                     }
                 }}
-                {move || match tab.get() {
-                    Tab::Home => home_view().into_any(),
-                    Tab::Train => views::home::hub(
-                        state, Tab::Train, &[Tab::Puzzles, Tab::Openings, Tab::Study, Tab::Practice],
-                    ).into_any(),
-                    Tab::Workbench => views::home::hub(
-                        state, Tab::Workbench, &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Engines, Tab::Tournaments, Tab::Assistant, Tab::Compare, Tab::Stats, Tab::Study],
-                    ).into_any(),
-                    Tab::Engines => view! {
-                        <section class="panel">
-                            <div class="settings-form">{views::settings::engine_card(state)}</div>
-                        </section>
-                    }.into_any(),
-                    Tab::Tournaments => views::tournaments::tournaments(state).into_any(),
-                    Tab::Database => database_view().into_any(),
-                    Tab::Analysis => view! {
-                        {move || views::text_mode::on().get().then(|| views::text_mode::panel(state))}
-                        {analysis_view()}
-                    }.into_any(),
-                    Tab::Review => views::review::review(state).into_any(),
-                    Tab::Assistant => assistant_view().into_any(),
-                    Tab::Play => play_view().into_any(),
-                    Tab::Study => study_view().into_any(),
-                    Tab::Compare => compare_view().into_any(),
-                    Tab::Practice => practice_view().into_any(),
-                    Tab::Openings => opening_view().into_any(),
-                    Tab::Puzzles => puzzle_view().into_any(),
-                    Tab::Stats => views::stats::stats_view(state).into_any(),
-                    Tab::Settings => settings_view().into_any(),
-                    Tab::Blank => views::newtab::new_tab(state).into_any(),
-                }}
+                {move || views::screens::render(state,tab.get())}
             </main>
         </div>
         {views::command::command_bar(state)}

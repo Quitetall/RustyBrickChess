@@ -50,57 +50,30 @@ fn destinations(ctx: AppState, hub: Tab, tabs: &'static [Tab]) -> impl IntoView 
 
 pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
     let language = ctx.settings.language;
-    view! {
-        <section class="panel destination-hub">
-            <h1>{move || i18n::t(&language.get(), tab.label())}</h1>
-            {destinations(ctx, tab, tabs)}
-        </section>
-    }
+    super::layouts::hub(
+        "panel destination-hub",
+        view! {<h1>{move || i18n::t(&language.get(), tab.label())}</h1>},
+        destinations(ctx, tab, tabs),
+    )
 }
 
 pub fn home(ctx: AppState) -> impl IntoView {
-    let account_msg = ctx.accounts.account_msg;
-    let LibraryState {
-        home_recent,
-        players,
-        ..
-    } = ctx.library;
-    let SettingsState {
-        language,
-        profile_name,
-        profile_player,
-        settings_status,
-        ..
-    } = ctx.settings;
     let tasks = Tasks::new();
-    // The chosen player's record, fetched while Home is open. Only the newest
-    // choice's answer applies, and a failed fetch is shown, not hidden.
-    let profile = RwSignal::new(None::<Result<crate::api::Profile, String>>);
-    let profile_load = Latest::new();
-    Effect::new(move |_| {
-        let player = profile_player.get().trim().to_owned();
-        let ticket = profile_load.ticket();
-        profile.set(None);
-        if player.is_empty() {
-            return;
-        }
-        tasks.spawn(async move {
-            let answer = crate::api::profile(&player).await;
-            if ticket.current() {
-                profile.set(Some(answer));
-            }
-        });
-    });
+    let home_recent = ctx.library.home_recent;
+    let language = ctx.settings.language;
+    let profile_name = ctx.settings.profile_name;
     let open_game = crate::handlers::open_game(ctx);
-    let persist_settings = crate::handlers::persist_settings(ctx);
     let switch_tab = crate::handlers::switch_tab(ctx);
-    view! {
-        <section class="home">
+    super::layouts::hub(
+        "home",
+        view! {
             <header class="home-heading">
                 <h1 class="home-title home-greeting">
                     {move || i18n::tf(&language.get(), "home.welcome", &[("name", profile_name.get())])}
                 </h1>
             </header>
+        },
+        view! {
             {crate::views::you::your_chess(ctx)}
             <section class="home-card home-recent">
                 <div class="home-heading">
@@ -144,7 +117,44 @@ pub fn home(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "you.nobody")}
                 </p>
             </section>
-            <details class="home-profile">
+            {profile_panel(ctx,tasks,false)}
+        },
+    )
+}
+
+pub(super) fn profile_panel(ctx: AppState, tasks: Tasks, settings: bool) -> impl IntoView {
+    let account_msg = ctx.accounts.account_msg;
+    let LibraryState { players, .. } = ctx.library;
+    let SettingsState {
+        language,
+        profile_name,
+        profile_player,
+        settings_status,
+        ..
+    } = ctx.settings;
+
+    // The chosen player's record, fetched in Home and Settings. Only the newest
+    // choice's answer applies, and a failed fetch is shown, not hidden.
+    let profile = RwSignal::new(None::<Result<crate::api::Profile, String>>);
+    let profile_load = Latest::new();
+    Effect::new(move |_| {
+        let player = profile_player.get().trim().to_owned();
+        let ticket = profile_load.ticket();
+        profile.set(None);
+        if player.is_empty() {
+            return;
+        }
+        tasks.spawn(async move {
+            let answer = crate::api::profile(&player).await;
+            if ticket.current() {
+                profile.set(Some(answer));
+            }
+        });
+    });
+    let persist_settings = crate::handlers::persist_settings(ctx);
+    let switch_tab = crate::handlers::switch_tab(ctx);
+    view! {
+            <details class="home-profile" open=settings>
                 <summary>{move || i18n::t(&language.get(), "home.profile_settings")}</summary>
                 <div class="home-local">
                     <div class="home-hero">
@@ -229,7 +239,7 @@ pub fn home(ctx: AppState) -> impl IntoView {
                 <div class="home-info">
                     <span class="muted">{move || i18n::t(&language.get(), "home.local_hint")}</span>
                     <span class="status" role="status">{move || settings_status.get()}</span>
-                    <button class="home-link" on:click=move |_| switch_tab(Tab::Settings)>
+                    <button hidden=settings class="home-link" on:click=move |_| switch_tab(Tab::Settings)>
                         {crate::views::icons::icon("settings")}{move || i18n::t(&language.get(), "nav.settings")}
                     </button>
                 </div>
@@ -241,10 +251,8 @@ pub fn home(ctx: AppState) -> impl IntoView {
                     <span class="muted" role="status">{move || account_msg.get()}</span>
                 </div>
             </details>
-        </section>
     }
 }
-
 /// What differs between the account cards on Home.
 #[derive(Clone, Copy)]
 struct AccountKind {

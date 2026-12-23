@@ -208,7 +208,7 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
     };
 
     view! {
-        <section class="analysis assistant-page"
+        <section class="analysis assistant-page" data-layout="board"
             on:keydown=move |ev| { if ev.key()=="Escape" { close_menu(); } }
             on:click=move |ev| {
                 use wasm_bindgen::JsCast;
@@ -219,10 +219,8 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
             }
         >
 
-            <div
-                class="board-pane" role="region" aria-label=move || i18n::t(&language.get(),"assistant.board")
-                style="min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:.6rem;"
-            >
+            {crate::views::layouts::board("board-pane","engine-pane assistant-chat",view!{
+                <span id="assistant-board-heading" class="sr-only">{move || i18n::t(&language.get(),"assistant.board")}</span>
                 <div class="assistant-board-label">
                     <span class="muted assistant-target">
                         {move || match target_board.get() {
@@ -232,12 +230,10 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
                     </span>
                 </div>
                 <Board pgn=board_pgn read_only=true />
-            </div>
-
-            <aside class="engine-pane assistant-chat" aria-label=move || i18n::t(&language.get(),"assistant.chat")>
+            },view!{
                 <div class="chat-header">
                     {rail::rail(chat,ctx)}
-                    <span class="chat-title">{move || selected_title()}</span>
+                    <span id="assistant-chat-heading" class="chat-title">{move || selected_title()}</span>
                 </div>
                 {transcript::transcript(chat, turn, inspector)}
                 <div class="chat-tools-row">
@@ -247,7 +243,7 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
                 {approvals::queue(approvals, chat)}
                 {inspector::panel(inspector, language)}
                 {composer::composer(chat, turn, ctx)}
-            </aside>
+            })}
         </section>
     }
 }

@@ -106,7 +106,7 @@ pub fn review(ctx: AppState) -> impl IntoView {
         })
     });
     move || match game.get() {
-        Some(id) => review_game(ctx, id).into_any(),
+        Some(id) => review_game(ctx, id, None).into_any(),
         None => choose(ctx).into_any(),
     }
 }
@@ -161,12 +161,21 @@ pub fn review_title(lang: &str, white: &str, black: &str) -> String {
     )
 }
 
+pub(super) struct InlineReview {
+    pub ply: usize,
+    pub node: String,
+    pub return_to_board: Callback<(bool, Option<usize>)>,
+}
+
 /// What the review knows, and where you are in it.
 #[derive(Clone, Copy)]
 struct Review {
     ctx: AppState,
     tasks: Tasks,
     id: i64,
+    navigated: RwSignal<bool>,
+    source: StoredValue<Option<api::Game>>,
+    inline: StoredValue<Option<InlineReview>>,
     game: RwSignal<Option<Result<Game, String>>>,
     /// `Ok(None)` while the engine works.
     verdict: RwSignal<Result<Option<Verdict>, String>>,
@@ -198,6 +207,28 @@ impl Review {
         })
     }
 
+    fn back_to_analysis(self, detailed: bool) {
+        let at = self.pos.get_untracked();
+        if let Some(done) = self
+            .inline
+            .with_value(|entry| entry.as_ref().map(|e| e.return_to_board))
+        {
+            done.run((detailed, self.navigated.get_untracked().then_some(at)));
+            return;
+        }
+        if let Some(game) = self.source.get_value() {
+            crate::handlers::open_game_at(self.ctx)((game, at));
+            let key = self.ctx.shell.active_ws.get_untracked();
+            self.ctx.analysis.detailed_workspaces.update(|set| {
+                if detailed {
+                    set.insert(key);
+                } else {
+                    set.remove(&key);
+                }
+            });
+        }
+    }
+
     /// Show a position of the game, leaving any line of your own.
     fn go(self, to: usize) {
         let last = self
@@ -207,6 +238,7 @@ impl Review {
         self.line.set(Vec::new());
         self.line_eval.set(None);
         self.marks.set(Vec::new());
+        self.navigated.set(true);
         self.pos.set(to.min(last));
     }
 
@@ -223,6 +255,7 @@ impl Review {
             let (game, sans) = match api::get_game(self.id).await {
                 Ok(d) => {
                     let sans = d.sans();
+                    self.source.set_value(Some(d.clone()));
                     let game = Game {
                         white: d.white.clone(),
                         black: d.black.clone(),
@@ -241,6 +274,38 @@ impl Review {
                 }
             };
             let plies = game.plies();
+            self.inline.with_value(|entry| {
+                if let Some(entry) = entry {
+                    self.pos.set(entry.ply.min(plies));
+                    // A variation is an exploratory line, never an engine
+                    // verdict for a different move at the same ply.
+                    self.source.with_value(|source| {
+                        let Some(nodes) = source.as_ref().and_then(|g| g.movetext.as_deref())
+                        else {
+                            return;
+                        };
+                        let items = crate::model::tree_items(&api::parse_movetext(nodes));
+                        let Some(index) = items
+                            .iter()
+                            .position(|i| i.depth > 0 && i.path == entry.node)
+                        else {
+                            return;
+                        };
+                        let line = crate::model::tree_line(&items, index);
+                        let common = sans.iter().zip(&line).take_while(|(a, b)| a == b).count();
+                        let steps = review::replay(&game.start_fen, &line, &game.variant);
+                        if steps.len() == line.len() + 1 {
+                            self.pos.set(common);
+                            self.line.set(
+                                line.into_iter()
+                                    .zip(steps.into_iter().skip(1).map(|s| s.fen))
+                                    .skip(common)
+                                    .collect(),
+                            );
+                        }
+                    });
+                }
+            });
             self.game.set(Some(Ok(game)));
             if plies == 0 {
                 return;
@@ -302,12 +367,15 @@ impl Review {
     }
 }
 
-fn review_game(ctx: AppState, id: i64) -> impl IntoView {
+pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) -> impl IntoView {
     let tasks = Tasks::new();
     let rv = Review {
         ctx,
         tasks,
         id,
+        inline: StoredValue::new(inline),
+        navigated: RwSignal::new(false),
+        source: StoredValue::new(None),
         game: RwSignal::new(None),
         verdict: RwSignal::new(Ok(None)),
         pos: RwSignal::new(0),
@@ -320,15 +388,12 @@ fn review_game(ctx: AppState, id: i64) -> impl IntoView {
     keys(rv);
     let language = ctx.settings.language;
     view! {
-        <section class="review">
+        <section class="review" data-layout="board" data-analysis-mode="review">
             {move || match rv.game.get() {
                 None => view! { <p class="muted review-wait" role="status">{move || i18n::t(&language.get(), "review.opening")}</p> }.into_any(),
                 Some(Err(error)) => view! { <p class="review-wait" role="alert">{error}</p> }.into_any(),
-                Some(Ok(_)) => view! {
-                    <div class="review-stage">{stage(rv)}{graph(rv)}</div>
-                    {side(rv)}
-                }
-                .into_any(),
+                Some(Ok(_)) => super::layouts::board("review-stage","review-side",
+                    view!{{stage(rv)}{graph(rv)}},side(rv)).into_any(),
             }}
         </section>
     }
@@ -374,7 +439,13 @@ fn side(rv: Review) -> impl IntoView {
         }
     });
     view! {
-        <aside class="review-side">
+            <div class="analysis-mode" role="group" aria-label=move || i18n::t(&language.get(),"analysis.mode")>
+                {[(false,"simple","analysis.simple"),(true,"detailed","analysis.detailed")].into_iter().map(|(detailed,name,label)| view! {
+                    <button type="button" data-analysis-view=name aria-pressed="false"
+                        on:click=move |_| rv.back_to_analysis(detailed)>{move || i18n::t(&language.get(),label)}</button>
+                }).collect_view()}
+                <button type="button" data-analysis-view="review" aria-pressed="true">{move || i18n::t(&language.get(),"screen.review")}</button>
+            </div>
             {now(rv)}
             <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}
@@ -394,7 +465,6 @@ fn side(rv: Review) -> impl IntoView {
                     {ai(rv)}
                 </div>
             })}
-        </aside>
     }
 }
 

@@ -124,7 +124,7 @@ pub fn study(ctx: AppState) -> impl IntoView {
     });
 
     view! {
-        <div class="study-view">
+        <div class="study-view" data-layout="advanced-board" data-study-mode=move || if page.practising.get() {"practice"} else if page.preview.get() {"read"} else {"edit"}>
             {rail(page)}
             {chapters::column(page)}
             {board::column(page)}
@@ -285,7 +285,10 @@ fn rail(page: Page) -> impl IntoView {
     let t = move |key: &'static str| page.t(key);
     view! {
         <aside class="study-list">
-            <h3>{move || t("study.studies")}</h3>
+            <div class="section-heading">
+                <h3>{move || t("study.studies")}</h3>
+                {super::layouts::link(page.ctx,crate::model::Tab::Compare,"nav.compare")}
+            </div>
             <div class="study-create">
                 <button
                     class="study-new"

@@ -39,6 +39,13 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Esta línea no se puede jugar desde la posición actual.",
     ),
     ("analysis.mode", "Analysis mode", "Modo de análisis"),
+    ("screen.competition", "Competition", "Competición"),
+    ("screen.review", "Review", "Revisión"),
+    (
+        "screen.review_tab",
+        "Review in new tab",
+        "Revisar en otra pestaña",
+    ),
     ("analysis.simple", "Simple", "Simple"),
     ("analysis.detailed", "Detailed", "Detallado"),
     (

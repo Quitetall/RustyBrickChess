@@ -288,9 +288,12 @@ pub fn CompareView(ctx: AppState) -> impl IntoView {
     let t = move |key: &'static str| i18n::t(&language.get(), key);
 
     view! {
-        <div class="compare-view">
+        <div class="compare-view" data-layout="browser">
             <aside class="panel compare-pick">
-                <h3>{move || t("compare.studies")}</h3>
+                <div class="section-heading">
+                    <h3>{move || t("compare.studies")}</h3>
+                    {super::layouts::link(ctx,crate::model::Tab::Study,"nav.study")}
+                </div>
                 <ul class="compare-rows">
                     {move || studies.get().into_iter().map(|study| {
                         let id_left = study.id.clone();
