@@ -26,7 +26,6 @@ clap = { version = "4", features = ["derive"] }
 knightlm-core = { path = "../core" }
 knightlm-player = { path = "../player" }
 knightlm-play = { path = "../play" }
-knightlm-model = { path = "../model" }
 knightlm-engine = { path = "../engine" }
 knightlm-notation = { path = "../notation" }
 shakmaty.workspace = true

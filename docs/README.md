@@ -27,23 +27,7 @@ small language model that learns to play chess and to talk about it. They meet a
 - [Benchmarks](releases/benchmarks.md) record measured performance and test conditions.
 - [Burn and SmolVLM study](model/trackb-smolvlm-study.md) tracks backend parity. [Scaffold verification](model/history/verification.md) records the original fixture checks.
 
-## OpenWarrant records
+## Decisions
 
-You can ignore these folders unless you work on a ticket or a signed decision. [`ROADMAP.md`](ROADMAP.md) in this folder is
-their generated index, not the project roadmap.
-
-| Path | Contents |
-| --- | --- |
-| `work/` and `tickets/` | Tickets and Orders, open and done, with their journals (`work/<id>/`; a few Orders sit in `tickets/`) |
-| `warrants/` | Directory Warrants, deliverable digests, journals, and evidence |
-| `sas/` and `adr/` | Architecture revisions and decision records |
-| `authority/` and `gates/` | Authority records and registered checks |
-| `generated/` and nested `generated/` directories | Views rebuilt with `war admin compile` |
-
-`openwarrant.toml` also reserves `docs/roadmap/` and `docs/receipts/` for
-OpenWarrant. The published app and model roadmap is linked above. See the
-[signing guide](contributors/signing.md) for human sign-off on governed work.
-
-Use this index to route readers to the source document. Contributor instructions live in one
-place, [CONTRIBUTING](../CONTRIBUTING.md); the Orders themselves stay in `work/` and `tickets/` so
-OpenWarrant can find them.
+[`adr/`](adr/) holds the architecture decision records. Planning records from the OpenWarrant period
+(Warrants, tickets, SPEC, SAS) were removed in the repository split; they are at tag `archive/pre-split`.

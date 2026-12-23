@@ -14,7 +14,7 @@ members = ["crates/*"]
 exclude = ["apps/*"]
 [workspace.dependencies]
 knightlm-core = { path = "crates/core" }
-knightlm-model = { path = "crates/model" }
+knightlm-player = { path = "crates/player" }
 serde = "1"
 """
 
@@ -30,7 +30,7 @@ def tree(core="", notation='knightlm-core = { path = "../core" }\n', extra=None)
     files = {
         "crates/core": manifest("knightlm-core", core),
         "crates/notation": manifest("knightlm-notation", notation),
-        "crates/model": manifest("knightlm-model"),
+        "crates/player": manifest("knightlm-player"),
         "crates/ai": manifest("rbc-ai"),
         "apps/rbc": manifest("rbc-app"),
     }
@@ -53,13 +53,13 @@ class CheckLayers(unittest.TestCase):
     def test_notation_may_depend_on_core_through_the_workspace_too(self):
         self.assertEqual(self.problems(notation="knightlm-core.workspace = true\n"), [])
 
-    def test_core_depending_on_the_model_crate_is_refused(self):
-        problems = self.problems(core='knightlm-model = { path = "../model" }\n')
-        self.assertTrue(any("knightlm-model" in p and "above the rules layer" in p for p in problems), problems)
+    def test_core_depending_on_the_player_crate_is_refused(self):
+        problems = self.problems(core='knightlm-player = { path = "../player" }\n')
+        self.assertTrue(any("knightlm-player" in p and "above the rules layer" in p for p in problems), problems)
 
     def test_workspace_dependency_on_a_forbidden_crate_is_refused(self):
-        problems = self.problems(notation="knightlm-model.workspace = true\n")
-        self.assertTrue(any("knightlm-model" in p for p in problems), problems)
+        problems = self.problems(notation="knightlm-player.workspace = true\n")
+        self.assertTrue(any("knightlm-player" in p for p in problems), problems)
 
     def test_path_dependency_into_apps_is_refused(self):
         problems = self.problems(core='rbc-app = { path = "../../apps/rbc" }\n')

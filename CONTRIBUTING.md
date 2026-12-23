@@ -26,7 +26,7 @@ You need [rustup](https://rustup.rs) and Python 3.11+. Then get the command-line
 
 ```sh
 git clone https://github.com/Quitetall/KnightLM && cd KnightLM
-just brief           # a tour: what each part is, recent work, open tickets; `just brief data` for one area
+just brief           # a tour: what each part is, recent work, open issues; `just brief data` for one area
 just doctor          # what this machine has, and the command that fixes each gap
 just sample-corpus   # a real, audited training corpus from bundled Lichess games
 just check           # the fast checks CI runs
@@ -156,33 +156,19 @@ evidence other work cites. The format, every field and how an arm becomes `main`
 
 | Work | Where | Good for |
 | --- | --- | --- |
-| Play a first KnightLM game in RBC and report what was clear and what was not | [t-8021](docs/work/t-8021/t-8021-playtester-try-the-first-knightlm-game-in-rbc.md) | anyone, 30 minutes |
-| Try RBC from source on native Windows | [t-a226](docs/work/t-a226/t-a226-windows-tester-try-the-rbc-source-launcher-on.md) | a Windows machine |
-| Make **Stop** respond when a model provider stalls | [t-c168](docs/work/t-c168/t-c168-frontend-engineer-make-stop-responsive-during-a.md) | frontend |
-| Isolate the RBC browser release gate | [t-5b6e](docs/work/t-5b6e/t-5b6e-qa-engineer-isolate-the-rbc-browser-release-gate.md) | QA |
+| Play a first KnightLM game in RBC and report what was clear and what was not | [#62](https://github.com/Quitetall/KnightLM/issues/62) | anyone, 30 minutes |
+| Try RBC from source on native Windows | [#63](https://github.com/Quitetall/KnightLM/issues/63) | a Windows machine |
+| Make **Stop** respond when a model provider stalls | [#61](https://github.com/Quitetall/KnightLM/issues/61) | frontend |
+| Isolate the RBC browser release gate | [#59](https://github.com/Quitetall/KnightLM/issues/59) | QA |
 | A step of KnightLM's new design | [One model, order of work](docs/model/one-model.md#order-of-work-and-gates); say which on a draft pull request first | data, training, evaluation |
 
-Tickets are mirrored to [GitHub Issues](https://github.com/Quitetall/KnightLM/issues);
-the ticket file is the record. An ordinary pull request needs no ticket.
-
-Tickets are [OpenWarrant](https://github.com/Quitetall/OpenWarrant) files, and claiming one is
-optional. With `war` installed:
-
-```sh
-war view prime                              # what is open and who holds what
-war start t-8021 --as your-github-handle    # claim a ticket and print its brief
-war done t-8021 --as your-github-handle --note "Evidence in PR #NN"
-war admin release t-8021 --as your-github-handle   # give it back unfinished
-```
-
-A claim in your checkout does not reach other forks, so also say so on the issue or a draft pull
-request. A few governed work orders need a person's signature; see the
-[signing guide](docs/contributors/signing.md).
+Open work is in [GitHub Issues](https://github.com/Quitetall/KnightLM/issues). To take one, say so on the issue
+or open a draft pull request. An ordinary pull request needs no issue.
 
 ## Send a change
 
 1. Branch from current `main`; one short-lived branch per change. Never push to `main`.
-2. Open a draft pull request as soon as you push. Link the ticket or issue and list the checks
+2. Open a draft pull request as soon as you push. Link the issue and list the checks
    you ran.
 3. Run the checks that fit the change, and fix what they find on your branch.
 4. Mark it ready when CI is green. A maintainer reviews and merges with a merge commit.
@@ -206,7 +192,6 @@ CI runs on every push and pull request; these jobs must pass:
 | `cpu` | `just check` with Stockfish, cargo-deny's licence, ban and source checks, `just check-scripts`, `just check-deps`, then `just check-apps` |
 | `model-torch` | `just check-torch` with CPU torch installed; a skip for a missing dependency or an unbuilt binary fails |
 | `desktop-shell` | lints and builds the Tauri shell, launches it under a virtual display |
-| `mojo-parity` | Mojo packet parity against Rust and Python |
 | `secret-scan` | gitleaks over the full history |
 
 The `advisories` workflow checks every lockfile against the RustSec database daily, and on a pull
@@ -214,7 +199,7 @@ request that changes a lockfile. A new advisory turns it red without blocking un
 
 ## Rules of the road
 
-- **No secrets in the tree**, its history, a ticket or a fixture. Apps hold a reference to a key
+- **No secrets in the tree**, its history, an issue or a fixture. Apps hold a reference to a key
   (an environment variable name or `keyring:<service>/<account>`), never the key. If a key is
   committed, rotate it first; rewriting history does not undo the leak. `just check-secrets` runs
   the same scan as CI.

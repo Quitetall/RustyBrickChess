@@ -4,7 +4,7 @@
 The rules layer is the code whose output defines what is true on the board: `crates/core`
 (the compiler and packet) and `crates/notation` (FEN/PGN/CGT, built on shakmaty). Corpora pin its
 git tree ids (model/corpus/s0.py), so anything that can change a rule must live inside it. It may
-not depend on the app and model layers: crates/ai, crates/play, crates/player, crates/model,
+not depend on the app and model layers: crates/ai, crates/play, crates/player,
 crates/cli, crates/contract, or anything under apps/. brick-chess* is not part of the set: the
 compiler does not need it (confirmed with `cargo metadata`; docs/model/seam.md).
 
@@ -21,7 +21,7 @@ import tomllib
 from pathlib import Path
 
 RULES = ("crates/core", "crates/notation")
-FORBIDDEN_DIRS = ("crates/ai", "crates/play", "crates/player", "crates/model", "crates/cli", "crates/contract")
+FORBIDDEN_DIRS = ("crates/ai", "crates/play", "crates/player", "crates/cli", "crates/contract")
 FORBIDDEN_TREES = ("apps",)  # every manifest below these directories
 DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 

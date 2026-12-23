@@ -133,12 +133,6 @@ def checks():
         ),
         (
             "Optional",
-            "war (OpenWarrant: claim tickets)",
-            bool(shutil.which("war")),
-            "see https://github.com/Quitetall/OpenWarrant/releases",
-        ),
-        (
-            "Optional",
             "GPU with CUDA (training only)",
             bool(shutil.which("nvidia-smi")),
             "not needed for tests, data work or the fake model server",

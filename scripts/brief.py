@@ -10,7 +10,6 @@ and each folder's README.md. Recent work comes from git. Nothing is written or c
 
 import ast
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -144,23 +143,9 @@ def recent_work(count=6):
         print(f"  {date}  {'#' + number.group(1) if number else sha:<6} {shorten(title, 90)}")
 
 
-def open_work(limit=6):
+def open_work():
     section("Open work")
-    lines = []
-    if shutil.which("war"):
-        try:
-            done = subprocess.run(["war", "view", "warrants"], cwd=ROOT, capture_output=True, text=True, timeout=20)
-            lines = [line for line in done.stdout.splitlines() if re.match(r"t-[0-9a-f]{4}\s+open\b", line)]
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    for line in lines[:limit]:
-        ticket, _status, _ticks, priority, title = re.split(r"\s{2,}", line.strip(), maxsplit=4)
-        title = re.sub(r"\s+\[.*$", "", title)
-        print(f"  {ticket}  {priority}  {shorten(title, 88)}")
-    if lines:
-        print(f"  {len(lines)} open in all: `war view warrants` lists them, `war claim <id>` takes one.")
-    else:
-        print("  The ticket table in CONTRIBUTING.md (Find work), or https://github.com/Quitetall/KnightLM/issues")
+    print("  https://github.com/Quitetall/KnightLM/issues")
 
 
 def machine():
