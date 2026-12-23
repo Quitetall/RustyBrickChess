@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One or two sentences. Link the ticket (t-xxxx) or issue (#NN) if there is one. -->
+<!-- One or two sentences. Link the issue (#NN) if there is one. -->
 
 ## Area
 

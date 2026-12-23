@@ -59,20 +59,18 @@ check:
     cargo nextest run --workspace --all-features --locked --build-jobs 2
     cargo test --workspace --all-features --doc --locked -j 2
     cargo build --locked -j 2
-    python3 -m unittest discover -s model/parity/python
     # One runner so every skip (module and reason) is printed at the end, not hidden in "skipped=N".
     python3 scripts/run_py_tests.py \
         model.corpus.test_pipeline model.corpus.test_sample model.corpus.test_v3 model.corpus.test_reasoning model.corpus.test_reasoning2 model.corpus.test_s0 \
         model.tests.test_materialize model.tests.test_train_run model.tests.test_pipeline model.tests.test_prompt \
         model.eval.test_eval model.eval.test_oracles model.eval.test_explain model.eval.test_playmode model.eval.test_s0 \
         model.serve.test_play model.serve.test_chat model.encoder.test_encoder model.encoder.test_writers \
-        model.tokenizer.test_tokenizer model.tokenizer.test_hf model.tokenizer.test_arms model.train.test_ctok model.perceiver.test_perceiver \
+        model.tokenizer.test_tokenizer model.tokenizer.test_hf model.tokenizer.test_arms model.train.test_ctok \
         model.policy_head.test_policy_head model.policy_head.test_joint model.eval.test_move_head model.serve.test_coach \
         model.serve.test_head model.eval.test_playhead model.serve.test_uci_gate \
         model.encoder.test_task model.train.test_masked model.coach.test_writer
     python3 scripts/test_run_py_tests.py
     python3 scripts/check_cli.py
-    python3 scripts/check_ports.py
     python3 scripts/test_check_pins.py
     python3 scripts/check_pins.py
     python3 scripts/test_check_layers.py
@@ -99,7 +97,7 @@ check:
 # Torch-dependent model tests; a skip for a missing dependency fails. Pass a venv python.
 check-torch python="python3" forbid="torch|transformers|peft|Pillow|numpy|fastapi|httpx|openai":
     {{ python }} scripts/run_py_tests.py --forbid-skip '{{ forbid }}' \
-        model.encoder.test_encoder model.tokenizer.test_hf model.perceiver.test_perceiver \
+        model.encoder.test_encoder model.tokenizer.test_hf \
         model.policy_head.test_policy_head model.eval.test_move_head model.serve.test_uci_gate \
         model.serve.test_serve model.serve.test_play model.serve.test_chat model.serve.test_coach model.serve.test_head \
         model.policy_head.test_joint model.encoder.test_task model.encoder.test_writers model.train.test_masked \
@@ -115,10 +113,6 @@ check-apps:
 check-desktop:
     cd apps/rusty-brick-chess/src-tauri && cargo fmt --all -- --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked
     ./scripts/rbc_desktop_smoke.sh
-
-# Mojo packet parity (needs the Mojo toolchain).
-check-mojo: check
-    python3 scripts/check_ports.py --require-mojo
 
 # Unused or misplaced Rust dependencies, in the workspace and each app. Needs cargo-shear.
 # `cargo shear --fix` removes them; a dependency kept on purpose goes in

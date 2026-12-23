@@ -38,8 +38,8 @@ inside an RBC that people already use for its own sake.
 | --- | --- | --- |
 | 1 | Publish `prealpha.7`, the finished UI v2. | The owner publishes the draft. |
 | 2 | Playtest UI v2. | The owner's playtest notes are fixed or answered. |
-| 3 | Release 0.2.0: an isolated browser gate against the packaged build ([t-5b6e](../../docs/work/t-5b6e/t-5b6e-qa-engineer-isolate-the-rbc-browser-release-gate.md)), then the tag. | All browser suites pass against the bundle; the owner pushes the tag. |
-| later | Windows on a native host ([t-1ce9](../../docs/work/t-1ce9/t-1ce9-release-engineer-qualify-rbc-on-native-windows.md), [t-a226](../../docs/work/t-a226/t-a226-windows-tester-try-the-rbc-source-launcher-on.md)); a macOS build (needs a runner or a Mac); signing if wanted; **Stop** during a provider stall ([t-c168](../../docs/work/t-c168/t-c168-frontend-engineer-make-stop-responsive-during-a.md)); opening-explorer latency (about 1.3 s on a million games). | Each has its own check in the linked ticket. |
+| 3 | Release 0.2.0: an isolated browser gate against the packaged build ([#59](https://github.com/Quitetall/KnightLM/issues/59)), then the tag. | All browser suites pass against the bundle; the owner pushes the tag. |
+| later | Windows on a native host ([#60](https://github.com/Quitetall/KnightLM/issues/60), [#63](https://github.com/Quitetall/KnightLM/issues/63)); a macOS build (needs a runner or a Mac); signing if wanted; **Stop** during a provider stall ([#61](https://github.com/Quitetall/KnightLM/issues/61)); opening-explorer latency (about 1.3 s on a million games). | Each has its own check in the linked issue. |
 
 ## KnightLM: next
 
@@ -54,19 +54,16 @@ has the gate each step must pass.
 5. **One night** on the best one, then games against known opponents.
 6. **Talking**, mixed in without losing strength.
 7. **A larger base model**, and a first real game in RBC
-   ([t-8021](../../docs/work/t-8021/t-8021-playtester-try-the-first-knightlm-game-in-rbc.md)).
+   ([#62](https://github.com/Quitetall/KnightLM/issues/62)).
 
 ## Owner decisions
 
 - Each training launch.
-- The engine rule in SPEC, the SAS and the Warrants: [proposed wording](../../docs/model/one-model.md#the-engine-rule-wording-waiting-for-the-owner).
+- The engine rule: [proposed wording](../../docs/model/one-model.md#the-engine-rule-wording-waiting-for-the-owner).
 - Licences: whether share-alike text (Wikipedia, Wikibooks) may be trained on; the Leela network, for scoring; Lichess
   studies and broadcasts.
-- Sign-offs: SPEC and ADR acceptance, SAS 0.2.1, KLM-WAR-0001, RBCUI-LIB-09, t-3458.
+- ADR acceptance ([docs/adr](../../docs/adr/)).
 - Release tags.
 
-[`docs/ROADMAP.md`](../../docs/ROADMAP.md) is the generated index of Warrants and tickets; it
-lists plans by their recorded status, not by what has shipped.
-
 [Model map](../../docs/model/README.md) · [Training gate](../../docs/model/training-gate.md) ·
-[Research plan](../../docs/model/plan.md) · [Architecture spec](../../docs/sas/KnightLM_SAS.md#98-implementation-phases)
+[Research plan](../../docs/model/plan.md)

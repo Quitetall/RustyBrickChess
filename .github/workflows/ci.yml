@@ -134,29 +134,6 @@ jobs:
           libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
           xvfb xdotool imagemagick curl stockfish
       - run: just check-desktop
-  mojo-parity:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Cache cargo downloads and build output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            apps/*/target
-            apps/*/*/target
-          key: cargo-mojo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain*') }}
-          restore-keys: cargo-mojo-${{ runner.os }}-
-      # rust-toolchain.toml names the version, components and targets.
-      - run: rustup toolchain install
-      - run: cargo build --locked -j 2
-      - run: python3 -m venv model/parity/mojo/.venv
-      - run: model/parity/mojo/.venv/bin/pip install -r model/parity/mojo/requirements.txt
-      - run: python3 scripts/check_ports.py --require-mojo
   secret-scan:
     name: secret-scan (gitleaks, full history)
     runs-on: ubuntu-latest
