@@ -25,6 +25,7 @@ out.mkdir(parents=True, exist_ok=True)
 exe = Path(sys.argv[1]).absolute()
 ui.PAUSE = 0.12
 checks = []
+issues = []
 
 
 def record(check):
@@ -191,9 +192,17 @@ def exercise(root):
     shot("04-imported")
     record("native PGN import")
     text = page()
-    if "Northwind" not in text or "imported 1 game" not in text:
-        raise RuntimeError("import notice or visible game missing")
-    record("import notice and game visible")
+    for expected, label in [("Northwind", "imported game visible"), ("imported 1 game", "import notification visible")]:
+        if expected in text:
+            record(label)
+        else:
+            issues.append(label)
+            print("MISSING", label, flush=True)
+    if MAC:
+        ui.click(145, 13)
+        time.sleep(0.5)
+        shot("file-menu")
+        ui.press("esc")
     hot("shift", "o")
     time.sleep(1)
     shot("05-database-picker")
@@ -204,7 +213,12 @@ def exercise(root):
         text = page()
         return "database: Second" in text and "Northwind" not in text and "Recent games" in text
 
-    wait(refreshed, "database switch was not reflected in webview")
+    try:
+        wait(refreshed, "database switch was not reflected in webview", 9)
+        record("database notification and refreshed game list")
+    except RuntimeError as error:
+        issues.append(str(error))
+        print("MISSING", error, flush=True)
     shot("06-switched")
     record("native database switch to empty copy")
     hot("r")
@@ -241,6 +255,8 @@ def exercise(root):
         s.settimeout(2)
         assert s.connect_ex(("127.0.0.1", port)) != 0
     record("quit stopped server")
+    if issues:
+        raise RuntimeError("Unverified desktop actions: " + ", ".join(issues))
 
 
 if __name__ == "__main__":
