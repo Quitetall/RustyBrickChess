@@ -308,6 +308,71 @@ def restore_session():
     quit_app()
 
 
+def handoffs():
+    # GitHub-hosted desktop images currently use 1024 x 768. Refuse to
+    # click outside that fixture. Assert actions using the saved game state.
+    assert tuple(ui.size()) == (1024, 768)
+
+    def click(x, y):
+        ui.click(x, y)
+        time.sleep(1)
+
+    def active_game():
+        with closing(sqlite3.connect(db)) as conn:
+            row = conn.execute("select payload from sessions order by updated desc limit 1").fetchone()
+        state = json.loads(row[0])
+        if state["tab"] == "analysis":
+            return next((w for w in state["workspaces"] if w["key"] == state["active"]), None)
+
+    click(923, 324)
+    shot("14-library")
+    click(410, 347)
+    shot("15-library-analysis")
+    game = wait(active_game, "library handoff failed", 5)
+    assert "Northwind" in game["title"] and game["moves"] == ["e4", "e5", "Nf3", "Nc6"]
+    record("Library to Analysis")
+    click(34, 177)
+    shot("16-setup")
+    click(680, 201)
+    shot("17-person")
+
+    def primary():
+        image = ImageGrab.grab().convert("RGB")
+        for y in range(700, 325, -1):
+            r, g, b = image.getpixel((780, y))
+            if r > 225 and 80 < g < 160 and b < 140:
+                click(780, y - 12)
+                return
+        raise RuntimeError("primary action missing")
+
+    primary()
+    shot("18-playing")
+    # Locate the board by the two square colours.
+    image = ImageGrab.grab().convert("RGB")
+
+    def square(x, y):
+        r, g, b = image.getpixel((x, y))
+        return (70 < r < 125 and 115 < g < 165 and 109 < b < 160) or (185 < r < 229 and 205 < g < 245 and 195 < b < 242)
+
+    ys = [y for y in range(100, 690) if square(298, y)]
+    top, bottom = min(ys), max(ys)
+    size = (bottom - top + 1) / 8
+    assert 48 < size < 75, (top, bottom)
+    left = min(x for x in range(70, 400) if square(x, int(top + 3.5 * size)))
+    click(left + 4.5 * size, top + 6.5 * size)
+    click(left + 4.5 * size, top + 4.5 * size)
+    shot("19-move")
+    click(936, 649 if MAC else 670)
+    shot("20-confirm")
+    primary()
+    shot("21-result")
+    click(810, 645 if MAC else 660)
+    shot("22-play-analysis")
+    game = wait(active_game, "play handoff failed", 6)
+    assert game["moves"] == ["e4"] and game["ply"] == 1
+    record("Play to Analysis")
+
+
 def exercise(root):
     wait(lambda: api("/api/health"), "desktop server unavailable", 65)
     api("/api/settings", {"sound_enabled": False, "sound_volume": 0})
@@ -356,6 +421,10 @@ def exercise(root):
         else:
             issues.append(label)
             print("MISSING", label, flush=True)
+    if os.getenv("RBC_HANDOFFS") == "hosted":
+        handoffs()
+        quit_app()
+        return
     if MAC:
         ui.click(145, 13)
         time.sleep(0.5)

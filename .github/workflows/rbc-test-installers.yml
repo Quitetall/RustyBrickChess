@@ -5,6 +5,10 @@ name: RBC test installers
 on:
   workflow_dispatch:
     inputs:
+      handoffs:
+        description: "Run game handoffs separately from the native checklist"
+        type: boolean
+        default: false
       native_platform:
         description: "Only used for native verification"
         type: choice
@@ -138,6 +142,7 @@ jobs:
   native:
     env:
       RBC_RESTORE: "1"
+      RBC_HANDOFFS: ${{ inputs.handoffs && 'hosted' || '' }}
     if: inputs.installer_run != ''
     name: Native ${{ matrix.platform }}
     runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'windows-2022' }}
@@ -207,6 +212,12 @@ jobs:
           python3 -u scripts/rbc_native_parity.py "$exe" evidence "$folder/frontend"
       - name: Require native test receipts
         run: |
+          if [[ "$RBC_HANDOFFS" == hosted ]]; then
+            test -s evidence/22-play-analysis.png
+            grep -F 'Play to Analysis' evidence/checks.json
+            grep -F 'Library to Analysis' evidence/checks.json
+            exit 0
+          fi
           test -s evidence/13-reloaded.png
           python3 - <<'PYTHON'
           from pathlib import Path
