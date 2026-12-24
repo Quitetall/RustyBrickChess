@@ -334,9 +334,11 @@ def handoffs():
     record("Library to Analysis")
     click(34, 177)
     if WIN:
-        # Maximise the otherwise oversized 1400 x 950 window to fit the VM.
-        ui.doubleClick(540, 15, interval=0.08)
-        time.sleep(0.8)
+        desktop = ctypes.windll.user32
+        hwnd = desktop.GetForegroundWindow()
+        desktop.ShowWindow(hwnd, 9)
+        assert desktop.SetWindowPos(hwnd, 0, 0, 0, 1024, 720, 4)
+        time.sleep(1)
     shot("16-setup")
     click(680, 201)
     shot("17-person")
@@ -364,22 +366,25 @@ def handoffs():
     size = (bottom - top + 1) / 8
     assert 48 < size < 75, (top, bottom)
     left = min(x for x in range(70, 400) if square(x, int(top + 3.5 * size)))
-    click(left + 4.5 * size, top + 6.5 * size)
-    click(left + 4.5 * size, top + 4.5 * size)
-    shot("19-move")
     if WIN:
-        ui.moveTo(915, 590)
-        ui.scroll(-8)
-        time.sleep(0.6)
-        shot("19-scrolled")
-    click(936, 668 if MAC else 671)
-    shot("20-confirm")
-    primary()
+        for move in ("f2f3", "e7e5", "g2g4", "d8h4"):
+            for file, rank in (move[:2], move[2:]):
+                click(left + (ord(file) - ord("a") + 0.5) * size, top + (8.5 - int(rank)) * size)
+            shot("move-" + move)
+        expected = ["f3", "e5", "g4", "Qh4#"]
+    else:
+        click(left + 4.5 * size, top + 6.5 * size)
+        click(left + 4.5 * size, top + 4.5 * size)
+        shot("19-move")
+        click(936, 668)
+        shot("20-confirm")
+        primary()
+        expected = ["e4"]
     shot("21-result")
-    click(810, 654 if MAC else 660)
+    click(810, 654 if MAC else 653)
     shot("22-play-analysis")
     game = wait(active_game, "play handoff failed", 6)
-    assert game["moves"] == ["e4"] and game["ply"] == 1
+    assert game["moves"] == expected and game["ply"] == len(expected)
     record("Play to Analysis")
 
 
