@@ -48,7 +48,19 @@ def wait(fn, reason, seconds=25):
 
 def shot(name):
     time.sleep(0.45)
-    ImageGrab.grab().save(out / (name + ".png"))
+
+    def capture():
+        image = ImageGrab.grab()
+        if name in ("failure", "02-cancel-picker", "03-pgn-picker", "05-database-picker"):
+            return image
+        # The DOM can respond to Copy before WebKit has painted its surface.
+        pixels = list(image.convert("RGB").resize((100, 80)).get_flattened_data())
+        if sum(g > r + 12 and b > r + 10 and g < 155 for r, g, b in pixels) > 350:
+            return image
+        ui.moveRel(1, 0)
+        return None
+
+    wait(capture, "no rendered RBC surface for " + name, 15).save(out / (name + ".png"))
 
 
 def hot(*keys):
@@ -152,7 +164,7 @@ def exercise(root):
     (out / "served.json").write_text(json.dumps(assets, indent=2))
     record("installed resources match loopback responses")
     wait(lambda: windows() == 1, "missing desktop window")
-    time.sleep(5)
+    time.sleep(7)
     shot("01-home")
     before = current()
     assert games() == 0
@@ -179,25 +191,35 @@ def exercise(root):
     shot("04-imported")
     record("native PGN import")
     text = page()
-    if "Northwind" in text and "imported 1 game" in text:
-        record("import notice and game visible")
+    if "Northwind" not in text or "imported 1 game" not in text:
+        raise RuntimeError("import notice or visible game missing")
+    record("import notice and game visible")
     hot("shift", "o")
     time.sleep(1)
     shot("05-database-picker")
     choose(other)
     wait(lambda: current() == "Second" and games() == 0, "database not switched")
-    time.sleep(1)
+
+    def refreshed():
+        text = page()
+        return "database: Second" in text and "Northwind" not in text and "Recent games" in text
+
+    wait(refreshed, "database switch was not reflected in webview")
     shot("06-switched")
     record("native database switch to empty copy")
     hot("r")
-    time.sleep(4)
+
+    def reloaded():
+        text = page()
+        return "Recent games" in text and "database: Second" not in text and "Northwind" not in text
+
+    wait(reloaded, "reload did not restore Home and clear the transient notice")
     shot("07-reload")
     assert current() == "Second"
-    if "database: Second" in page():
-        raise RuntimeError("stale notification after reload")
+    record("reload refreshed webview")
     hot("n")
     wait(lambda: windows() == 2, "new window missing")
-    time.sleep(3)
+    wait(lambda: "Recent games" in page(), "new window did not render")
     shot("08-new-window")
     record("two native windows")
     if WIN:

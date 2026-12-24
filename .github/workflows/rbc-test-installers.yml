@@ -172,7 +172,7 @@ jobs:
           sha256sum installer/* > evidence/downloads.txt
       - name: Install desktop test tools
         run: |
-          python3 -m pip install --break-system-packages pyautogui==0.9.54 pyperclip==1.11.0 pillow
+          python3 -m pip install --break-system-packages pyautogui==0.9.54 pyperclip==1.11.0 'pillow>=12.1'
       - name: Install and exercise the macOS app
         if: runner.os == 'macOS'
         run: |
