@@ -4,12 +4,18 @@ name: RBC test installers
 # (It used to fire on pushes to the redesign branch, which is merged and gone.)
 on:
   workflow_dispatch:
+    inputs:
+      installer_run:
+        description: "Optional existing build run ID for native tests only. Leave blank for build only."
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   bundle:
+    if: inputs.installer_run == ''
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -122,4 +128,77 @@ jobs:
             rbc-build-receipt.txt
             rbc-engine-receipt.txt
           if-no-files-found: error
+          retention-days: 14
+
+  native:
+    if: inputs.installer_run != ''
+    name: Native ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: windows-x64
+            runner: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Retrieve this branch's manual test installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.installer_run }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > source.json
+          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            .event == "workflow_dispatch" and .head_branch == $branch and
+            .head_repository.full_name == $repo and .path == ".github/workflows/rbc-test-installers.yml"' source.json
+          sha=$(jq -r .head_sha source.json)
+          gh run download "$RUN" -n "rbc-test-$PLATFORM-$sha" -D installer
+          grep -Fx "commit $sha" installer/rbc-build-receipt.txt
+          mkdir evidence
+          cp installer/*.txt evidence/
+          sha256sum installer/* > evidence/downloads.txt
+      - name: Install desktop test tools
+        run: |
+          python3 -m pip install --break-system-packages pyautogui==0.9.54 pyperclip==1.11.0 pillow
+      - name: Install and exercise the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          osascript -e 'set volume output muted true'
+          mkdir "$RUNNER_TEMP/disk"
+          hdiutil attach installer/*.dmg -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk"
+          ditto "$RUNNER_TEMP/disk/RustyBrickChess.app" /Applications/RustyBrickChess.app
+          hdiutil detach "$RUNNER_TEMP/disk"
+          app=/Applications/RustyBrickChess.app/Contents
+          exe="$app/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          python3 -u scripts/rbc_native_parity.py "$exe" evidence "$app/Resources/frontend"
+      - name: Install and exercise the Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP RBC
+          $setup = (Get-ChildItem installer -Recurse -Filter '*.exe' | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $setup -ArgumentList "/S /D=$folder" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer failed" }
+          $exe = (Get-ChildItem $folder -Recurse -Filter 'rusty-brick-chess-desktop.exe' | Select-Object -First 1).FullName
+          if (!$exe) { throw "Installed executable missing" }
+          python3 -u scripts/rbc_native_parity.py "$exe" evidence "$folder/frontend"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-${{ matrix.platform }}-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: warn
           retention-days: 14
