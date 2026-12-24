@@ -5,6 +5,11 @@ name: RBC test installers
 on:
   workflow_dispatch:
     inputs:
+      native_platform:
+        description: "Only used for native verification"
+        type: choice
+        default: both
+        options: [both, macos-arm64, windows-x64]
       installer_run:
         description: "Optional existing build run ID for native tests only. Leave blank for build only."
         type: string
@@ -133,7 +138,7 @@ jobs:
   native:
     if: inputs.installer_run != ''
     name: Native ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'windows-2022' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -141,11 +146,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-arm64
-            runner: macos-15
-          - platform: windows-x64
-            runner: windows-2022
+        platform: ${{ fromJSON(inputs.native_platform == 'both' && '["macos-arm64","windows-x64"]' || format('["{0}"]', inputs.native_platform)) }}
     defaults:
       run:
         shell: bash
