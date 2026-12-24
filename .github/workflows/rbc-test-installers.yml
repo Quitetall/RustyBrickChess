@@ -169,16 +169,23 @@ jobs:
           grep -Fx "commit $sha" installer/rbc-build-receipt.txt
           mkdir evidence
           cp installer/*.txt evidence/
-          sha256sum installer/* > evidence/downloads.txt
+          python3 - <<'PYTHON'
+          import hashlib, pathlib
+          root = pathlib.Path("installer")
+          bundles = [p for p in root.rglob("*") if p.suffix in {".exe", ".dmg"}]
+          assert len(bundles) == 1, bundles
+          path = bundles[0]
+          pathlib.Path("evidence/downloads.txt").write_text(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + str(path))
+          PYTHON
       - name: Install desktop test tools
         run: |
           python3 -m pip install --break-system-packages pyautogui==0.9.54 pyperclip==1.11.0 'pillow>=12.1'
       - name: Install and exercise the macOS app
         if: runner.os == 'macOS'
         run: |
-          osascript -e 'set volume output muted true'
+          osascript -e 'set volume output muted true' || echo "No volume control on this runner"
           mkdir "$RUNNER_TEMP/disk"
-          hdiutil attach installer/*.dmg -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk"
+          hdiutil attach installer/rbc-desktop-target/release/bundle/dmg/*.dmg -readonly -nobrowse -mountpoint "$RUNNER_TEMP/disk"
           ditto "$RUNNER_TEMP/disk/RustyBrickChess.app" /Applications/RustyBrickChess.app
           hdiutil detach "$RUNNER_TEMP/disk"
           app=/Applications/RustyBrickChess.app/Contents
