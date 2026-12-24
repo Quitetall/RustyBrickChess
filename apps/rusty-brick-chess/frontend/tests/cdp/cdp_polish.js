@@ -40,9 +40,16 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await command("Emulation.setEmulatedMedia", { features: [] });
 
   // Tab shows a focus ring.
-  await evaluate('document.activeElement?.blur(); true');
+  // Use a known tab stop. Blurring a previously scrolled Save button can
+  // leave Chromium's next Tab on the browser chrome instead of in the page.
+  assert.ok(await evaluate(`(() => {
+    const summary = document.querySelector(".settings-card.general > summary");
+    summary.focus();
+    return document.activeElement === summary;
+  })()`), "the General heading is not keyboard focusable");
   await command("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
   await command("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await waitFor(() => evaluate('document.activeElement.matches(".settings-card.general select")'), "Tab did not reach the language setting");
   const ring = await evaluate('(() => { const el = document.activeElement; const s = getComputedStyle(el); return el !== document.body && s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2; })()');
   assert.ok(ring, "the focused control shows no ring");
 
