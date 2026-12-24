@@ -104,7 +104,7 @@ Source map — `frontend/src/views/{database,home,stats,opening,study,compare}.r
 | [x] RBCUI-LIB-06 | Create/select study, rename draft, edit description/tags, add/select/delete/duplicate/reorder chapters, select and remember the last chapter, mark completion and show progress. | Library → Studies → Edit and Train → Studies → Continue. Exercise each edit and confirm both entry points show the same IDs, content, last chapter and completion state. |
 | [x] RBCUI-LIB-07 | Add/switch chapter boards, set primary, replay moves and open board in Analysis, Markdown notes edit/preview/save, publish version and enforce published edit restrictions. | Study workspace. Create two boards, set a primary, replay a ply, and open the same position in Analysis. Edit and preview notes, publish, then verify version, reload and rejected edits. |
 | [x] RBCUI-LIB-08 | Choose two studies, run comparison, filter changed/all, see status and progress rows, select differences, replay linked boards around first divergence, export Markdown, ask Assistant with compare scope, clear scope. | Library → Compare. Use two fixture studies, inspect the diff, replay both sides, check downloaded Markdown and Assistant context, and verify clearing restores the unscoped state. |
-| [ ] RBCUI-LIB-09 | Native Open PGN/Open Database dialogs and accelerators, import notification/refresh, new window, reload, quit. | Desktop File and View menus and shared Library state. Use native pickers for PGN and database, cancel a picker, confirm import refresh and shortcuts, then exercise new window, reload and quit on the packaged host. |
+| [x] RBCUI-LIB-09 | Native Open PGN/Open Database dialogs and accelerators, import notification/refresh, new window, reload, quit. | Desktop File and View menus and shared Library state. Use native pickers for PGN and database, cancel a picker, confirm import refresh and shortcuts, then exercise new window, reload and quit on the packaged host. |
 
 ### Training and opening tools
 
@@ -135,6 +135,14 @@ Source map — `frontend/src/views/{assistant,settings,analysis}.rs`, `frontend/
 | [x] RBCUI-CFG-04 | Sound enable, theme and volume, custom sound upload, and game event playback. | Settings → Sound. Try the bundled and custom themes, test quiet and audible paths and failure feedback, and verify at least move, capture and game-ending events on a sound-capable host. |
 | [x] RBCUI-CFG-05 | Rebind and reset previous/next/start/end/flip, save preferences, and select language. | Settings → Controls and Language. Change each key, trigger it, reset and reload. Verify both supported languages and persistence. |
 | [x] RBCUI-CFG-06 | Vision model metadata, license and digest, download/redownload and status, and use in board image scan. | Settings → Vision, linked from the board editor. Check metadata and download flow in isolated storage, including failure, then exercise RBCUI-AN-08 with a provisioned model. |
+
+## Native verification record
+
+The [test installers for caa68473](https://github.com/Quitetall/RustyBrickChess/actions/runs/51543936657) passed RBCUI-LIB-09. Linux x86-64 used the extracted Debian package mounted at its installed paths in an isolated X11 desktop. The [macOS arm64 run](https://github.com/Quitetall/RustyBrickChess/actions/runs/51547026414) and [Windows x64 run](https://github.com/Quitetall/RustyBrickChess/actions/runs/51548803978) installed their packages on GitHub-hosted runners. The checks covered cancellation, both file pickers, shortcuts, the visible import and database notifications, window actions, shutdown, and workspace recovery.
+
+The Linux package also passed Library and Play handoffs to Analysis. The [macOS handoffs](https://github.com/Quitetall/RustyBrickChess/actions/runs/51547945956/job/159312631364) and [Windows handoffs](https://github.com/Quitetall/RustyBrickChess/actions/runs/51548746254/job/159315285823) used the same installers as their platform checks. The Windows test verified all four plies through checkmate.
+
+For a new candidate, dispatch **RBC test installers** with an empty installer run ID. Once the artifacts exist, supply that run ID on the same branch, first for the native checklist and then with handoffs enabled. Inspect each platform's screenshots, served asset hashes and checks. The hosted handoff fixture expects a 1024 × 768 desktop. Retest Linux in an isolated display and use fresh browser and native evidence for each candidate.
 
 ## Verification and cutover gate
 
