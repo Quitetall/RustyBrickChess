@@ -56,7 +56,7 @@ async function withServer(env, test) {
 async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "rbc-cdp-"));
   const browser = spawn("google-chrome", [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=0",
+    "--headless=new", "--mute-audio", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=0",
     "--remote-allow-origins=*", `--window-size=${width},${height}`, "--user-data-dir=" + profile, url,
   ], { stdio: "ignore" });
   let ws;
