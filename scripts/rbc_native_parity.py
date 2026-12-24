@@ -126,7 +126,7 @@ def dialog():
 
 def picker(database=False):
     if WIN:
-        ui.click(425, 167)
+        ui.click(419, 105)
         time.sleep(0.4)
     hot(*(["shift", "o"] if database else ["o"]))
     time.sleep(1)
@@ -257,6 +257,15 @@ def exercise(root):
     assert current() == "Second"
     record("reload refreshed webview")
     hot("n")
+    if WIN and windows() == 1:
+        time.sleep(3)
+        if windows() == 1:
+            issues.append("new window shortcut failed")
+            ui.click(96, 43)
+            time.sleep(0.5)
+            shot("view-menu")
+            ui.press("down")
+            ui.press("enter")
     wait(lambda: windows() == 2, "new window missing")
     wait(lambda: "Recent games" in page(), "new window did not render")
     shot("08-new-window")

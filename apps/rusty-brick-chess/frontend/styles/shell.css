@@ -137,7 +137,7 @@ kbd {
   font: inherit; font-size: .78rem; padding: .2rem .6rem; border-radius: 999px; cursor: pointer;
   background: var(--act); color: var(--act-ink); border: none;
 }
-.topbar:has(> .approvals-badge):has(> .status:empty) { display: flex; }
+.topbar > .status { overflow-wrap: anywhere; min-width: 0; }
 
 /* ---- game review ---- */
 .review {

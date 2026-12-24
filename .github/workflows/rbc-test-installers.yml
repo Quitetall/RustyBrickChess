@@ -5,10 +5,6 @@ name: RBC test installers
 on:
   workflow_dispatch:
     inputs:
-      diagnostic_css:
-        description: "Diagnostic only. Test status visibility on a disposable macOS install."
-        type: boolean
-        default: false
       native_platform:
         description: "Only used for native verification"
         type: choice
@@ -195,12 +191,7 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/disk"
           app=/Applications/RustyBrickChess.app/Contents
           exe="$app/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
-          if [[ "${{ inputs.diagnostic_css }}" == true ]]; then
-            echo "Diagnostic only, modified CSS" > evidence/diagnostic.txt
-            echo '.main > .topbar { display:flex!important;flex:none!important;min-height:24px;background:#702720 }' >> "$app/Resources/frontend/styles/app.css"
-          fi
           python3 -u scripts/rbc_native_parity.py "$exe" evidence "$app/Resources/frontend"
-          test ! -f evidence/diagnostic.txt
       - name: Install and exercise the Windows app
         if: runner.os == 'Windows'
         shell: pwsh

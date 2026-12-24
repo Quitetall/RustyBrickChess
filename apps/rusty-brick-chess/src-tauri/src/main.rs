@@ -368,10 +368,77 @@ fn build_window(
         local
     })
     .build()?;
+    #[cfg(windows)]
+    windows_shortcuts(&window)?;
     if let Some(icon) = app.default_window_icon() {
         let _ = window.set_icon(icon.clone());
     }
     Ok(())
+}
+
+/// WebView2 receives the focused child window's keys before the native
+/// menu loop. Use the same actions as File and View for those accelerators.
+#[cfg(windows)]
+fn windows_shortcuts(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webview2_com::{AcceleratorKeyPressedEventHandler, Microsoft::Web::WebView2::Win32::*};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_MENU, VK_N, VK_O, VK_R, VK_SHIFT,
+    };
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    window.with_webview(move |view| {
+        // SAFETY: the controller and its callback stay on the WebView2 UI thread.
+        // Only inspect this event and pass valid out parameters to COM. Queue
+        // app work off the callback stack before calling back into WebView2.
+        unsafe {
+            let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                    || GetKeyState(VK_CONTROL.0 as i32) >= 0
+                    || GetKeyState(VK_MENU.0 as i32) < 0
+                {
+                    return Ok(());
+                }
+                let mut key = 0;
+                args.VirtualKey(&mut key)?;
+                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                let open = key == VK_O.0 as u32;
+                if !open && (shift || (key != VK_N.0 as u32 && key != VK_R.0 as u32)) {
+                    return Ok(());
+                }
+                let mut state = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+                args.PhysicalKeyStatus(&mut state)?;
+                args.SetHandled(true)?;
+                if !state.WasKeyDown.as_bool() {
+                    let handle = app.clone();
+                    let target = label.clone();
+                    std::thread::spawn(move || {
+                        if open {
+                            if shift {
+                                open_database(&handle);
+                            } else {
+                                open_pgn(&handle);
+                            }
+                        } else if key == VK_N.0 as u32 {
+                            open_window(&handle);
+                        } else if let Some(window) = handle.get_webview_window(&target) {
+                            let _ = window.reload();
+                        }
+                    });
+                }
+                Ok(())
+            }));
+            let mut token = 0;
+            if let Err(error) = view
+                .controller()
+                .add_AcceleratorKeyPressed(&handler, &mut token)
+            {
+                eprintln!("rbc-desktop: cannot register webview shortcuts: {error}");
+            }
+        }
+    })
 }
 
 /// Another window onto the same running server.

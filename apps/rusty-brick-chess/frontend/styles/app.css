@@ -474,7 +474,7 @@ html, body { height: 100%; }
 .destination-grid button:hover { background: var(--act); }
 .destination-grid button:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
 .main > .destination-hub { flex: 0 1 auto; }
-.topbar:has(.status:empty) { display: none; }
+.topbar[hidden] { display: none; }
 @media (max-width: 1000px) {
   .app { grid-template-rows: auto minmax(0, 1fr); grid-template-columns: 1fr; }
   .main { height: auto; min-height: 0; }

@@ -4032,6 +4032,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

@@ -832,7 +832,8 @@ pub fn App() -> impl IntoView {
                 <button class="rail-restore" hidden=move || rail()!="hidden" aria-label=label title=label on:click=move |_|{
                     if nav.focus.get_untracked(){nav.focus.set(false)}else{nav.toggle(state)}
                 }>{views::icons::icon("sidebar")}</button>
-                <header class="topbar">
+                // WebKit can leave a :has(:empty) ancestor hidden after a native event.
+                <header class="topbar" hidden=move ||status.with(String::is_empty) && pending_approvals.with(Vec::is_empty)>
                     <span class="status" aria-live="polite">{move || status.get()}</span>
                     // Writes waiting for a person, from the Assistant or an MCP client.
                     {move || {
