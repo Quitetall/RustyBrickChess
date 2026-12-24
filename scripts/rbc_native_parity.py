@@ -1,5 +1,6 @@
 """Exercise an installed RBC in an isolated test desktop. No production DB or profile."""
 
+import ctypes
 import hashlib
 import json
 import os
@@ -80,8 +81,6 @@ def page():
 
 def windows():
     if WIN:
-        import ctypes
-
         desktop = ctypes.windll.user32
         result = []
 
@@ -116,6 +115,31 @@ def windows():
             timeout=5,
         ).stdout.splitlines()
     )
+
+
+def dialog():
+    hwnd = ctypes.windll.user32.GetForegroundWindow()
+    name = ctypes.create_unicode_buffer(256)
+    ctypes.windll.user32.GetClassNameW(hwnd, name, 256)
+    return name.value == "#32770"
+
+
+def picker(database=False):
+    if WIN:
+        ui.click(425, 167)
+        time.sleep(0.4)
+    hot(*(["shift", "o"] if database else ["o"]))
+    time.sleep(1)
+    if WIN and not dialog():
+        issues.append("missing keyboard picker " + str(database))
+        ui.click(24, 43)
+        time.sleep(0.5)
+        shot("database-menu" if database else "file-menu")
+        ui.press("down")
+        if database:
+            ui.press("down")
+        ui.press("enter")
+        wait(dialog, "Windows file dialog unavailable", 8)
 
 
 def choose(path):
@@ -172,19 +196,21 @@ def exercise(root):
     other = root / "Second.db"
     with sqlite3.connect(db) as source, sqlite3.connect(other) as copy:
         source.backup(copy)
+    source.close()
+    copy.close()
     file = root / "Native.pgn"
     file.write_text(
         '[Event "Native test"]\n[White "Northwind"]\n[Black "Southwind"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n'
     )
-    hot("o")
-    time.sleep(1)
+    picker()
     shot("02-cancel-picker")
     ui.press("esc")
     time.sleep(0.7)
+    if WIN:
+        assert not dialog()
     assert current() == before and games() == 0
     record("cancel leaves database unchanged")
-    hot("o")
-    time.sleep(0.9)
+    picker()
     shot("03-pgn-picker")
     choose(file)
     wait(lambda: games() == 1, "PGN not imported")
@@ -203,8 +229,7 @@ def exercise(root):
         time.sleep(0.5)
         shot("file-menu")
         ui.press("esc")
-    hot("shift", "o")
-    time.sleep(1)
+    picker(True)
     shot("05-database-picker")
     choose(other)
     wait(lambda: current() == "Second" and games() == 0, "database not switched")
@@ -243,8 +268,7 @@ def exercise(root):
     wait(lambda: windows() == 1, "close did not leave one window")
     record("close window")
     if WIN:
-        ui.press("f10")
-        ui.press("down")
+        ui.click(24, 43)
         ui.press("end")
         ui.press("enter")
     else:
