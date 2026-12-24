@@ -180,8 +180,9 @@ def games():
 def quit_app():
     if WIN:
         ui.click(24, 43)
-        ui.press("end")
-        ui.press("enter")
+        time.sleep(0.5)
+        shot("exit-menu")
+        ui.click(43, 164)
     else:
         hot("q")
     wait(lambda: proc.poll() is not None, "quit failed")
@@ -332,6 +333,10 @@ def handoffs():
     assert "Northwind" in game["title"] and game["moves"] == ["e4", "e5", "Nf3", "Nc6"]
     record("Library to Analysis")
     click(34, 177)
+    if WIN:
+        # Maximise the otherwise oversized 1400 x 950 window to fit the VM.
+        ui.doubleClick(540, 15, interval=0.08)
+        time.sleep(0.8)
     shot("16-setup")
     click(680, 201)
     shot("17-person")
@@ -362,7 +367,12 @@ def handoffs():
     click(left + 4.5 * size, top + 6.5 * size)
     click(left + 4.5 * size, top + 4.5 * size)
     shot("19-move")
-    click(936, 668 if MAC else 670)
+    if WIN:
+        ui.moveTo(915, 590)
+        ui.scroll(-8)
+        time.sleep(0.6)
+        shot("19-scrolled")
+    click(936, 668 if MAC else 671)
     shot("20-confirm")
     primary()
     shot("21-result")
