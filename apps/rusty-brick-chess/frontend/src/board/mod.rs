@@ -44,6 +44,9 @@ pub struct BoardLook {
 
 #[component]
 pub fn Board(
+    /// Optional workspace controls share this board's single inspector.
+    #[prop(optional)]
+    children: Option<Children>,
     #[prop(into)] pgn: Signal<String>,
     #[prop(optional)] title: Option<Signal<String>>,
     #[prop(optional)] on_position: Option<Callback<String>>,
@@ -111,6 +114,7 @@ pub fn Board(
     let light_color = light_color.or_else(|| look.map(|l| l.light));
     let dark_color = dark_color.or_else(|| look.map(|l| l.dark));
     let coords = coords.or_else(|| look.map(|l| l.coords));
+    let custom_panel = children.is_some();
     let lang = lang.or_else(|| look.map(|l| l.lang));
     let keybinds = keybinds.or_else(|| look.map(|l| l.keybinds));
     let widget = RwSignal::new(Widget::new());
@@ -1435,7 +1439,8 @@ pub fn Board(
 
             {(!board_only).then(|| view! {
             <aside class="panel">
-                <div class="panel-title">
+                {children.map(|render|render())}
+                <div class="panel-title" hidden=custom_panel>
                     {move || {
                         title
                             .as_ref()
@@ -1468,6 +1473,7 @@ pub fn Board(
                     <button on:click=flip>{move || crate::i18n::t(&lang(), "board.flip")}</button>
                     <button on:click=reset>{move || crate::i18n::t(&lang(), "common.reset")}</button>
                 </div>
+                {(!custom_panel).then(||view!{
                 <label class="load-label" for=fen_id.clone()>{move || crate::i18n::t(&lang(), "board.position")}</label>
                 <div class="load">
                     <input
@@ -1479,6 +1485,7 @@ pub fn Board(
                     />
                     <button on:click=load_fen>{move || crate::i18n::t(&lang(), "board.load")}</button>
                 </div>
+                })}
                 <div class="fen-line">
                     <code>{move || widget.with(|w| w.fen())}</code>
                     <button class="link" on:click=copy_fen>{move || crate::i18n::t(&lang(), "board.copy")}</button>

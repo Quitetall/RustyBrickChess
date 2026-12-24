@@ -504,18 +504,34 @@ kbd {
 
 /* ---- Openings: the explorer has its own board; each move's row carries its
    white / draw / black split as a bar along the bottom. ---- */
-.opening-layout { display: flex; flex-direction: column; gap: 1rem; min-height: 0; flex: 1 1 auto; }
-.opening-board[hidden] { display: none; }
-@media (min-width: 1001px) {
-  .opening-layout[data-mode="explorer"]:has(> .opening-board:not([hidden])) {
-    display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; overflow: hidden;
-  }
-  .opening-layout > .opening-board .layout { grid-template-columns: minmax(0, 1fr) 250px; max-width: none; gap: .9rem; }
-  .opening-layout > .opening-board .board-wrap { margin-inline: auto 0 !important; }
-  .opening-layout > .panel { max-height: 100%; overflow-y: auto; }
+/* One board and one scrolling inspector, including the repertoire editor. */
+.main > .opening-shell { overflow:auto; min-width:0; }
+.opening-layout[hidden], .opening-board[hidden], .panel-title[hidden] {display:none}
+.opening-board .layout {
+  grid-template-columns:minmax(0,1fr) clamp(365px,32vw,520px);
+  max-width:calc(100dvh + 460px); margin:auto; gap:clamp(14px,2vw,32px);
 }
-.main > .opening-shell { overflow: hidden auto; }
-.opening-shell > .opening-layout > .panel { min-height: 0; }
+.opening-board .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(280px,100dvh - 112px))!important; margin-inline:auto 0!important}
+.opening-board .panel {max-height:calc(100dvh - 100px); overflow:auto; min-width:0; gap:.85rem}
+.opening-inspector {display:grid;gap:.8rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+.opening-inspector .panel-head {align-items:center;flex-wrap:wrap;gap:.6rem;margin:0}
+.opening-inspector .row-btns {flex-wrap:wrap}
+.opening-inspector .panel-head .row-btns {gap:3px;background:var(--bg);padding:3px;border-radius:var(--radius-s)}
+.opening-inspector .panel-head .chip {border:0;background:transparent}
+.opening-inspector select {flex:1;min-width:0}
+.opening-inspector .load {margin:0;flex-wrap:wrap}
+.opening-query input {flex:1 1 8rem;min-width:0}
+.opening-inspector .opening-name:not(:empty) {margin-bottom:.55rem}
+.opening-board .movelist {border-top:1px solid var(--line);padding-top:.75rem}
+.opening-board .controls button {flex:1}
+.opening-board summary {cursor:pointer;color:var(--ink-2);font-size:.9rem}
+.opening-layout[data-mode=repertoire] .panel > :is(.movelist,.controls,.fen-line,.board-tools,.cap-row) {display:none}
+@media(max-width:850px) {
+ .opening-board .layout {grid-template-columns:minmax(0,1fr);max-width:600px}
+ .opening-board .panel {max-height:none;overflow:visible}
+ .opening-board .board-wrap:not([style*="px, 100%"]) {width:min(100%,58dvh)!important;margin-inline:auto!important}
+ .opening-shell .table.open .row {grid-template-columns:1.25fr repeat(4,1fr);font-size:.78rem;gap:.25rem}
+}
 .opening-name { font-family: var(--display); font-weight: var(--display-wt); font-stretch: calc(var(--display-wdth) * 1%); font-size: 1.2rem; color: var(--ink); }
 .table.open .row { grid-template-columns: minmax(3.5rem, 1fr) 4rem 3.5rem 3.5rem 3.5rem; font-family: var(--num); font-variant-numeric: tabular-nums; font-size: .85rem; }
 .table.open .row:not(.head) {
@@ -1685,3 +1701,82 @@ kbd {
  .analysis > .trainer-frame[data-trainer=focus] > .board-pane {width:100%}
  .trainer-frame .exercise-index {max-width:100%;overflow:auto}
 }
+
+/* Preferences keep their mounted controls and drafts when folded. */
+.preferences .preferences-actions {display:flex;gap:1rem;align-self:flex-end}
+.preferences > .panel-head {order:-2;flex-wrap:wrap;gap:.5rem;margin:0}
+.preferences > .section-links {order:-1;position:static;padding-bottom:.7rem}
+.preferences > :is(.settings-form,.settings-providers,.settings-mcp,.home-profile,.panel-head,.section-links,.preferences-actions) {width:min(100%,1050px);margin-inline:auto}
+.preferences > .settings-form {display:flex;flex-direction:column;gap:.8rem;align-items:stretch}
+.preferences :is(.settings-card,.settings-mcp,.settings-providers,.home-profile) {border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);padding:1rem;scroll-margin-top:1rem}
+.preferences details > summary {cursor:pointer;color:var(--ink);font-weight:650}
+.preferences details > summary h3 {display:inline;font-size:1.05rem;margin:0}
+.preferences details[open] > summary {margin-bottom:.8rem}
+.preferences details > summary:hover {color:var(--live)}
+.preferences :is(.settings-card,.settings-providers,.settings-mcp)[open]::details-content {display:flex;flex-direction:column;gap:.8rem;min-width:0}
+.preferences .settings-card > :is(label,.settings-row,.row-btns,.color-choice) {max-width:660px}
+.preferences .settings-card.engine > summary {max-width:none}
+.preferences-actions button {font-size:.86rem}
+
+/* Screen-specific actions use the same compact toolbar as the workspace. */
+.hub-resume {display:flex;flex-direction:row;align-items:center;gap:.6rem;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:1.2rem;padding-top:1rem}
+.hub-resume strong {font-size:.9rem;color:var(--muted)}
+.hub-resume button {display:flex;gap:.5rem;align-items:center;max-width:100%;overflow-wrap:anywhere}
+.hub-resume button,.coach-prompts button {padding:.55rem .75rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:var(--radius-s);cursor:pointer}
+.hub-resume button:hover,.coach-prompts button:hover {background:var(--raised);border-color:var(--live)}
+.main :is(.review,.analysis) .analysis-mode {display:flex;width:100%;gap:3px;border:0;background:var(--bg);padding:3px;align-items:stretch}
+.main :is(.review,.analysis) .analysis-mode button {flex:1 1 auto;padding:.55rem .35rem;font-size:.86rem;border-radius:var(--radius-s);min-width:0}
+.main .analysis .analysis-mode .review-open {flex:0 0 32px}
+.main .analysis .analysis-mode .review-open svg {width:16px;height:16px;vertical-align:middle}
+.main .analysis-mode button[aria-pressed=true] {opacity:1;background:var(--raised);color:var(--live);box-shadow:inset 0 -2px var(--live)}
+.analysis[data-analysis-mode=simple] .simple-analysis:not([hidden]) {display:flex;flex-flow:row wrap;align-items:center;gap:.65rem}
+.simple-analysis .eval-score {font-size:1.25rem}
+.simple-analysis p {margin:0}
+.simple-analysis button {margin-left:auto}
+.analysis[data-analysis-mode=simple] > .engine-pane:not(:has(.coach-launch[aria-pressed=true])) {display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:center}
+.analysis[data-analysis-mode=simple] .analysis-mode {grid-column:1/-1}
+.analysis[data-analysis-mode=simple] .coach-launch {grid-column:2;grid-row:2}
+.analysis[data-analysis-mode=simple] .simple-analysis {grid-row:2;grid-column:1}
+.analysis[data-analysis-mode=simple] .recorded-board .panel .load-label {display:none}
+@media(min-width:1001px){
+ .main .analysis[data-analysis-mode=simple]:not([hidden]):not(:has(.clocks,.coach-launch[aria-pressed=true])) {row-gap:0}
+ .analysis[data-analysis-mode=simple]:not(:has(.clocks,.coach-launch[aria-pressed=true])) > .engine-pane {border-radius:var(--radius) var(--radius) 0 0;box-shadow:none;border-bottom:0}
+ .analysis[data-analysis-mode=simple]:not(:has(.clocks)) .recorded-board .panel {border-radius:0 0 var(--radius) var(--radius);box-shadow:none}
+}
+.main .lib-head {align-items:center;margin-bottom:0;gap:.6rem}
+.lib-head .lib-search {min-width:0;flex:1 1 230px;max-width:520px}
+.lib-head .lib-search input {min-width:0;flex:1}
+.lib-head [data-library-tools=import] {background:var(--act);color:var(--act-ink)}
+.lib-links {border-bottom:1px solid var(--line);padding-bottom:.7rem;flex-wrap:wrap}
+.lib-list .lib-table {overflow:auto}
+.lib-list .lib-table .row {min-width:510px}
+.library .lib-tools {scroll-margin:1rem}
+.competition-view .panel-head {align-items:center}
+.competition-view .tournaments:not([hidden]) {display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,2fr);gap:1rem;align-items:start}
+.competition-setup,.competition-event {background:var(--bg);padding:1rem;border-radius:var(--radius);border:1px solid var(--line);min-width:0;overflow:auto}
+.competition-view .tournaments h3 {margin:0 0 1rem}
+.competition-setup .tournament-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:.8rem}
+.tournament-form label:first-child,.tournament-form label:nth-child(2) {grid-column:1/-1}
+.competition-setup .tournament-form :is(input,select) {width:100%;min-width:0}
+.competition-setup .tournament-seats {margin-block:1rem;min-width:0}
+.competition-setup .tournament-create {width:100%;padding:.7rem}
+.competition-event .tournament-list {list-style:none;padding:0;max-height:12rem;overflow:auto}
+.competition-event .tournament-list li {padding:.35rem 0}
+.competition-event .tournament-actions {padding-block:.8rem;border-block:1px solid var(--line)}
+.competition-event .tournament-log {max-height:13rem;overflow:auto;overflow-wrap:anywhere}
+.competition-view .leaderboard {overflow:auto}
+@media(max-width:1000px){.competition-view .tournaments:not([hidden]) {grid-template-columns:minmax(0,1fr)}}
+.coach-prompts {display:grid;gap:.5rem;width:100%}
+.coach-prompts button {font-size:.875rem;line-height:1.35}
+.assistant-page .chat-empty {max-width:min(100%,340px)}
+.opening-board .panel > .fen-line {justify-content:space-between;align-items:center;margin:0}
+.opening-board .panel > .fen-line code {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.opening-board .panel > .fen-line code:hover {white-space:normal}
+.opening-board .status:empty,.opening-inspector .muted:empty {display:none}
+.opening-inspector :is(.dbs,.rep-row) {display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+.opening-inspector :is(.dbs input,.rep-name) {min-width:0;flex:1 1 110px;overflow-wrap:anywhere}
+.opening-inspector .rep-row {padding:.65rem 0;border-bottom:1px solid var(--line)}
+.opening-inspector .rep-row button {font-size:.82rem;padding:.4rem .6rem}
+.opening-inspector .pgn-box textarea {width:100%;box-sizing:border-box}
+.opening-board .opening-inspector .table.open {max-height:min(38dvh,380px);overflow:auto}
+.opening-inspector .table.open .head {position:sticky;top:0;background:var(--surface);z-index:1}

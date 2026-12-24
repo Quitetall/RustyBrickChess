@@ -67,6 +67,19 @@ pub fn settings(ctx: AppState, engines: bool, body: impl IntoView) -> impl IntoV
                 }).collect_view()}
                 {engines.then(|| link(ctx,Tab::Settings,"nav.settings"))}
             </div>
+            {(!engines).then(||view!{
+                <div class="preferences-actions">
+                    {[(true,"settings.expand"),(false,"settings.collapse")].into_iter().map(|(open,key)|view!{
+                        <button type="button" class="link" on:click=move |_| {
+                            for (selector,_) in sections {
+                                if let Ok(Some(group))=document().query_selector(&format!(".preferences {selector}")) {
+                                    if open {let _=group.set_attribute("open","");} else {let _=group.remove_attribute("open");}
+                                }
+                            }
+                        }>{move ||i18n::t(&ctx.settings.language.get(),key)}</button>
+                    }).collect_view()}
+                </div>
+            })}
             {body}
         </section>
     }

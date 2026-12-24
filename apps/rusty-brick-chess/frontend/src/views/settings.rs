@@ -159,8 +159,8 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                 <span class="muted">{move || i18n::tf(&language.get(), "settings.puzzle_rating", &[("rating", puzzle_rating.get().to_string())])}</span>
             </div>
             <div class="settings-form">
-                <section class="settings-card general">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_general")}</h3>
+                <details open class="settings-card general">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_general")}</h3></summary>
                     <label>
                         {move || i18n::t(&language.get(), "settings.language")}
                         <select
@@ -179,9 +179,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         </select>
                     </label>
                     {super::layouts::preferences(ctx)}
-                </section>
-                <section class="settings-card look">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3>
+                </details>
+                <details open class="settings-card look">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3></summary>
                     <div class="settings-row">
                         <label>
                             {move || i18n::t(&language.get(), "settings.look")}
@@ -342,9 +342,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                             }
                         })
                     }}
-                </section>
-                <section class="settings-card feel">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_feel")}</h3>
+                </details>
+                <details open class="settings-card feel">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_feel")}</h3></summary>
                     <label class="checkline">
                         <input
                             type="checkbox"
@@ -407,9 +407,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         />
                     </label>
                     <div class="muted">{move || sound_msg.get()}</div>
-                </section>
-                <section class="settings-card access">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_access")}</h3>
+                </details>
+                <details open class="settings-card access">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_access")}</h3></summary>
                     <label class="checkline text-mode-toggle">
                         <input
                             type="checkbox"
@@ -447,12 +447,12 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         }>{move || i18n::t(&language.get(), "settings.reset_keybinds")}</button>
                         <span class="status">{move || settings_status.get()}</span>
                     </div>
-                </section>
+                </details>
                 {engine_card(ctx)}
             </div>
 
-                <div class="settings-providers">
-                    <h3>{move || i18n::t(&language.get(), "settings.providers")}</h3>
+                <details open class="settings-providers">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.providers")}</h3></summary>
                     <div class="muted">
                         {move || i18n::t(&language.get(), "settings.providers_hint")}
                     </div>
@@ -641,7 +641,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                     </ul>
                     <div class="status">{move || provider_status.get()}</div>
                     <div class="status">{move || if provider_busy.get() > 0 { i18n::t(&language.get(), "settings.testing") } else { "" }}</div>
-                </div>
+                </details>
                 {super::home::profile_panel(ctx,tasks,true)}
                 {mcp_settings(language, tasks)}
     })
@@ -778,8 +778,8 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
         })
     };
     view! {
-        <div class="settings-mcp">
-            <h3>{move || tr("settings.mcp")}</h3>
+        <details open class="settings-mcp">
+            <summary><h3>{move || tr("settings.mcp")}</h3></summary>
             <div class="muted">{move || tr("settings.mcp_hint")}</div>
             <label>
                 {move || tr("settings.mcp_http")}
@@ -826,7 +826,7 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
                     .collect_view()}
             </fieldset>
             <div class="status mcp-status" role="status">{move || status.get()}</div>
-        </div>
+        </details>
     }
 }
 
@@ -915,8 +915,8 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
     let set_engine_option = crate::handlers::set_engine_option(ctx);
 
     view! {
-        <section class="settings-card engine">
-            <h3>{move || i18n::t(&language.get(), "settings.group_engine")}</h3>
+        <details open class="settings-card engine">
+            <summary><h3>{move || i18n::t(&language.get(), "settings.group_engine")}</h3></summary>
             <div class="engine-list">
                 {move || {
                     engines
@@ -1241,7 +1241,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                 <span class="status">{move || settings_status.get()}</span>
             </div>
-        </section>
+        </details>
     }
 }
 

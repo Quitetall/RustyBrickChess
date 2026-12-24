@@ -58,6 +58,19 @@ pub fn database(ctx: AppState) -> impl IntoView {
     // with it. The first game until you point at another.
     let picked = RwSignal::new(None::<api::Game>);
     let import_tools = NodeRef::<leptos::html::Details>::new();
+    let manage_tools = NodeRef::<leptos::html::Details>::new();
+    let reveal = move |target: NodeRef<leptos::html::Details>| {
+        if let Some(group) = target.get() {
+            group.set_open(true);
+            group.scroll_into_view();
+            if let Ok(Some(summary)) = group.query_selector("summary") {
+                use wasm_bindgen::JsCast;
+                if let Some(summary) = summary.dyn_ref::<web_sys::HtmlElement>() {
+                    let _ = summary.focus();
+                }
+            }
+        }
+    };
     Effect::new(move |_| {
         let first = games.with(|g| g.first().cloned());
         let gone = picked.with_untracked(|p| {
@@ -141,6 +154,8 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     />
                     <button type="submit">{move || i18n::t(&language.get(), "top.search")}</button>
                 </form>
+                <button class="primary" data-library-tools="import" on:click=move |_|reveal(import_tools)>{move ||i18n::t(&language.get(),"db.import_games")}</button>
+                <button data-library-tools="manage" on:click=move |_|reveal(manage_tools)>{move ||i18n::t(&language.get(),"db.manage_section")}</button>
             </div>
             <div class="row-btns lib-links">
                 <button on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Study)>
@@ -352,10 +367,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <div class="lib-empty">
                     <p>{move || i18n::t(&language.get(), "db.empty")}</p>
                     <button type="button" class="btn primary sm" on:click=move |_| {
-                        if let Some(tools) = import_tools.get() {
-                            tools.set_open(true);
-                            tools.scroll_into_view();
-                        }
+                        reveal(import_tools);
                     }>{move || i18n::t(&language.get(), "db.import_games")}</button>
                 </div>
             })}
@@ -429,7 +441,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <button on:click=import_online disabled=move || import_busy.get()>{move || i18n::t(&language.get(), "db.import_online")}</button>
             </div>
             </details>
-            <details class="lib-tools">
+            <details class="lib-tools" node_ref=manage_tools>
                 <summary>{move || i18n::t(&language.get(), "db.manage_section")}</summary>
             <div class="dbs">
                 <label>

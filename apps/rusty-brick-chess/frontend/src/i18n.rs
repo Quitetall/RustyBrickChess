@@ -38,6 +38,16 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "This line cannot be played from the current position.",
         "Esta línea no se puede jugar desde la posición actual.",
     ),
+    (
+        "coach.threats",
+        "What is my opponent threatening?",
+        "¿Qué amenaza mi rival?",
+    ),
+    (
+        "coach.plan",
+        "Help me find a plan.",
+        "Ayúdame a encontrar un plan.",
+    ),
     ("analysis.mode", "Analysis mode", "Modo de análisis"),
     ("screen.competition", "Competition", "Competición"),
     ("screen.review", "Review", "Revisión"),
@@ -47,7 +57,10 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Revisar en otra pestaña",
     ),
     ("analysis.simple", "Simple", "Simple"),
-    ("analysis.detailed", "Detailed", "Detallado"),
+    ("analysis.detailed", "Advanced", "Avanzado"),
+    ("openings.source", "Game source", "Fuente de partidas"),
+    ("settings.expand", "Expand all", "Expandir todo"),
+    ("settings.collapse", "Collapse all", "Contraer todo"),
     (
         "analysis.best_suggestion",
         "Suggested move: {move}",

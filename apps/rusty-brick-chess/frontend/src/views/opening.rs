@@ -94,8 +94,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     };
     let explorer = move || {
         view! {
-            <div class="load">
+            <div class="load opening-query">
                 <input
+                    aria-label=move ||i18n::t(&language.get(),"board.position")
                     type="text"
                     placeholder=move || i18n::t(&language.get(), "openings.fen_ph")
                     prop:value=move || opening_fen.get()
@@ -391,28 +392,28 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     })
             }}
             <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
-            <div class="opening-board" hidden=move || opening_mode.get() != OpeningMode::Explorer || rep_card.with(Option::is_some)>
+            <div class="opening-board" hidden=move || rep_card.with(Option::is_some)>
                 <Board
                     pgn=explore_pgn
-                    title=Signal::derive(move || i18n::t(&language.get(), "openings.explorer").to_string())
                     on_position=Callback::new(on_explore_position)
                     load_fen=Signal::derive(move || explore_load.get())
                     play=Signal::derive(move || explore_play.get())
                     resize_key="openings"
-                />
-            </div>
-            <section class="panel">
+                >
+            <div class="opening-inspector">
                 <div class="panel-head">
                     <h2>{move || i18n::t(&language.get(), "nav.openings")}</h2>
                     <div class="row-btns">
                         <button
                             class=move || if opening_mode.get() == OpeningMode::Explorer { "chip active" } else { "chip" }
+                            aria-pressed=move ||(opening_mode.get()==OpeningMode::Explorer).to_string()
                             on:click=move |_| opening_mode.set(OpeningMode::Explorer)
                         >
                             {move || i18n::t(&language.get(), "openings.explorer")}
                         </button>
                         <button
                             class=move || if opening_mode.get() == OpeningMode::Repertoire { "chip active" } else { "chip" }
+                            aria-pressed=move ||(opening_mode.get()==OpeningMode::Repertoire).to_string()
                             on:click=move |_| opening_mode.set(OpeningMode::Repertoire)
                         >
                             {move || i18n::t(&language.get(), "openings.repertoires")}
@@ -423,7 +424,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     if opening_mode.get() == OpeningMode::Explorer {
                         view! {
                             <div class="load">
-                                <select
+                                <select aria-label=move ||i18n::t(&language.get(),"openings.source")
                                     prop:value=move || opening_source.get()
                                     on:change=move |ev| {
                                         opening_source.set(event_target_value(&ev));
@@ -538,7 +539,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                         .into_any()
                     }
                 }}
-            </section>
+            </div>
+                </Board>
+            </div>
             </div>
         </div>
     }

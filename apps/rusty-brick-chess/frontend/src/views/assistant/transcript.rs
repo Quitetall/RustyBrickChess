@@ -316,6 +316,15 @@ pub(super) fn transcript(
                         <div class="chat-empty">
                             {crate::views::icons::icon("assistant")}
                             {i18n::t(&language.get(), "assistant.no_turns")}
+                            {move ||(!position.fen.with(String::is_empty) && !position.blocked.get() && turn.draft.with(String::is_empty)).then(||view!{
+                                <div class="coach-prompts">
+                                    {["coach.threats","coach.plan"].into_iter().map(|key|view!{
+                                        <button type="button" on:click=move |_|turn.draft.set(i18n::t(&language.get_untracked(),key).to_owned())>
+                                            {move ||i18n::t(&language.get(),key)}
+                                        </button>
+                                    }).collect_view()}
+                                </div>
+                            })}
                         </div>
                     })
             }}

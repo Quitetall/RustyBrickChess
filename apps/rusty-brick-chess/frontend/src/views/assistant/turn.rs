@@ -27,7 +27,7 @@ pub(super) struct Turn {
     /// Bumped when a streamed turn finishes, to reload the stored transcript.
     pub(super) finished: RwSignal<u32>,
     /// The composer's draft, which outlives this view.
-    draft: RwSignal<String>,
+    pub(super) draft: RwSignal<String>,
     source: StoredValue<Option<web_sys::EventSource>>,
 }
 

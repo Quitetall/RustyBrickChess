@@ -222,12 +222,18 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
                 <div class="match-panel">
                     <div hidden=move || !leaderboard_open.get()>{leaderboard::leaderboard(page, board)}</div>
                     <section class="tournaments" hidden=move || leaderboard_open.get()>
-                        {entry::form(page)}
-                        {detail::controls(page)}
+                        <section class="competition-setup">
+                            <h3>{page.tr("tour.create")}</h3>
+                            {entry::form(page)}
+                        </section>
+                        <section class="competition-event">
+                        <h3>{page.tr("play.tournaments")}</h3>
                         {detail::list(page)}
+                        {detail::controls(page)}
                         {detail::rounds(page)}
                         {detail::log(page)}
                         {detail::standings(page)}
+                        </section>
                     </section>
                 </div>
         },

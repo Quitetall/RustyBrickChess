@@ -28,6 +28,16 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
   await waitFor(()=>evaluate('document.querySelector(".settings-providers").getBoundingClientRect().top < innerHeight'),"provider settings off screen");
   await click('[data-preference=".settings-card.general"]');
   await screenshot("settings");
+  const groups = ".preferences :is(.settings-card,.settings-mcp,.settings-providers,.home-profile)[open]";
+  const count = () => evaluate(`document.querySelectorAll("${groups}").length`);
+  await click(".preferences-actions button:last-child");
+  assert.equal(await count(),0);
+  await screenshot("settings-collapsed");
+  await click('[data-preference=".look"]');
+  await waitFor(()=>evaluate('document.querySelector(".settings-card.look").open'),"collapsed group did not reopen");
+  assert.equal(await count(),1);
+  await click(".preferences-actions button:first-child");
+  assert.equal(await count(),8);
   await click('[data-preference=".home-profile"]');
   await waitFor(()=>evaluate('document.querySelector(".preferences .home-profile")?.open && document.querySelector(".preferences #home-name").getBoundingClientRect().top < innerHeight'),"settings profile not reachable");
   for (const [tab,owner] of [["puzzles","trainer"],["openings","openings"],["study","study"],["practice","trainer"]]) {
@@ -39,6 +49,7 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
   await click(".practice [data-screen-link=tournaments]");
   await view("tournaments");
   await screen("competition");
+  await screenshot("competition");
   await click("[data-competition=matches]");
   await view("practice");
   await screen("competition");
@@ -50,12 +61,18 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
   await open("workbench","stats");
   await click(".library-stats [data-screen-link=database]");
   await view("database");
+  for(const action of ["import","manage"]) {
+    await click(`[data-library-tools="${action}"]`);
+    await waitFor(()=>evaluate('document.activeElement.matches(".lib-tools[open] > summary")'),"library tool was not focused");
+    await evaluate('document.activeElement.click()');
+  }
   const id=await evaluate(`(async()=> {
     const pgn='[White "Switch"]\\n[Black "Modes"]\\n[Result "*"]\\n\\n1. e4 e5 (1... c5) 2. Nf3 *';
     return (await (await fetch("/api/games",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pgn})})).json()).imported[0];
   })()`);
   await click(".lib-search button");
   await waitFor(()=>evaluate(`!!document.querySelector('[data-game-id="${id}"]')`),"fixture missing");
+  await screenshot("library");
   await click('[data-game-id="'+id+'"]');
   await view("analysis");
   await click('[data-analysis-view="detailed"]');
@@ -84,5 +101,16 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
     return b.top >= viewport.top-1 && b.bottom <= viewport.bottom+1 && b.width > 400;
   })()`),"mode change scrolled the chessboard out of view");
   await screenshot("simple");
+  assert.equal(await evaluate('document.querySelectorAll(".analysis .review-open").length'),1);
+  await destination("workbench");
+  await view("workbench");
+  await screenshot("resume");
+  await click(".hub-resume button:last-child");
+  await view("analysis");
+  await open("workbench","assistant");
+  await waitFor(()=>evaluate('!!document.querySelector(".assistant-page .coach-prompts button")'),"no position prompts");
+  await screenshot("assistant");
+  await click(".assistant-page .coach-prompts button");
+  await waitFor(()=>evaluate('!!document.querySelector(".assistant-page .composer").value && !document.querySelector(".assistant-page .coach-prompts")'),"prompt should fill a draft");
   console.log("RBC_SCREENS_PASS");
 }).catch(error=>{console.error(error);process.exitCode=1;});

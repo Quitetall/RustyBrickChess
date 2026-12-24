@@ -10,10 +10,10 @@ The five destinations lead to **12 primary screens**. The 52 numbered items belo
 | 02 Play | Board | 04–10 | Setup, play, watch, results and rematch |
 | 03 Train | Hub | 11 | Four exercise choices |
 | 04 Trainer | Board | 12, 14–17 | Puzzles, mistakes, repertoire recall, chapter exercises, guess and spar |
-| 05 Openings | Advanced board | 13, 30 | Explorer and repertoire management |
+| 05 Openings | Advanced board | 13, 30 | Explorer and repertoire management in a single board inspector |
 | 06 Study | Advanced board / browser | 15, 39, 41–42 | Read, practise, edit and compare |
-| 07 Workbench | Hub | 18 | Nine direct shortcuts |
-| 08 Analysis | Board / advanced board | 19–27 | Simple, Detailed and Review, plus the console and coach |
+| 07 Workbench | Hub | 18 | Nine direct shortcuts and open workspaces |
+| 08 Analysis | Board / advanced board | 19–27 | Simple, Advanced and Review, plus the console and coach |
 | 09 Library | Browser | 28–29, 40 | Games, files, collections and statistics |
 | 10 Competition | Browser / board | 32–35 | Engine matches, tournaments, standings and leaderboard |
 | 11 Assistant | Board | 36–38 | Chat, sessions, context and approvals |
@@ -21,9 +21,18 @@ The five destinations lead to **12 primary screens**. The 52 numbered items belo
 
 Cases 48–52 belong to the shell and shared controls. A repeated case exercises the same component in two places. For example, Home and Settings use one profile form.
 
-[Screen routing](../../../apps/rusty-brick-chess/frontend/src/views/screens.rs) preserves the 18 existing route names, including New tab. They remain valid for saved sessions, workspace links, and the command palette. The shell exposes the screen as `data-screen` and the original address as `data-view`. Review inside Analysis keeps the recorded board mounted. Use **Review in new tab** for an independent review. A saved review can still open from the workspace strip.
+[Screen routing](../../../apps/rusty-brick-chess/frontend/src/views/screens.rs) preserves the 18 existing route names, including New tab. They remain valid for saved sessions, workspace links, and the command palette. The shell exposes the screen as `data-screen` and the original address as `data-view`. Review inside Analysis keeps the recorded board mounted. Use the **Review in new tab** icon beside Review for an independent review. A saved review can still open from the workspace strip.
 
 [Shared layouts](../../../apps/rusty-brick-chess/frontend/src/views/layouts.rs) own frame structure. The [Trainer](../../../apps/rusty-brick-chess/frontend/src/views/trainer.rs) supplies board and feedback slots. Each exercise retains its own scoring, persistence and move rules. Test screen ownership, the shortcuts and variation round trips with `cdp_screens` alongside the feature suites.
+
+## Screen handoffs
+
+- **Workbench** keeps its three rows of tools and lists open workspaces underneath. Selecting a workspace activates its existing tab.
+- **Analysis** and **Review** share Simple and Advanced controls. Advanced retains the saved `detailed` identifier. Review stays in the current workspace unless the separate tab action is selected.
+- **Library** opens Import games and Databases and collections from its header. Each action expands the matching section and focuses its heading.
+- **Competition** puts setup next to the event list, controls, pairings and standings. Narrow screens stack them.
+- **Assistant** offers editable starter questions when a board is available and the conversation and draft are empty. Sending remains a separate action.
+- **Settings** has eight independently collapsible groups. Expand all restores the full page, and section shortcuts open the selected group before scrolling.
 
 ## Which destination owns a task?
 
@@ -48,7 +57,7 @@ Cases 48–52 belong to the shell and shared controls. A repeated case exercises
 
 The two Study entries share the same reader and editor. Opening Study from the Library or Workbench keeps Workbench selected. Train keeps Train selected. A direct restore without a saved origin defaults to Train. Engine match is a Workbench task even when reached from Practice. Train → Practice returns to a player exercise. Play → Custom runs a match with independent seats. Use Engines → Engine match for repeatable UCI experiments with depth and start FEN.
 
-The current Openings view still shares exploration and editing with training. Selecting Train on a repertoire opens its recall exercise. Return through Repertoires without losing the selected record.
+Openings keeps the board mounted while Explorer and Repertoires share one inspector. Enter a FEN and choose Explore, use Current board, or play a continuation. On narrow screens the inspector follows the board. Selecting Train on a repertoire opens its recall exercise. Return through Repertoires without losing the selected record.
 
 ## Review case index
 
@@ -76,10 +85,10 @@ Use the final column to find the corresponding RBCUI rows. A range includes both
 | 18 | Workbench | Nine tools, contextual shortcuts and return paths | SHELL-01, NEW-01 |
 | 19 | Game review | Game picker, accuracy, mistakes, coaching and report | AN-06, PLAY-05 |
 | 20 | Analysis → Simple | Replay, engine suggestion, line preview and return | AN-01, AN-04, NEW-02 |
-| 21 | Analysis → Detailed → Engine | MultiPV, multiple engines, cloud, tablebase, clocks and play from here | AN-04–05, PLAY-06–07 |
-| 22 | Detailed → Explorer | Continuations from the selected variation | TRAIN-02 |
-| 23 | Detailed → Notes | Comments, NAGs, arrows and circles per node | AN-03 |
-| 24 | Detailed → Tools | Move tree edits, report, tags, files, collections and repertoires | AN-01–02, AN-06, AN-09 |
+| 21 | Analysis → Advanced → Engine | MultiPV, multiple engines, cloud, tablebase, clocks and play from here | AN-04–05, PLAY-06–07 |
+| 22 | Advanced → Explorer | Continuations from the selected variation | TRAIN-02 |
+| 23 | Advanced → Notes | Comments, NAGs, arrows and circles per node | AN-03 |
+| 24 | Advanced → Tools | Move tree edits, report, tags, files, collections and repertoires | AN-01–02, AN-06, AN-09 |
 | 25 | Tools → Position editor | Piece placement, transforms, image scan, FEN and variant | AN-08, CFG-06 |
 | 26 | Analysis → Coach dock | Position prompts, board actions and full Assistant handoff | AN-10, AI-03 |
 | 27 | Analysis → UCI console | Start, send commands, inspect and stop | AN-07 |

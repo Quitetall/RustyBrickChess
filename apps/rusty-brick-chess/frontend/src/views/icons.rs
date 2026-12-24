@@ -10,6 +10,7 @@ fn path(name: &str) -> &'static str {
         }
         "book" => r#"<path d="M12 6Q6 2 2 5v15q5-3 10 1 5-4 10-1V5q-5-3-10 1v15"/>"#,
         "sidebar" => r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>"#,
+        "external" => r#"<path d="M14 4h6v6m0-6L10 14m0-9H4v15h15v-6"/>"#,
         "focus" => r#"<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>"#,
         "home" => r#"<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>"#,
         "play" => {

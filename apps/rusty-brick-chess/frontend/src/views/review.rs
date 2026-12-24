@@ -441,13 +441,7 @@ fn side(rv: Review) -> impl IntoView {
         }
     });
     view! {
-            <div class="analysis-mode" role="group" aria-label=move || i18n::t(&language.get(),"analysis.mode")>
-                {[(false,"simple","analysis.simple"),(true,"detailed","analysis.detailed")].into_iter().map(|(detailed,name,label)| view! {
-                    <button type="button" data-analysis-view=name aria-pressed="false"
-                        on:click=move |_| rv.back_to_analysis(detailed)>{move || i18n::t(&language.get(),label)}</button>
-                }).collect_view()}
-                <button type="button" data-analysis-view="review" aria-pressed="true">{move || i18n::t(&language.get(),"screen.review")}</button>
-            </div>
+            {super::analysis::mode_bar(rv.ctx,||None,move |detailed|rv.back_to_analysis(detailed),move ||Some(rv.id),||{})}
             {now(rv)}
             <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}

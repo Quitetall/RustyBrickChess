@@ -73,19 +73,14 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
     view! {
         <section class="analysis" hidden=in_review data-layout=move || if is_detailed(ctx) { "advanced-board" } else { "board" } data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
             {super::layouts::advanced(board::column(ctx,preview),view!{
-                <div class="row-btns analysis-mode" role="group" aria-label=move || i18n::t(&language.get(), "analysis.mode")>
-                    <button data-analysis-view="simple" aria-pressed=move || if is_detailed(ctx) { "false" } else { "true" }
-                        on:click=move |_| select_mode(false)>{move || i18n::t(&language.get(), "analysis.simple")}</button>
-                    <button data-analysis-view="detailed" aria-pressed=move || if is_detailed(ctx) { "true" } else { "false" }
-                        on:click=move |_| select_mode(true)>{move || i18n::t(&language.get(), "analysis.detailed")}</button>
-                    <button data-analysis-view="review" aria-pressed="false"
-                        hidden=move || ctx.analysis.selected_game_id.get().is_none()
-                        on:click=move |_| {
-                            if let Some(id)=ctx.analysis.selected_game_id.get_untracked() {
-                                reviewing.set(Some((ctx.shell.active_ws.get_untracked(),id)));
-                            }
-                        }>{move || i18n::t(&language.get(),"screen.review")}</button>
-                </div>
+                {mode_bar(ctx,move ||Some(is_detailed(ctx)),move |detailed|{
+                    coach_open.set(false);
+                    select_mode(detailed);
+                },move ||ctx.analysis.selected_game_id.get(),move ||{
+                    if let Some(id)=ctx.analysis.selected_game_id.get_untracked(){
+                        reviewing.set(Some((ctx.shell.active_ws.get_untracked(),id)));
+                    }
+                })}
                 <button class="coach-launch" aria-pressed=move ||coach_open.get().to_string()
                     on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};coach_open.update(|v|*v = !*v)}>
                     {super::icons::icon("assistant")}{move ||i18n::t(&language.get(),"review.coach")}
@@ -203,7 +198,6 @@ fn simple(ctx: AppState) -> impl IntoView {
             <button on:click=run_analysis disabled=move || analyzing.get() || variant_only.get()>
                 {move || i18n::t(&language.get(), if analyzing.get() { "analysis.analyzing" } else { "analysis.analyze" })}
             </button>
-            {review_button(ctx)}
         </div>
     }
 }
@@ -216,7 +210,33 @@ fn white_first(ctx: AppState) -> bool {
         .with(|d| d.as_ref().is_none_or(|d| white_to_move(&d.fen)))
 }
 
-/// Opens the selected Library game in a review tab, from the simple and the Tools pane.
+/// None indicates Review. Keep both entry points in sync without rebuilding
+/// the analysis tree when the inspector changes.
+pub(super) fn mode_bar(
+    ctx: AppState,
+    mode: impl Fn() -> Option<bool> + Copy + Send + Sync + 'static,
+    select: impl Fn(bool) + Copy + 'static,
+    game: impl Fn() -> Option<i64> + Copy + Send + Sync + 'static,
+    review: impl Fn() + 'static,
+) -> impl IntoView {
+    let language = ctx.settings.language;
+    let analysis = mode().is_some();
+    view! {
+        <div class="analysis-mode" role="group" aria-label=move || i18n::t(&language.get(),"analysis.mode")>
+            {[(false,"simple","analysis.simple"),(true,"detailed","analysis.detailed")].into_iter().map(|(detailed,name,label)|view!{
+                <button type="button" data-analysis-view=name aria-pressed=move ||(mode()==Some(detailed)).to_string()
+                    on:click=move |_|select(detailed)>{move ||i18n::t(&language.get(),label)}</button>
+            }).collect_view()}
+            <button type="button" data-analysis-view="review" aria-pressed=move ||mode().is_none().to_string()
+                hidden=move ||game().is_none() disabled=!analysis on:click=move |_|review()>
+                {move ||i18n::t(&language.get(),"screen.review")}
+            </button>
+            {analysis.then(||review_button(ctx))}
+        </div>
+    }
+}
+
+/// Opens an independent review without leaving the current analysis behind.
 fn review_button(ctx: AppState) -> impl IntoView {
     let AnalysisState {
         selected_game_id,
@@ -227,6 +247,8 @@ fn review_button(ctx: AppState) -> impl IntoView {
     view! {
         <button
             class="review-open"
+            title=move ||i18n::t(&language.get(),"screen.review_tab")
+            aria-label=move ||i18n::t(&language.get(),"screen.review_tab")
             hidden=move || selected_game_id.get().is_none()
             on:click=move |_| {
                 if let Some(id) = selected_game_id.get_untracked() {
@@ -238,7 +260,7 @@ fn review_button(ctx: AppState) -> impl IntoView {
                 }
             }
         >
-            {move || i18n::t(&language.get(), "screen.review_tab")}
+            {super::icons::icon("external")}
         </button>
     }
 }

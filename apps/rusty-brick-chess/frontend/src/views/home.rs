@@ -13,13 +13,13 @@ fn about(tab: Tab) -> (&'static str, &'static str) {
     match tab {
         Tab::Puzzles => ("puzzles", "hub.puzzles_sub"),
         Tab::Openings => ("openings", "newtab.openings_sub"),
-        Tab::Study => ("train", "hub.study_sub"),
+        Tab::Study => ("book", "hub.study_sub"),
         Tab::Practice => ("play", "hub.practice_sub"),
         Tab::Review => ("review", "newtab.review_sub"),
         Tab::Analysis => ("analysis", "newtab.analysis_sub"),
         Tab::Database => ("database", "newtab.library_sub"),
         Tab::Engines => ("settings", "hub.engines_sub"),
-        Tab::Tournaments => ("play", "hub.tournaments_sub"),
+        Tab::Tournaments => ("trophy", "hub.tournaments_sub"),
         Tab::Assistant => ("assistant", "hub.assistant_sub"),
         Tab::Compare => ("analysis", "hub.compare_sub"),
         Tab::Stats => ("review", "hub.stats_sub"),
@@ -50,7 +50,21 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
     super::layouts::hub(
         "panel destination-hub",
         view! {<h1>{move || i18n::t(&language.get(), tab.label())}</h1>},
-        destinations(ctx, tabs),
+        view! {
+            {destinations(ctx,tabs)}
+            {move ||ctx.shell.workspaces.with(|list| (!list.is_empty()).then(||{
+                let activate=crate::handlers::activate_workspace(ctx);
+                view!{<nav class="hub-resume" aria-label=move ||i18n::t(&language.get(),"ws.label")>
+                    <strong>{move ||i18n::t(&language.get(),"ws.label")}</strong>
+                    {list.iter().map(|item|{
+                        let key=item.key;
+                        view!{<button type="button" on:click=move |_|activate(key)>
+                            {super::icons::icon(item.kind.as_str())}{item.title.clone()}
+                        </button>}
+                    }).collect_view()}
+                </nav>}
+            }))}
+        },
     )
 }
 

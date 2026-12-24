@@ -1,6 +1,6 @@
 // Openings in the UI v2 layout: the explorer has its own board. Clicking a move in
 // the table plays it there and explores the new position; a move played on the
-// board does the same; each row carries its result bar; the page fits three
+// board does the same; each row carries its result bar; the page fits several
 // window sizes.
 const assert = require("node:assert/strict");
 const { withBrowser, waitFor } = require("./browser");
@@ -35,14 +35,27 @@ withBrowser(async ({ command, evaluate, click, view, open, clickSquare, screensh
   await waitFor(async () => (await rows()) === "g1f3", "the position after 1...c5 was not explored: " + await rows());
   await screenshot("openings-sicilian");
 
-  for (const [width, height] of [[900, 600], [1280, 720], [1920, 1080]]) {
+  const position = await boardFen();
+  await click(".opening-inspector .chip:last-child");
+  await waitFor(() => evaluate('!!document.querySelector(".opening-inspector .dbs")'), "repertoire editor did not open");
+  await screenshot("repertoires");
+  await click(".opening-inspector .chip:first-child");
+  assert.equal(await boardFen(), position);
+  await waitFor(async () => (await rows()) === "g1f3", "switching modes lost continuations");
+  assert.equal(await evaluate('document.querySelectorAll(".opening-layout .panel").length'), 1);
+  assert.ok(await evaluate('!!document.querySelector(".opening-board .panel:has(.opening .row):has(.controls):has(.movelist)")'));
+  for (const [width, height] of [[900, 600], [1280, 720], [2039, 1267], [1920, 1080], [390,844]]) {
     await command("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     await new Promise(resolve => setTimeout(resolve, 300));
     const fit = await evaluate(`(() => {
       const b = document.querySelector(".opening-board .board").getBoundingClientRect();
-      return { overflow: document.documentElement.scrollWidth - innerWidth, right: b.right, width: b.width };
+      const panel = document.querySelector(".opening-board .panel");
+      const p = panel.getBoundingClientRect();
+      return { overflow: Math.max(document.documentElement.scrollWidth - innerWidth,panel.scrollWidth-panel.clientWidth),
+        right: Math.max(b.right,p.right), width: b.width, beside: b.right <= p.left+1, below: b.bottom <= p.top+1 };
     })()`);
     if (fit.overflow > 0 || fit.right > width || fit.width < 200) throw new Error(`layout at ${width}x${height}: ${JSON.stringify(fit)}`);
+    assert.ok(width>850 ? fit.beside : fit.below, JSON.stringify(fit));
     await screenshot(`openings-${width}x${height}`);
   }
   console.log("RBC_OPENINGS_V2_PASS");

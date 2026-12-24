@@ -1,7 +1,7 @@
 //! The Tools pane: the game report, the move tree, the coach and the
 //! console, the position editor, the moves as text, and repertoires.
 
-use super::{editor, review_button, tree, white_first};
+use super::{editor, tree, white_first};
 use crate::api;
 use crate::i18n;
 use crate::latest::spawn_detached;
@@ -36,7 +36,6 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
     view! {
         <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.move_classification")}</div>
         <div class="row-btns">
-            {review_button(ctx)}
             <button on:click=export_report disabled=move || report.get().is_none()>
                 {move || i18n::t(&language.get(), "analysis.export_report")}
             </button>
