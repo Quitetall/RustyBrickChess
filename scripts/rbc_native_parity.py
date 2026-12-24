@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 
 import pyautogui as ui
@@ -176,6 +177,137 @@ def games():
     return json.loads(api("/api/health"))["games"]
 
 
+def quit_app():
+    if WIN:
+        ui.click(24, 43)
+        ui.press("end")
+        ui.press("enter")
+    else:
+        hot("q")
+    wait(lambda: proc.poll() is not None, "quit failed")
+    assert proc.returncode == 0
+    with socket.socket() as s:
+        s.settimeout(2)
+        assert s.connect_ex(("127.0.0.1", port)) != 0
+    record("quit stopped server")
+
+
+def launch():
+    global proc, base, port, token
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    token = secrets.token_hex(32)
+    base = f"http://127.0.0.1:{port}"
+    env.update(RBC_PORT=str(port), RBC_DESKTOP_TOKEN=token)
+    proc = subprocess.Popen([str(exe)], env=env, cwd=root, stdout=subprocess.DEVNULL)
+
+
+def restore_session():
+    # A fresh loopback port gives a blank localStorage origin but retains
+    # the host cookie. The same client must write back the restored state.
+    launch()
+    wait(lambda: api("/api/health"), "no fixture server")
+    wait(lambda: windows() == 1, "no fixture window")
+    time.sleep(5)
+    with closing(sqlite3.connect(db)) as c:
+        client = c.execute("select client from sessions order by updated desc limit 1").fetchone()[0]
+
+    def post(route, data):
+        req = urllib.request.Request(
+            base + route,
+            headers={"x-rbc-token": token, "Content-Type": "application/json"},
+            data=json.dumps(data).encode(),
+        )
+        return json.loads(urllib.request.urlopen(req, timeout=10).read())
+
+    pgn = '[White "Saved White"]\n[Black "Saved Black"]\n[Result "*"]\n\n1. e4 e5 2. Nf3 *'
+    game = post("/api/games", dict(pgn=pgn))["imported"][0]
+    ws = post("/api/workspaces", dict(title="Baseline analysis", kind="analysis"))["id"]
+    boards = [
+        post(
+            "/api/boards",
+            dict(
+                parent_kind="workspace",
+                parent_id=ws,
+                kind="analysis",
+                title=title,
+                start_fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                content_json=json.dumps(dict(moves=moves)),
+            ),
+        )
+        for title, moves in [("Baseline A", ["d4", "d5"]), ("Baseline B", ["e4", "e5", "Nf3"])]
+    ]
+    tabs = [
+        dict(
+            key=41 + i,
+            kind=kind,
+            title=title,
+            game_id=None,
+            pgn="",
+            ply=0,
+            variant="standard",
+            preview_only=False,
+            moves=[],
+        )
+        for i, (kind, title) in enumerate(
+            [
+                ("database", "Saved games"),
+                ("analysis", "Saved analysis"),
+                ("openings", "Saved openings"),
+                ("puzzles", "Saved puzzles"),
+            ]
+        )
+    ]
+    tabs[1].update(game_id=game, pgn=pgn, ply=2, moves=["e4", "e5", "Nf3"], boards=boards, active_board=1, server_id=ws)
+    session = dict(workspaces=tabs, active=42, seq=45, tab="analysis")
+    with closing(sqlite3.connect(db)) as c, c:
+        c.execute("INSERT INTO legacy_sessions (client,payload,updated) VALUES ('check-legacy','{}',1)")
+    api("/api/session", dict(client=client, payload=json.dumps(session)))
+    quit_app()
+
+    def check(tab):
+        value = json.loads(json.loads(api("/api/session?client=" + client))["payload"] or "{}")
+        items = value.get("workspaces", [])
+        if len(items) != 4 or value["tab"] != tab:
+            return False
+        assert value["active"] == 42
+        assert [(x["key"], x["kind"], x["title"]) for x in items] == [(x["key"], x["kind"], x["title"]) for x in tabs]
+        w = items[1]
+        assert w["game_id"] == game and w["ply"] == 2 and w["server_id"] == ws and w["active_board"] == 1
+        assert w["boards"][1]["id"] == boards[1]["id"] and json.loads(w["boards"][1]["content_json"])["moves"] == [
+            "e4",
+            "e5",
+            "Nf3",
+        ]
+        return True
+
+    launch()
+    wait(lambda: windows() == 1, "cold launch failed")
+    wait(lambda: check("home"), "cold launch failed to recover the exact saved session")
+    shot("09-restored")
+    record("fresh origin restored client, tab order, active game, boards and ply")
+    assert "older session" in page()
+    ui.click(min(1280, ui.size().width) - 69, 105)
+    time.sleep(0.5)
+    shot("10-dismissed")
+    assert "older session" not in page()
+    ui.click(94, 256)
+    time.sleep(1)
+    shot("11-saved-tabs")
+    ui.click(482, 88)
+    time.sleep(1)
+    shot("12-selected")
+    wait(lambda: check("analysis"), "saved analysis did not activate", 6)
+    hot("r")
+    time.sleep(5)
+    shot("13-reloaded")
+    text = page()
+    assert "older session" not in text and "Advanced" in text and check("analysis")
+    record("dismissal and selected analysis survive reload")
+    quit_app()
+
+
 def exercise(root):
     wait(lambda: api("/api/health"), "desktop server unavailable", 65)
     api("/api/settings", {"sound_enabled": False, "sound_volume": 0})
@@ -276,18 +408,9 @@ def exercise(root):
         hot("w")
     wait(lambda: windows() == 1, "close did not leave one window")
     record("close window")
-    if WIN:
-        ui.click(24, 43)
-        ui.press("end")
-        ui.press("enter")
-    else:
-        hot("q")
-    wait(lambda: proc.poll() is not None, "quit failed")
-    assert proc.returncode == 0
-    with socket.socket() as s:
-        s.settimeout(2)
-        assert s.connect_ex(("127.0.0.1", port)) != 0
-    record("quit stopped server")
+    quit_app()
+    if os.getenv("RBC_RESTORE") == "1":
+        restore_session()
     if issues:
         raise RuntimeError("Unverified desktop actions: " + ", ".join(issues))
 
@@ -300,22 +423,15 @@ if __name__ == "__main__":
         root = Path(folder)
         db = root / "data" / "Parity.db"
         db.parent.mkdir()
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        token = secrets.token_hex(32)
-        base = f"http://127.0.0.1:{port}"
         env = dict(
             os.environ,
-            RBC_PORT=str(port),
-            RBC_DESKTOP_TOKEN=token,
             RBC_DATA=str(db.parent),
             RBC_DB=str(db),
             WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--mute-audio",
         )
         for key in ("RBC_STATIC", "RBC_DESKTOP_PRINT_URL", "STOCKFISH_PATH"):
             env.pop(key, None)
-        proc = subprocess.Popen([str(exe)], env=env, cwd=root, stdout=subprocess.DEVNULL)
+        launch()
         try:
             exercise(root)
         except Exception:

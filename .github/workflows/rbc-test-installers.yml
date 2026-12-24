@@ -136,6 +136,8 @@ jobs:
           retention-days: 14
 
   native:
+    env:
+      RBC_RESTORE: "1"
     if: inputs.installer_run != ''
     name: Native ${{ matrix.platform }}
     runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'windows-2022' }}
@@ -203,6 +205,20 @@ jobs:
           $exe = (Get-ChildItem $folder -Recurse -Filter 'rusty-brick-chess-desktop.exe' | Select-Object -First 1).FullName
           if (!$exe) { throw "Installed executable missing" }
           python3 -u scripts/rbc_native_parity.py "$exe" evidence "$folder/frontend"
+      - name: Require native test receipts
+        run: |
+          test -s evidence/13-reloaded.png
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import json
+          checks = json.loads(Path("evidence/checks.json").read_text())
+          assert "dismissal and selected analysis survive reload" in checks
+          assert checks.count("quit stopped server") == 3
+          served = json.loads(Path("evidence/served.json").read_text())
+          for row in Path("evidence/rbc-build-receipt.txt").read_text().splitlines()[1:]:
+              digest, name = row.split()
+              assert served[name] == digest, name
+          PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
