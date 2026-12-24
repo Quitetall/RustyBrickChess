@@ -339,9 +339,9 @@ def handoffs():
     def primary():
         image = ImageGrab.grab().convert("RGB")
         for y in range(700, 325, -1):
-            r, g, b = image.getpixel((780, y))
+            r, g, b = image.getpixel((899, y)) if y > 640 else image.getpixel((780, y))
             if r > 225 and 80 < g < 160 and b < 140:
-                click(780, y - 12)
+                click(899 if y > 640 else 780, y - 12)
                 return
         raise RuntimeError("primary action missing")
 
@@ -362,11 +362,11 @@ def handoffs():
     click(left + 4.5 * size, top + 6.5 * size)
     click(left + 4.5 * size, top + 4.5 * size)
     shot("19-move")
-    click(936, 649 if MAC else 670)
+    click(936, 668 if MAC else 670)
     shot("20-confirm")
     primary()
     shot("21-result")
-    click(810, 645 if MAC else 660)
+    click(810, 654 if MAC else 660)
     shot("22-play-analysis")
     game = wait(active_game, "play handoff failed", 6)
     assert game["moves"] == ["e4"] and game["ply"] == 1
