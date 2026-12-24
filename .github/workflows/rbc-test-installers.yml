@@ -228,7 +228,7 @@ jobs:
           served = json.loads(Path("evidence/served.json").read_text())
           for row in Path("evidence/rbc-build-receipt.txt").read_text().splitlines()[1:]:
               digest, name = row.split()
-              assert served[name] == digest, name
+              assert served[name.removeprefix("*")] == digest, name
           PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
