@@ -49,7 +49,10 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, watchFetc
   const origin = await boardFen();
   if (origin === position) throw new Error("fixture did not advance");
   await waitFor(() => evaluate('document.querySelector(".analysis")?.dataset.analysisMode === "simple"'), "review did not open in Simple");
+  await evaluate('window.previewSourceBoard = document.querySelector(".recorded-board .board"); true');
   await mode("detailed");
+  if (!await evaluate('window.previewSourceBoard === document.querySelector(".recorded-board .board")') || await boardFen() !== origin)
+    throw new Error("switching to Advanced remounted the board or changed the selected ply");
   const analyze = "/api/analyze";
   const held = async route => (await fetched(route)).some(call => call.held);
   const lastAnalyzed = async () => (await fetched(analyze)).at(-1)?.request;

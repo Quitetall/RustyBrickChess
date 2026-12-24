@@ -220,7 +220,8 @@ pub(super) fn mode_bar(
     review: impl Fn() + 'static,
 ) -> impl IntoView {
     let language = ctx.settings.language;
-    let analysis = mode().is_some();
+    // Reading the mode here must not subscribe the screen renderer and remount the board.
+    let analysis = untrack(mode).is_some();
     view! {
         <div class="analysis-mode" role="group" aria-label=move || i18n::t(&language.get(),"analysis.mode")>
             {[(false,"simple","analysis.simple"),(true,"detailed","analysis.detailed")].into_iter().map(|(detailed,name,label)|view!{
