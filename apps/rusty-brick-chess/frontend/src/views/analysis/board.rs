@@ -149,6 +149,7 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
         settings_theme,
         ..
     } = ctx.settings;
+    let origin = crate::handoff::origin(ctx);
     let on_board_move = crate::handlers::on_board_move(ctx);
     let on_engine_play = crate::handlers::on_engine_play(ctx);
     let open_pasted_game = crate::handlers::open_pasted_game(ctx);
@@ -195,7 +196,8 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 animation_ms=Signal::derive(move || piece_animation_ms.get())
                 keybinds=Signal::derive(move || keybinds.get())
                 orientation=Signal::derive(move || {
-                    if vs_engine.get() && play_as.get() == "black" {
+                    ctx.shell.active_ws.track();
+                    if if vs_engine.get(){play_as.get()=="black"}else{origin.with(|o|o.as_ref().is_some_and(|d|d.flipped))} {
                         "black".to_string()
                     } else {
                         "white".to_string()
@@ -208,6 +210,7 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 })
                 shapes=Signal::derive(move || {
                     let mut list = shapes.get();
+                    origin.with(|o|if let Some(d)=o && d.fen==fen.get() {list.extend(d.note.marks.clone());});
                     list.extend(ai_shapes.get());
                     list.extend(preview.arrows());
                     list

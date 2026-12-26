@@ -626,7 +626,20 @@ fn stage(rv: Review) -> impl IntoView {
                     _=>rv.flipped.update(|v|*v= !*v),
                 }
             },move |_|false)}
-            {toolbar::replay_menu(rv.ctx,move ||(shown.get().unwrap_or_default(),rv.with_game(|g|g.variant.clone()).unwrap_or_default()))}
+            {toolbar::replay_menu(rv.ctx,move ||(shown.get().unwrap_or_default(),rv.with_game(|g|g.variant.clone()).unwrap_or_default()),move ||{
+                let at=rv.pos.get_untracked();
+                let mut moves=rv.with_game(|g|(0..g.plies()).map(|p|g.san(p)).collect::<Vec<_>>()).unwrap_or_default();
+                let extra=rv.line.get_untracked();
+                if !extra.is_empty(){moves.truncate(at);moves.extend(extra.iter().map(|(san,_)|san.clone()));}
+                crate::handoff::Document{
+                    source:crate::handoff::Source::Review{game:rv.id,branch_at:at},
+                    title:rv.with_game(|g|format!("{} – {}",g.white,g.black)).unwrap_or_default(),
+                    database:rv.ctx.library.db_list.with_untracked(|l|crate::model::open_database(l)),
+                    fen:shown.get_untracked().unwrap_or_default(),variant:rv.with_game(|g|g.variant.clone()).unwrap_or_default(),
+                    start:rv.with_game(|g|g.start_fen.clone()).unwrap_or_default(),moves,ply:at+extra.len(),flipped:rv.flipped.get_untracked(),
+                    note:crate::handoff::Note{marks:rv.marks.get_untracked(),..Default::default()}
+                }
+            })}
         </div>
     }
 }

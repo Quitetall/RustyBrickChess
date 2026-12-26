@@ -9,6 +9,25 @@ pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
     (
+        "handoff.line",
+        "Analyze full line",
+        "Analizar línea completa",
+    ),
+    ("handoff.play", "Play from here", "Jugar desde aquí"),
+    (
+        "handoff.stale",
+        "This line no longer matches the board. Open the position instead.",
+        "La línea ya no coincide con el tablero. Abre la posición.",
+    ),
+    ("handoff.source", "Source", "Origen"),
+    (
+        "handoff.reset",
+        "Use normal setup",
+        "Usar configuración normal",
+    ),
+    ("handoff.other", "Different database", "Otra base de datos"),
+    ("handoff.ply", "Ply {n}", "Media jugada {n}"),
+    (
         "coach.visible",
         "Show Coach and chats",
         "Mostrar entrenador y chats",

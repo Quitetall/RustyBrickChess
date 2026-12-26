@@ -25,6 +25,7 @@ use crate::views::AppState;
 #[derive(Clone, Copy)]
 pub(super) struct Play {
     pub(super) ctx: AppState,
+    pub(super) origin: RwSignal<Option<crate::handoff::Document>>,
     tasks: Tasks,
     /// Current while the Play view exists; async work checks it before
     /// touching the view again (its signals are gone once you leave).
@@ -93,6 +94,7 @@ impl Play {
         let (saved, set_saved) = signal(false);
         Self {
             ctx,
+            origin: RwSignal::new(None),
             tasks,
             alive,
             detail_request: crate::latest::Latest::new(),
@@ -312,7 +314,11 @@ impl Play {
         self.tasks.spawn(self.drive(id));
     }
 
-    fn create(self, config: MatchConfig) {
+    fn create(self, mut config: MatchConfig) {
+        if let Some(doc) = self.origin.get_untracked() {
+            config.start_fen = doc.fen;
+            config.ruleset = rbc_wire::STANDARD_RULESET.into();
+        }
         if self.busy.get_untracked() {
             return;
         }
@@ -328,6 +334,7 @@ impl Play {
             match created {
                 Ok(value) => {
                     let id = value.id.clone();
+                    self.origin.set(None);
                     self.last_config.set(Some(config));
                     self.set_selected.set(Some(id.clone()));
                     self.set_detail.set(Some(value));
@@ -630,6 +637,7 @@ impl Play {
     }
 
     pub(super) fn new_game(self) {
+        self.origin.set(None);
         self.detail_request.cancel();
         self.set_selected.set(None);
         self.set_detail.set(None);
@@ -640,6 +648,7 @@ impl Play {
     /// Put a game from the recent list on the board. A rematch of it uses the
     /// setup stored with it, not the last game's.
     pub(super) fn open(self, id: String) {
+        self.origin.set(None);
         self.clear_game_state();
         self.last_config.set(None);
         self.set_selected.set(Some(id.clone()));

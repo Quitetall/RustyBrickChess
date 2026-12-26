@@ -210,6 +210,8 @@ fn forget_old_database(s: AppState, name: &str) {
     s.openings.reps.set(Vec::new());
     s.puzzles.attempts.set(Vec::new());
     s.settings.profile_player.set(String::new());
+    s.shell.play_origin.set(None);
+    s.shell.explorer_origin.set(None);
     s.settings.database_epoch.update(|epoch| *epoch += 1);
     s.settings.settings_loaded.set(false);
     s.settings.pending_settings.set(None);

@@ -70,6 +70,8 @@ pub struct ShellState {
     pub play_match_id: RwSignal<Option<String>>,
     /// One-shot entry into Custom, even when Play has a match to resume.
     pub custom_setup: RwSignal<bool>,
+    pub play_origin: RwSignal<Option<crate::handoff::Document>>,
+    pub explorer_origin: RwSignal<Option<crate::handoff::Document>>,
     /// Shared Study retains the destination from which it was opened.
     pub study_hub: RwSignal<Tab>,
     pub opening_hub: RwSignal<Tab>,
@@ -112,6 +114,8 @@ impl ShellState {
             tab: RwSignal::new(Tab::Home),
             play_match_id: RwSignal::new(None::<String>),
             custom_setup: RwSignal::new(false),
+            play_origin: RwSignal::new(None),
+            explorer_origin: RwSignal::new(None),
             opening_hub: RwSignal::new(
                 if crate::store::get(crate::store::OPENING_HUB).as_deref() == Some("workbench") {
                     Tab::Workbench

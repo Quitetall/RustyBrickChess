@@ -92,7 +92,13 @@ pub fn play(ctx: AppState) -> impl IntoView {
     });
     play_keys(play);
     let material = Memo::new(move |_| board::material(play));
-    if ctx.shell.custom_setup.get_untracked() {
+    if let Some(doc) = ctx.shell.play_origin.get_untracked() {
+        ctx.shell.play_origin.set(None);
+        play.new_game();
+        play.setup.opponent.set(seats::Opponent::Person);
+        play.setup.position_side(doc.flipped);
+        play.origin.set(Some(doc));
+    } else if ctx.shell.custom_setup.get_untracked() {
         ctx.shell.custom_setup.set(false);
         play.new_game();
         play.setup.opponent.set(seats::Opponent::Watch);

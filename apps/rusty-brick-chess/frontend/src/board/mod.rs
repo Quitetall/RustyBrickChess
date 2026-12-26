@@ -45,6 +45,8 @@ pub struct BoardLook {
 
 #[component]
 pub fn Board(
+    #[prop(optional)] document: Option<Signal<crate::handoff::Document>>,
+    #[prop(optional)] on_flip: Option<Callback<bool>>,
     #[prop(optional)] move_tree: Option<Children>,
     #[prop(optional)] position_menu: Option<NodeRef<leptos::html::Details>>,
     /// Optional workspace controls share this board's single inspector.
@@ -874,6 +876,9 @@ pub fn Board(
         } else {
             Orientation::White
         };
+        if let Some(cb) = on_flip {
+            cb.run(next == Orientation::Black);
+        }
         widget.update(|w| {
             w.apply(Command::Orient {
                 color: match next {
@@ -1487,7 +1492,7 @@ pub fn Board(
                         <div class="position-head"><strong>{move ||crate::i18n::t(&lang(),"position.menu")}</strong>
                             <button aria-label=move ||crate::i18n::t(&lang(),"common.cancel") on:click=move |_|dismiss()>"×"</button>
                         </div>
-                        {ctx.filter(|app|matches!(app.shell.tab.get_untracked(),crate::model::Tab::Analysis|crate::model::Tab::Openings|crate::model::Tab::Study|crate::model::Tab::Assistant)).map(|app|toolbar::actions(app,true,position))}
+                        {ctx.filter(|app|matches!(app.shell.tab.get_untracked(),crate::model::Tab::Analysis|crate::model::Tab::Openings|crate::model::Tab::Study|crate::model::Tab::Assistant)).map(|app|toolbar::actions(app,true,position,move ||document.map(|d|d.get_untracked()).unwrap_or_else(||widget.with_untracked(|w|crate::handoff::Document::capture(app,w)))))}
                         <div class="position-actions">
                             <button type="button" data-position="copy-fen" on:click=copy_fen>{move ||crate::i18n::t(&lang(),"position.copy_fen")}</button>
                             <button type="button" data-position="copy-pgn" on:click=move |ev|{export_format.set("pgn".into());copy_as(ev)}>{move ||crate::i18n::t(&lang(),"position.copy_pgn")}</button>

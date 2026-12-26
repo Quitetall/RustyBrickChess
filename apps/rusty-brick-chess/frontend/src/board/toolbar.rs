@@ -1,7 +1,9 @@
 //! Shared transport controls. Owners keep their own replay and scoring rules.
 use crate::{
-    handlers, i18n,
-    model::{self, OpeningMode, PracticeMode, Tab},
+    handlers,
+    handoff::{Document, Target},
+    i18n,
+    model::Tab,
     views::{AppState, icons::icon},
 };
 use leptos::prelude::*;
@@ -48,6 +50,7 @@ pub(crate) fn actions(
     ctx: AppState,
     editing: bool,
     position: impl Fn() -> (String, String) + Copy + Send + Sync + 'static,
+    capture: impl Fn() -> Document + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let t = move |key| move || i18n::t(&ctx.settings.language.get(), key);
     let analysis = editing && ctx.shell.tab.get_untracked() == Tab::Analysis;
@@ -61,31 +64,25 @@ pub(crate) fn actions(
     };
     let saving = RwSignal::new(false);
     let open = move |action: &str| {
-        let (fen, variant) = position();
-        if fen.is_empty() {
+        let mut doc = capture();
+        if doc.fen.is_empty() {
             return;
         }
-        let standard = matches!(variant.as_str(), "standard" | "chess" | "");
-        let variant = if standard {
-            "standard".to_owned()
-        } else {
-            variant
-        };
+        let standard = doc.standard();
+        if standard {
+            doc.variant = "standard".into();
+        }
         match action {
-            "analysis" => {
-                let pgn = model::line_pgn(&fen, &[], &variant);
-                handlers::create_analysis_workspace(ctx)(
-                    t("position.snapshot")().to_owned(),
-                    pgn,
-                    vec![],
-                    variant,
-                    0,
-                );
-            }
+            "analysis" => doc.analyze(ctx, false),
+            "document" => doc.analyze(ctx, true),
+            "play" => doc.transfer(ctx, Target::Play),
+            "library" => doc.transfer(ctx, Target::Library),
+            "openings" => doc.transfer(ctx, Target::Explorer),
+            "spar" => doc.transfer(ctx, Target::Spar),
             "study" if standard && !saving.get_untracked() => {
                 let title = t("position.snapshot")().to_string();
                 let epoch = ctx.settings.database_epoch.get_untracked();
-                let pgn = model::line_pgn(&fen, &[], "standard");
+                let pgn = doc.position_pgn();
                 saving.set(true);
                 crate::latest::spawn_detached(async move {
                     let result = crate::api::import_study_pgn(&pgn, Some(&title)).await;
@@ -104,33 +101,15 @@ pub(crate) fn actions(
                     }
                 });
             }
-            "library" => {
-                ctx.library.position_fen.set(fen);
-                ctx.library.position_variant.set(variant);
-                ctx.library.partial_search.set(false);
-                handlers::switch_tab(ctx)(Tab::Database);
-                handlers::find_position(ctx);
-            }
-            "openings" if standard => {
-                ctx.openings.opening_fen.set(fen);
-                ctx.openings.opening_mode.set(OpeningMode::Explorer);
-                ctx.openings.opening_source.set("local".into());
-                handlers::switch_tab(ctx)(Tab::Openings);
-            }
-            "spar" if standard => {
-                ctx.practice.spar_fen.set(fen);
-                ctx.practice.practice_mode.set(PracticeMode::Spar);
-                handlers::switch_tab(ctx)(Tab::Practice);
-            }
             _ => {}
         }
     };
     view! {
         <div class="position-actions">
-            { [("analysis","position.analyze"),("library","db.find_position"),("study","position.study"),("openings","analysis.open_openings"),("spar","practice.spar_from_here")].into_iter().map(|(action,key)|{
+            { [("document","handoff.line"),("analysis","position.analyze"),("play","handoff.play"),("library","db.find_position"),("study","position.study"),("openings","analysis.open_openings"),("spar","practice.spar_from_here")].into_iter().map(|(action,key)|{
                 let current=matches!((ctx.shell.tab.get_untracked(),action),(Tab::Openings,"openings")|(Tab::Study,"study"));
-                view!{<button type="button" hidden=current data-position=action
-                    disabled=move || (action=="study" && saving.get()) ||matches!(action,"spar"|"openings"|"study") && !matches!(position().1.as_str(),"standard"|"chess"|"")
+                view!{<button type="button" hidden=move ||current || (action=="play" && ctx.shell.tab.get()==Tab::Play) data-position=action
+                    disabled=move || (action=="study" && saving.get()) ||matches!(action,"play"|"spar"|"openings"|"study") && !matches!(position().1.as_str(),"standard"|"chess"|"")
                     on:click=move |_|open(action)>{t(key)}</button>}
             }).collect_view()}
             {analysis.then(||view!{
@@ -150,6 +129,7 @@ pub(crate) fn actions(
 pub(crate) fn replay_menu(
     ctx: AppState,
     position: impl Fn() -> (String, String) + Copy + Send + Sync + 'static,
+    capture: impl Fn() -> Document + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let t = move |key| move || i18n::t(&ctx.settings.language.get(), key);
     let menu = NodeRef::<leptos::html::Details>::new();
@@ -168,7 +148,7 @@ pub(crate) fn replay_menu(
                     <strong>{t("position.menu")}</strong>
                     <button type="button" aria-label=t("common.cancel")>"×"</button>
                 </div>
-                {actions(ctx,false,position)}
+                {actions(ctx,false,position,capture)}
                 <div class="fen-line">
                     <code>{move ||position().0}</code>
                     <button type="button" on:click=move |_| {

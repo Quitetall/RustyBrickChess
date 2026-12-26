@@ -43,6 +43,10 @@ pub(super) struct Setup {
 }
 
 impl Setup {
+    pub(super) fn position_side(self, flipped: bool) {
+        self.color.set(if flipped { "black" } else { "white" });
+        self.start.set("standard");
+    }
     pub(super) fn load() -> Self {
         let stored = crate::store::get_json::<Value>(SETUP_KEY).unwrap_or(Value::Null);
         let time = stored["time"].as_str().unwrap_or("5+3");
@@ -329,7 +333,11 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                 <span class="lab">{move || i18n::t(&language.get(), if setup.opponent.get() == Opponent::Person { "play.board_faces" } else { "play.you_play" })}</span>
                 {chips("play-color", color_choices, setup.color, save)}
             </div>
-            <div class="field" hidden=move || matches!(setup.opponent.get(), Opponent::Ai | Opponent::Watch)>
+            {move ||play.origin.get().map(|doc|view!{<div class="play-origin">
+                <strong>{t("position.snapshot")}" · "{doc.title}</strong><code>{doc.fen}</code>
+                <button type="button" on:click=move |_|play.origin.set(None)>{t("handoff.reset")}</button>
+            </div>})}
+            <div class="field" hidden=move || play.origin.with(Option::is_some) || matches!(setup.opponent.get(), Opponent::Ai | Opponent::Watch)>
                 <span class="lab">{t("play.start_position")}</span>
                 {chips("play-start-position", start_choices, setup.start, save)}
                 <p class="hint" hidden=move || setup.start.get() != "chess960">{t("play.chess960_note")}</p>

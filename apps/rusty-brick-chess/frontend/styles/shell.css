@@ -1986,3 +1986,10 @@ kbd {
 .library-import :is(.import-actions,.online,.row-btns) {flex-wrap:wrap}
 .import-status {margin-top:1rem;overflow-wrap:anywhere}
 @media(max-width:760px){.personal-insights {grid-template-columns:minmax(0,1fr)}}
+
+.document-source,.play-origin {padding:.65rem .8rem;border:1px solid var(--line);background:var(--bg);border-radius:var(--radius-s);font-size:.85rem;overflow-wrap:anywhere;min-width:0;flex:none}
+.document-source summary {cursor:pointer;color:var(--ink-2)}
+.document-source p {margin:.4rem 0;white-space:pre-wrap}
+.document-source code,.play-origin code {display:block;font-size:.78rem;color:var(--muted);margin-block:.4rem;overflow-wrap:anywhere}
+.analysis .engine-pane .document-source {grid-column:1/-1}
+.analysis:has(.coach-launch[aria-pressed=true]) .document-source {display:none}

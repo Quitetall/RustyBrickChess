@@ -16,6 +16,7 @@ mod ai_api;
 mod api;
 mod board;
 mod handlers;
+mod handoff;
 mod i18n;
 mod markdown;
 mod sound;

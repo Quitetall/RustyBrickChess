@@ -38,7 +38,42 @@ pub(super) fn column(page: Page) -> impl IntoView {
     let notes_locked = move || page.notes_locked();
     let reload_after =
         move |study_id: String, result: Result<(), String>| page.reload_after(study_id, result);
-    let open_in_analysis = crate::handlers::open_study_board(page.ctx);
+    let flipped = RwSignal::new(false);
+    let capture = move |b: &api::Board| {
+        let ply = board_ply.get_untracked();
+        let (text, glyph) = move_notes.content.with_untracked(|v| {
+            ply.checked_sub(1)
+                .map(|i| study_moves::note(v, i))
+                .unwrap_or_default()
+        });
+        let mut marks = board_arrows.get_untracked();
+        marks.extend(
+            move_notes
+                .content
+                .with_untracked(|v| study_moves::shapes_at(v, ply)),
+        );
+        crate::handoff::Document {
+            source: crate::handoff::Source::Study {
+                study: open_id.get_untracked().unwrap_or_default(),
+                chapter: active_chapter.get_untracked().unwrap_or_default(),
+                board: b.id.clone(),
+                revision: move_notes.revision.get_untracked(),
+            },
+            title: b.title.clone(),
+            database: page
+                .ctx
+                .library
+                .db_list
+                .with_untracked(|l| crate::model::open_database(l)),
+            start: b.start_fen.clone(),
+            moves: board_moves.get_untracked(),
+            ply,
+            fen: page.board_fen.get_untracked(),
+            variant: b.variant.clone(),
+            flipped: flipped.get_untracked(),
+            note: crate::handoff::Note { text, glyph, marks },
+        }
+    };
 
     // The middle column follows the selected board. One effect keeps the board,
     // its moves, its shapes and its annotations together, so the tree and the
@@ -288,6 +323,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     }
                                     view! {
                                         <crate::board::Board position_menu=board_options
+                                            document=Signal::derive(move ||capture(&loaded))
+                                            orientation=Signal::derive(move ||if flipped.get(){"black".into()}else{"white".into()})
+                                            on_flip=Callback::new(move |v|flipped.set(v))
                                             pgn=Signal::derive(move || {
                                                 // A refused or declined line is put back on the board.
                                                 restore.track();
@@ -444,7 +482,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     if let Some(loaded) = board.get_untracked()
                                         && active_board.get_untracked().as_deref() == Some(&loaded.id)
                                     {
-                                        open_in_analysis(loaded, board_moves.get_untracked(), board_ply.get_untracked());
+                                        capture(&loaded).analyze(page.ctx,true);
                                     }
                                 }
                             >

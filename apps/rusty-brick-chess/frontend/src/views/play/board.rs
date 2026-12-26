@@ -291,7 +291,7 @@ pub(super) fn board(play: Play) -> impl IntoView {
             <div class="play-board">
                 <Board
                     pgn=Signal::derive(String::new)
-                    load_fen=Signal::derive(move || Some((START_FEN.to_string(), "standard".into())))
+                    load_fen=Signal::derive(move || Some((play.origin.with(|o|o.as_ref().map(|d|d.fen.clone()).unwrap_or_else(||START_FEN.to_string())), "standard".into())))
                     orientation=Signal::derive(move || play.setup.facing().as_str().to_string())
                     board_only=true
                     resize_key="play"

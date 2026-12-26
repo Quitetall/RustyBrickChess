@@ -98,7 +98,19 @@ fn scoresheet(play: Play, payload: &MatchView) -> impl IntoView + use<> {
                 let source=StoredValue::new(payload.clone());
                 toolbar::replay_menu(play.ctx,move ||source.with_value(|g|(
                     super::board::shown_fen(g,play.replay_ply.get()),if g.ruleset==rbc_wire::CHESS960_RULESET{"chess960".into()}else{"standard".into()}
-                )))
+                )),move ||source.with_value(|g|{
+                    let ply=current();
+                    let facing=orientation(g,play.setup.turn_board.get_untracked());
+                    let flipped=(facing==Side::Black)!=play.flipped.get_untracked();
+                    crate::handoff::Document{
+                        source:crate::handoff::Source::Match{id:g.id.clone()},
+                        title:format!("{} – {}",seat_name(&language.get_untracked(),&g.white),seat_name(&language.get_untracked(),&g.black)),
+                        database:play.ctx.library.db_list.with_untracked(|l|crate::model::open_database(l)),
+                        start:super::board::shown_fen(g,Some(0)),moves:g.moves.iter().map(|m|m.san.clone()).collect(),ply,
+                        fen:super::board::shown_fen(g,Some(ply)),variant:if g.ruleset==rbc_wire::CHESS960_RULESET{"chess960".into()}else{"standard".into()},
+                        flipped,note:crate::handoff::Note{text:ply.checked_sub(1).and_then(|i|g.moves.get(i)?.comment.clone()).unwrap_or_default(),..Default::default()}
+                    }
+                }))
             })}
         </div>
         {move || play.replay_ply.get().map(|ply| view! {

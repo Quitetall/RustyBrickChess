@@ -62,6 +62,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
             }
         });
     };
+    let origin = crate::handoff::origin(ctx);
     let simple_explorer = RwSignal::new(false);
     let coach_open = RwSignal::new(false);
     let mounted = RwSignal::new(false);
@@ -116,6 +117,17 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                     on:click=move |_|{coach_open.set(false);ctx.dock.dock.set(Some(crate::model::Dock::Chat));}>
                     {move ||i18n::t(&language.get(),"coach.quick")}
                 </button>
+                {move || origin.get().map(|doc|{
+                    let lang=language.get();
+                    let ply=i18n::tf(&lang,"handoff.ply",&[("n",doc.ply.to_string())]);
+                    let other=doc.database.is_some() && doc.database!=ctx.library.db_list.with(|list|crate::model::open_database(list));
+                    view!{<details class="document-source" open= !doc.note.text.is_empty()>
+                        <summary>{i18n::t(&lang,"handoff.source")}" · "{doc.title}" · "{ply}</summary>
+                        {other.then(||i18n::t(&lang,"handoff.other"))}
+                        <p>{doc.note.glyph}" "{doc.note.text}</p>
+                        <code>{doc.fen}</code>
+                    </details>}
+                })}
                 {simple(ctx,preview)}
                 <div class="simple-switch" hidden=move ||is_detailed(ctx)>
                     <button aria-pressed=move ||(!simple_explorer.get()).to_string() on:click=move |_|simple_explorer.set(false)>{move ||i18n::t(&language.get(),"board.moves")}</button>
