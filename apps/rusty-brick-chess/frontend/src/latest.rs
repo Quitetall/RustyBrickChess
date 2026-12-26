@@ -61,6 +61,11 @@ pub struct Search {
     latest: Latest,
     wake: StoredValue<Option<std::task::Waker>>,
 }
+impl Default for Search {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl Search {
     pub fn new() -> Self {
         Self {

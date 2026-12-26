@@ -8,7 +8,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+type Cancellation = std::sync::Arc<std::sync::atomic::AtomicBool>;
 pub struct Console {
+    cancel: Cancellation,
     child: Child,
     stdin: ChildStdin,
     lines: Receiver<String>,
@@ -18,7 +20,7 @@ pub struct Console {
 }
 
 impl Console {
-    pub fn spawn(path: &str) -> Result<Self> {
+    pub fn spawn(path: &str, cancel: Cancellation) -> Result<Self> {
         let mut child = crate::no_window::NoWindow::no_window(&mut Command::new(path))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -50,6 +52,7 @@ impl Console {
         }
         drop(tx);
         let mut console = Self {
+            cancel,
             child,
             stdin,
             lines: rx,
@@ -61,6 +64,7 @@ impl Console {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut answered = false;
         while Instant::now() < deadline {
+            console.check_cancel()?;
             match console.lines.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
                     if let Some(name) = line.strip_prefix("id name ") {
@@ -85,6 +89,7 @@ impl Console {
         // Drain the handshake's readyok so the first user command starts clean.
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline {
+            console.check_cancel()?;
             match console.lines.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) if line.trim() == "readyok" => break,
                 Ok(_) | Err(RecvTimeoutError::Timeout) => continue,
@@ -94,6 +99,12 @@ impl Console {
         Ok(console)
     }
 
+    fn check_cancel(&self) -> Result<()> {
+        if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            bail!("Engine console cancelled")
+        }
+        Ok(())
+    }
     pub(crate) fn send(&mut self, command: &str) -> Result<()> {
         knightlm_engine::one_line(command)?;
         self.stdin
@@ -111,6 +122,7 @@ impl Console {
         let deadline = Instant::now() + Duration::from_millis(wait_ms.min(30_000));
         let mut out = Vec::new();
         while Instant::now() < deadline {
+            self.check_cancel()?;
             match self.lines.recv_timeout(Duration::from_millis(50)) {
                 Ok(line) => {
                     let done = line.starts_with("bestmove");
@@ -136,17 +148,18 @@ impl Drop for Console {
     /// The console's engine never outlives it: replaced, stopped, or with the
     /// server shutting down.
     fn drop(&mut self) {
+        let _ = self.send("stop");
         let _ = self.send("quit");
         knightlm_engine::reap(&mut self.child, knightlm_engine::QUIT_GRACE);
     }
 }
 
 /// Spawn an engine just long enough to read its UCI identity and options.
-pub fn probe(path: &str) -> EngineInfo {
+pub fn probe(path: &str, cancel: Cancellation) -> EngineInfo {
     let session = if path.trim().is_empty() {
         Err("no engine path".to_owned())
     } else {
-        Console::spawn(path).map_err(|error| format!("{error:#}"))
+        Console::spawn(path, cancel).map_err(|error| format!("{error:#}"))
     };
     match session {
         Ok(mut console) => EngineInfo {
@@ -235,7 +248,7 @@ mod lifecycle_tests {
     #[test]
     fn a_program_that_is_not_an_engine_is_refused_without_hanging() {
         let started = Instant::now();
-        let error = super::Console::spawn("/bin/cat")
+        let error = super::Console::spawn("/bin/cat", Default::default())
             .err()
             .expect("cat was accepted as an engine");
         assert!(
@@ -248,7 +261,7 @@ mod lifecycle_tests {
     #[test]
     fn probing_a_program_that_ignores_quit_returns() {
         let started = Instant::now();
-        let info = super::probe("/bin/cat");
+        let info = super::probe("/bin/cat", Default::default());
         assert!(!info.ok);
         assert!(started.elapsed() < Duration::from_secs(15));
     }

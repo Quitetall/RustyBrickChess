@@ -78,6 +78,49 @@ pub struct Lease {
     pub id: u64,
     pub cancel: Arc<AtomicBool>,
 }
+impl Lease {
+    // Console commands may increase reservations. Keep the high water mark
+    // until shutdown, since a raw engine might reject a decrease.
+    pub(super) fn reserve_command(&self, command: &str) -> Result<()> {
+        let command = command.to_ascii_lowercase();
+        let words: Vec<_> = command.split_whitespace().collect();
+        let Some(i) = words
+            .windows(2)
+            .position(|pair| matches!(pair, ["name", "threads" | "hash"]))
+        else {
+            return Ok(());
+        };
+        let ["name", key, "value", value] = &words[i..] else {
+            anyhow::bail!("Expected setoption name Threads or Hash value N")
+        };
+        let value = value.parse::<u32>()?;
+        let threads = *key == "threads";
+        let mut q = lock(&self.scheduler.queue);
+        let cost = |job: &Job| if threads { job.threads } else { job.hash_mb };
+        let total: u32 = q
+            .jobs
+            .iter()
+            .filter(|e| e.job.running && e.job.id != self.id)
+            .map(|e| cost(&e.job))
+            .sum();
+        let max = if threads {
+            q.limits.threads
+        } else {
+            q.limits.hash_mb
+        };
+        ensure!(
+            value > 0 && value <= max - total,
+            "Console option exceeds engine limits"
+        );
+        let job = &mut q.jobs.iter_mut().find(|e| e.job.id == self.id).unwrap().job;
+        if threads {
+            job.threads = job.threads.max(value)
+        } else {
+            job.hash_mb = job.hash_mb.max(value)
+        }
+        Ok(())
+    }
+}
 impl Drop for Lease {
     fn drop(&mut self) {
         lock(&self.scheduler.queue)
@@ -100,6 +143,12 @@ fn normalize(options: &mut EngineOptions) -> Result<(u32, u32)> {
     let mut hash = options.hash_mb.unwrap_or_default();
     let mut rest = Vec::new();
     for (key, value) in options.extra.drain(..) {
+        ensure!(
+            !key.to_ascii_lowercase()
+                .split_whitespace()
+                .any(|token| token == "value"),
+            "Ambiguous engine option name"
+        );
         match key.trim().to_ascii_lowercase().as_str() {
             "threads" => threads = value.trim().parse()?,
             "hash" => hash = value.trim().parse()?,
@@ -222,14 +271,14 @@ impl Scheduler {
         let lease = self.admit(kind, &mut options).await?;
         let _cancel = CancelOnDrop(lease.cancel.clone());
         tokio::task::spawn_blocking(move || {
-            let _lease = lease;
+            let running = lease;
             ensure!(
-                !_lease.cancel.load(Ordering::Relaxed),
+                !running.cancel.load(Ordering::Relaxed),
                 "Engine search cancelled"
             );
-            let result = work(options, _lease.cancel.clone());
+            let result = work(options, running.cancel.clone());
             ensure!(
-                !_lease.cancel.load(Ordering::Relaxed),
+                !running.cancel.load(Ordering::Relaxed),
                 "Engine search cancelled"
             );
             result
@@ -281,4 +330,72 @@ pub async fn cancel(
         .await?;
     }
     Ok(Json(state.scheduler.snapshot()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn reservations_apply_overrides_and_release_on_abandon() {
+        let limits = Limits {
+            jobs: 2,
+            threads: 2,
+            hash_mb: 32,
+        };
+        let s = Scheduler::new(limits);
+        let mut opts = EngineOptions {
+            threads: Some(8),
+            hash_mb: Some(64),
+            extra: vec![
+                ("threads".into(), "2".into()),
+                (" Hash ".into(), "24".into()),
+            ],
+            ..Default::default()
+        };
+        let lease = s.admit(Kind::Analysis, &mut opts).await.unwrap();
+        assert_eq!(
+            opts.commands(),
+            [
+                "setoption name Threads value 2",
+                "setoption name Hash value 24"
+            ]
+        );
+        let mut next = EngineOptions::default();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), s.admit(Kind::Play, &mut next))
+                .await
+                .is_err()
+        );
+        assert_eq!(s.snapshot().jobs.len(), 1);
+        drop(lease);
+        let console = s.admit(Kind::Console, &mut next).await.unwrap();
+        console
+            .reserve_command("setoption name Threads value 2")
+            .unwrap();
+        assert!(
+            console
+                .reserve_command("setoption name HASH value 33")
+                .is_err()
+        );
+        assert_eq!(s.snapshot().jobs[0].threads, 2);
+        drop(console);
+        assert!(s.snapshot().jobs.is_empty());
+    }
+    #[test]
+    fn stored_limits_survive_reopening_the_installation() {
+        let dir = tempfile::tempdir().unwrap();
+        let limits = Limits {
+            jobs: 2,
+            threads: 5,
+            hash_mb: 96,
+        };
+        crate::app_config::update(dir.path(), |config| {
+            config.settings.insert(
+                "engine_limits".into(),
+                serde_json::to_string(&limits).unwrap(),
+            );
+        })
+        .unwrap();
+        assert_eq!(Scheduler::load(dir.path()).snapshot().limits, limits);
+    }
 }

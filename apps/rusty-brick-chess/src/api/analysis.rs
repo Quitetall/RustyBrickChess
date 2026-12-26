@@ -50,7 +50,7 @@ pub async fn analyze(
     if entries.is_empty() {
         return Err(ApiError::Unavailable(crate::engine_locate::NO_ENGINE));
     }
-    let engines = entries
+    let engines: Vec<Chosen> = entries
         .into_iter()
         .map(|entry| choose(&settings, &body.fen, &variant, entry))
         .collect::<Result<_, _>>()?;
@@ -71,7 +71,7 @@ pub async fn analyze(
     } else {
         Kind::Analysis
     };
-    let engines = answers(state.scheduler, kind, engines, body.fen, depth, lines).await?;
+    let engines = answers(kind, state.scheduler, engines, body.fen, depth, lines).await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
 }
 
@@ -373,7 +373,7 @@ pub async fn game_report(
             ))
         })
         .await?;
-    drop(abandoned);
+
     let report_json = serde_json::to_string(&report)?;
     let kept = state
         .with_db(move |db| db.save_report_if(&game, depth, &eval_rows, &report_json))
@@ -544,8 +544,8 @@ pub async fn test_engine(
 ) -> Json<rbc_wire::EngineInfo> {
     let info = state
         .scheduler
-        .run(Kind::Probe, Default::default(), move |_, _| {
-            Ok(crate::console::probe(&body.path))
+        .run(Kind::Probe, Default::default(), move |_, cancel| {
+            Ok(crate::console::probe(&body.path, cancel))
         })
         .await
         .unwrap_or_else(|e| rbc_wire::EngineInfo {
@@ -587,7 +587,7 @@ pub async fn console_start(
     let name = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         let mut guard = lock(&slot);
         anyhow::ensure!(!lease.cancel.load(Ordering::Relaxed), "Console cancelled");
-        let mut console = crate::console::Console::spawn(&path)?;
+        let mut console = crate::console::Console::spawn(&path, lease.cancel.clone())?;
         for command in commands {
             console.send(&command)?;
         }
@@ -613,17 +613,10 @@ pub async fn console_command(
     let slot = state.console.clone();
     let output = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
         let mut guard = lock(&slot);
-        let (console, _) = guard
+        let (console, lease) = guard
             .as_mut()
             .ok_or_else(|| anyhow::anyhow!("engine console is not running"))?;
-        let words = body.command.to_ascii_lowercase();
-        let words: Vec<_> = words.split_whitespace().collect();
-        anyhow::ensure!(
-            !words
-                .windows(2)
-                .any(|pair| matches!(pair, ["name", "threads" | "hash"])),
-            "Set threads and hash in the engine profile"
-        );
+        lease.reserve_command(&body.command)?;
         console.command(&body.command, body.wait_ms.unwrap_or(500))
     })
     .await??;

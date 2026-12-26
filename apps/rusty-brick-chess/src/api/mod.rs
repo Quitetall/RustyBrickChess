@@ -52,6 +52,7 @@ pub use settings::*;
 pub use vision::*;
 pub use you::*;
 
+type EngineConsole = Arc<Mutex<Option<(crate::console::Console, scheduler::Lease)>>>;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
@@ -66,7 +67,7 @@ pub struct AppState {
     pub tournament_runs: crate::domain_api::TournamentRuns,
     pub default_depth: u32,
     /// Persistent UCI session used by the engine console.
-    pub console: Arc<Mutex<Option<(crate::console::Console, scheduler::Lease)>>>,
+    pub console: EngineConsole,
     pub scheduler: scheduler::Scheduler,
     /// The cancellation token of every turn currently running, by session id.
     ///
