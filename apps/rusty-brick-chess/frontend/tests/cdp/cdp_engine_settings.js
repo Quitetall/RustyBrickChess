@@ -67,11 +67,11 @@ withBrowser(async ({ command, evaluate, clickText, destination, setField, view, 
   await waitFor(async () => (await config()).engine_path === engine, "selected engine did not become active");
   await setField(defaultPath, engine);
   await setField('.settings-form input[type="number"][max="30"]', "5");
-  await setField('.settings-form input[type="number"][max="256"]', "1");
-  await setField('.settings-form input[type="number"][max="65536"]', "64");
+  await setField('.settings-form .settings-row input[type="number"][min="0"][max="256"]', "1");
+  await setField('.settings-form .settings-row input[type="number"][min="0"][max="65536"]', "64");
   await setField('input[placeholder="/path/to/syzygy"]', process.env.TMPDIR);
   await setField('input[placeholder="/path/to/fairy-stockfish"]', engine);
-  await clickText(".settings-form button", "Save");
+  await clickText(".settings-card.engine > .row-btns button", "Save");
   await waitFor(async () => {
     const settings = await config();
     return settings.engine_path === engine && settings.depth === 5 && settings.threads === 1 &&
