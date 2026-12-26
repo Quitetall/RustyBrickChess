@@ -98,6 +98,22 @@ struct PvLine {
     nps: Option<u64>,
 }
 
+/// UCI search budget. Time and node limits never masquerade as reported depth.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub enum SearchLimit {
+    Depth(u32),
+    MoveTime(u32),
+    Nodes(u32),
+}
+impl SearchLimit {
+    fn command(self) -> String {
+        match self {
+            Self::Depth(n) => format!("go depth {n}"),
+            Self::Nodes(n) => format!("go nodes {n}"),
+            Self::MoveTime(ms) => format!("go movetime {ms}"),
+        }
+    }
+}
 impl Engine {
     pub fn spawn(path: &str, timeout_secs: u64) -> Result<Self> {
         Self::spawn_with(path, timeout_secs, EngineOptions::default())
@@ -267,14 +283,13 @@ impl Engine {
         self.limit_nodes = nodes;
     }
 
-    fn go_command(&self, limit: u32) -> String {
+    fn limit(&self, depth: u32) -> SearchLimit {
         if self.limit_nodes {
-            format!("go nodes {limit}")
+            SearchLimit::Nodes(depth)
         } else {
-            format!("go depth {limit}")
+            SearchLimit::Depth(depth)
         }
     }
-
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -284,13 +299,13 @@ impl Engine {
     fn search(
         &mut self,
         fen: &str,
-        depth: u32,
+        limit: SearchLimit,
         lines: u32,
     ) -> Result<(BTreeMap<u16, PvLine>, String)> {
         self.settle()?;
         self.send(&format!("setoption name MultiPV value {lines}"))?;
         self.send(&format!("position fen {fen}"))?;
-        let go = self.go_command(depth);
+        let go = limit.command();
         self.send(&go)?;
         self.searching = true;
         let mut best: BTreeMap<u16, PvLine> = BTreeMap::new();
@@ -357,9 +372,14 @@ impl Engine {
     }
 
     pub fn analyse(&mut self, fen: &str, depth: u32) -> Result<Analysis> {
-        let (mut lines, best_move) = self.search(fen, depth, 1)?;
+        let (mut lines, best_move) = self.search(fen, self.limit(depth), 1)?;
         let line = lines.remove(&1).unwrap_or_default();
-        Ok(self.analysis(line, depth, best_move, None))
+        Ok(self.analysis(
+            line,
+            if self.limit_nodes { 0 } else { depth },
+            best_move,
+            None,
+        ))
     }
 
     /// MultiPV analysis: `lines` best lines at `depth`, each as an `Analysis`.
@@ -367,8 +387,21 @@ impl Engine {
     /// [`Self::analyse`]: a strength-limited engine prints its best line and
     /// plays a weaker move. Every other line's move is its first.
     pub fn analyse_lines(&mut self, fen: &str, depth: u32, lines: u32) -> Result<Vec<Analysis>> {
+        self.analyse_limited(fen, self.limit(depth), lines)
+    }
+    pub fn analyse_limited(
+        &mut self,
+        fen: &str,
+        limit: SearchLimit,
+        lines: u32,
+    ) -> Result<Vec<Analysis>> {
         let lines = lines.clamp(1, 8);
-        let (mut best, bestmove) = self.search(fen, depth, lines)?;
+        let depth = if let SearchLimit::Depth(d) = limit {
+            d
+        } else {
+            0
+        };
+        let (mut best, bestmove) = self.search(fen, limit, lines)?;
         // An engine that ignores MultiPV can print more lines than were asked for.
         best.retain(|index, _| u32::from(*index) <= lines);
         // An engine that answers `bestmove` without a usable info line (a

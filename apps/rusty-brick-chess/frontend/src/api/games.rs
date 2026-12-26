@@ -318,6 +318,17 @@ pub async fn promote_variation(id: i64, path: &str) -> Result<Game, String> {
     .await
 }
 
+pub async fn insert_engine_line(
+    id: i64,
+    body: rbc_wire::AddEngineLine,
+) -> Result<TreeMoveAdded, String> {
+    post(&format!("/api/games/{id}/tree/line"), &body)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
 pub async fn add_tree_move(
     id: i64,
     parent: &str,

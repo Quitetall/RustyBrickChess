@@ -1,5 +1,6 @@
 pub mod backlog;
 use super::*;
+use knightlm_engine::SearchLimit;
 use rbc_wire::{
     AnalyzeBody, AnalyzeReply, CloudQuery, EngineAnalysis, EngineLine, Engines, GameOver,
     OpeningQuery, ReportQuery,
@@ -72,10 +73,25 @@ pub async fn analyze(
     } else {
         Kind::Analysis
     };
+    let limit = match headers.get("x-rbc-limit") {
+        None => SearchLimit::Depth(depth),
+        Some(value) => {
+            let parsed = value
+                .to_str()
+                .ok()
+                .and_then(|v| v.split_once('='))
+                .and_then(|(unit, n)| Some((unit, n.parse::<u32>().ok()?)));
+            match parsed {
+                Some(("ms", n @ 50..=30000)) => SearchLimit::MoveTime(n),
+                Some(("nodes", n @ 1..=100_000_000)) => SearchLimit::Nodes(n),
+                _ => return Err(ApiError::BadRequest("Invalid search limit".into())),
+            }
+        }
+    };
     let input = backlog::Input {
         fen: body.fen,
         variant,
-        depth,
+        limit,
         lines,
     };
     let engines = answers(
@@ -171,14 +187,14 @@ async fn search(
     kind: Kind,
     engine: &Chosen,
     fen: String,
-    depth: u32,
+    limit: SearchLimit,
     lines: u32,
 ) -> anyhow::Result<Vec<knightlm_engine::Analysis>> {
     let path = engine.path.clone();
     scheduler
         .run(kind, engine.options.clone(), move |options, cancel| {
             knightlm_engine::Engine::spawn_cancellable(&path, SEARCH_TIMEOUT_S, options, cancel)?
-                .analyse_lines(&fen, depth, lines)
+                .analyse_limited(&fen, limit, lines)
         })
         .await
 }
@@ -456,7 +472,15 @@ pub(crate) async fn engine_seat_move(
     } else {
         depth
     };
-    let best = search(&state.scheduler, kind, &chosen, fen.to_owned(), depth, 1).await?;
+    let best = search(
+        &state.scheduler,
+        kind,
+        &chosen,
+        fen.to_owned(),
+        SearchLimit::Depth(depth),
+        1,
+    )
+    .await?;
     Ok(best
         .into_iter()
         .next()

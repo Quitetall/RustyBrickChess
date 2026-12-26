@@ -2071,3 +2071,28 @@ kbd {
 .analysis-source {padding:.25rem 0;min-width:0;overflow-wrap:anywhere;font-size:.82rem}
 .analysis-source summary {cursor:pointer}
 .analysis-source small {display:block;margin:.4rem 0}
+
+.engine-lab {min-width:0;container-type:inline-size;margin:.5rem 0 1rem;border-bottom:1px solid var(--line)}
+.lab-heading,.lab-selector,.lab-meta,.lab-actions,.lab-line {display:flex;align-items:center;gap:.45rem}
+.lab-heading,.lab-meta {justify-content:space-between;flex-wrap:wrap}
+.lab-panel {padding-block:.7rem;border-top:1px solid var(--line);margin-top:.5rem}
+.lab-selector strong {display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:.4rem;background:var(--accent);color:var(--bg)}
+.lab-selector select {min-width:0;flex:1}
+.lab-limits {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(4rem,.65fr);gap:.5rem;margin:.65rem 0}
+.lab-limits label {display:grid;min-width:0;gap:.25rem;font-size:.82rem;color:var(--muted)}
+.engine-lab :is(select,input,button) {font-size:.88rem;padding:.43rem .6rem;width:auto;min-width:0;max-width:100%;box-sizing:border-box}
+.lab-limits :is(select,input){width:100%}
+.engine-lab button[aria-pressed=true],.engine-lab .lab-run {background:var(--accent);color:var(--bg)}
+.lab-actions {flex-wrap:wrap}
+.lab-fen,.lab-status,.lab-meta {display:block;font-size:.8rem;overflow-wrap:anywhere;color:var(--muted)}
+.lab-fen,.lab-status:not(:empty),.lab-meta {margin-top:.5rem}
+.lab-line {border-top:1px solid var(--line);padding:.4rem 0;overflow-wrap:anywhere}
+.lab-line > :nth-child(2) {flex:1;text-align:left;min-width:0}
+.lab-line strong {font-variant-numeric:tabular-nums;font-size:.9rem}
+.engine-lab .lab-insert {font-size:.78rem}
+@container (max-width:300px) {
+ .lab-line {flex-wrap:wrap}
+ .lab-line > :nth-child(2) {flex-basis:70%}
+ .lab-limits {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .lab-limits label:first-child {grid-column:1/-1}
+}

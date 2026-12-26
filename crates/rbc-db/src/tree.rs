@@ -115,49 +115,36 @@ impl Db {
         clock: Option<&str>,
     ) -> Result<(Game, String)> {
         self.edit_movetext(id, Start::Stored, |nodes, (start, _)| {
-            let position = position_after(nodes, parent_path, start)?;
-            let mv = SanPlus::from_ascii(san.as_bytes())?
-                .san
-                .to_move(&position)
-                .with_context(|| format!("illegal move: {san}"))?;
-            let canonical = SanPlus::from_move(position, mv).to_string();
-            let (line, at) = if parent_path.is_empty() {
-                (nodes, 0)
-            } else {
-                let (line, parent) = resolve_tree_path(nodes, parent_path)?;
-                (line, parent + 1)
-            };
-            let path = match parent_path.rsplit_once('.') {
-                Some((variation, _)) => format!("{variation}.{at}"),
-                None => at.to_string(),
-            };
-            match line.get_mut(at) {
-                None => line.push(new_node(&canonical, clock)),
-                Some(next) if next.san == canonical => {
-                    if let Some(clock) = clock {
-                        set_clock_comment(next, clock);
-                    }
-                }
-                // Another move is recorded here: this one is an alternative to it.
-                Some(next) => {
-                    let known = next
-                        .variations
-                        .iter()
-                        .position(|line| line.first().is_some_and(|first| first.san == canonical));
-                    let j = match known {
-                        Some(j) => {
-                            if let Some(clock) = clock {
-                                set_clock_comment(&mut next.variations[j][0], clock);
-                            }
-                            j
-                        }
-                        None => {
-                            next.variations.push(vec![new_node(&canonical, clock)]);
-                            next.variations.len() - 1
-                        }
-                    };
-                    return Ok(format!("{path}~{j}.0"));
-                }
+            insert_move(nodes, start, parent_path, san, clock)
+        })?
+        .map(|(path, game)| (game, path))
+        .ok_or_else(|| Refusal::NotFound("game not found".into()).into())
+    }
+
+    /// Insert the complete line atomically, rejecting stale board cursors.
+    pub fn add_engine_line(
+        &self,
+        id: i64,
+        parent: &str,
+        fen: &str,
+        moves: &[String],
+    ) -> Result<(Game, String)> {
+        self.edit_movetext(id, Start::Stored, |nodes, (start, _)| {
+            anyhow::ensure!((1..=128).contains(&moves.len()), "Expected 1 to 128 moves");
+            let position = position_after(nodes, parent, start)?;
+            let actual =
+                shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Legal)
+                    .to_string();
+            let always =
+                shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Always)
+                    .to_string();
+            anyhow::ensure!(
+                fen == actual || fen == always,
+                "The game position changed. Select the position again."
+            );
+            let mut path = parent.to_owned();
+            for san in moves {
+                path = insert_move(nodes, start, &path, san, None)?;
             }
             Ok(path)
         })?
@@ -388,6 +375,60 @@ fn set_clock_comment(node: &mut PgnNode, clock: &str) {
 
 /// The position after the node at `path` (empty = the start). A variation on a
 /// node replaces that node's move, so it continues from the moves before it.
+fn insert_move(
+    nodes: &mut Vec<PgnNode>,
+    start: &VariantPosition,
+    parent_path: &str,
+    san: &str,
+    clock: Option<&str>,
+) -> Result<String> {
+    let position = position_after(nodes, parent_path, start)?;
+    let mv = SanPlus::from_ascii(san.as_bytes())?
+        .san
+        .to_move(&position)
+        .with_context(|| format!("illegal move: {san}"))?;
+    let canonical = SanPlus::from_move(position, mv).to_string();
+    let (line, at) = if parent_path.is_empty() {
+        (nodes, 0)
+    } else {
+        let (line, parent) = resolve_tree_path(nodes, parent_path)?;
+        (line, parent + 1)
+    };
+    let path = match parent_path.rsplit_once('.') {
+        Some((variation, _)) => format!("{variation}.{at}"),
+        None => at.to_string(),
+    };
+    match line.get_mut(at) {
+        None => line.push(new_node(&canonical, clock)),
+        Some(next) if next.san == canonical => {
+            if let Some(clock) = clock {
+                set_clock_comment(next, clock);
+            }
+        }
+        // Another move is recorded here: this one is an alternative to it.
+        Some(next) => {
+            let known = next
+                .variations
+                .iter()
+                .position(|line| line.first().is_some_and(|first| first.san == canonical));
+            let j = match known {
+                Some(j) => {
+                    if let Some(clock) = clock {
+                        set_clock_comment(&mut next.variations[j][0], clock);
+                    }
+                    j
+                }
+                None => {
+                    next.variations.push(vec![new_node(&canonical, clock)]);
+                    next.variations.len() - 1
+                }
+            };
+            return Ok(format!("{path}~{j}.0"));
+        }
+    }
+    Ok(path)
+}
+
 fn position_after(
     nodes: &[PgnNode],
     path: &str,

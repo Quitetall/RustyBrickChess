@@ -59,10 +59,10 @@ pub use compare::{
 pub use context::{ContextDiff, ContextSection, ContextSummary, SectionChange};
 pub use dock::{Arrow, Circle, ClientAction, DEFAULT_COLOR, DockChat, DockReply};
 pub use games::{
-    AddTreeMove, Annotation, Collection, Continuation, DatabaseInfo, EvalRow, EventRow, Explorer,
-    Game, GameQuery, GameTags, GamesImported, Named, NewAnnotation, OnlineImport, OnlineImported,
-    OpeningQuery, PgnText, PlayerRow, PositionQuery, Profile, ProfileQuery, QueryResponse, Stats,
-    TreeMoveAdded, TreePath, TruncateMoves,
+    AddEngineLine, AddTreeMove, Annotation, Collection, Continuation, DatabaseInfo, EvalRow,
+    EventRow, Explorer, Game, GameQuery, GameTags, GamesImported, Named, NewAnnotation,
+    OnlineImport, OnlineImported, OpeningQuery, PgnText, PlayerRow, PositionQuery, Profile,
+    ProfileQuery, QueryResponse, Stats, TreeMoveAdded, TreePath, TruncateMoves,
 };
 pub use play::{
     CHESS960_RULESET, ChatEntry, ClockState, CoachTools, CreateMatch, ENGINE_ELO_MAX,

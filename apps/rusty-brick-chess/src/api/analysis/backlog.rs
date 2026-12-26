@@ -20,7 +20,7 @@ struct Inner {
 pub(super) struct Input {
     pub fen: String,
     pub variant: String,
-    pub depth: u32,
+    pub limit: SearchLimit,
     pub lines: u32,
 }
 struct Key {
@@ -53,7 +53,7 @@ impl Input {
             &engine.path,
             &binary,
             &options,
-            self.depth,
+            self.limit,
             self.lines,
         ))?;
         Ok(Key {
@@ -117,7 +117,7 @@ impl Store {
                 kind,
                 engine,
                 input.fen.clone(),
-                input.depth,
+                input.limit,
                 input.lines,
             )
             .await?
@@ -172,7 +172,7 @@ impl Store {
             kind,
             engine,
             input.fen.clone(),
-            input.depth,
+            input.limit,
             input.lines,
         )
         .await?
@@ -349,16 +349,17 @@ pub async fn enqueue(
         &variant,
         entry.as_ref().map(|(e, _)| e),
     )?;
+    let depth = depth(&settings, body.depth.or_else(|| entry.as_ref()?.1));
     let input = Input {
         fen: body.fen.clone(),
         variant,
-        depth: depth(&settings, body.depth.or_else(|| entry.as_ref()?.1)),
+        limit: SearchLimit::Depth(depth),
         lines: body.lines.unwrap_or(1).clamp(1, MAX_LINES),
     };
     let key = Store::identify(&engine, &input)
         .await
         .map_err(|e| ApiError::BadRequest(format!("Cannot identify engine: {e}")))?;
-    body.depth = Some(input.depth);
+    body.depth = Some(depth);
     body.lines = Some(input.lines);
     body.variant = Some(input.variant.clone());
     if matches!(body.engines, Engines::Default)

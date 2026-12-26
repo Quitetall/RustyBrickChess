@@ -75,6 +75,20 @@ pub async fn update_game(
     edited(&state, id, on, move |db| db.update_tags(id, &tags)).await
 }
 
+pub async fn add_engine_line(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::AddEngineLine>,
+) -> Result<Json<TreeMoveAdded>, ApiError> {
+    let (game, path) = state
+        .with_db(move |db| {
+            let _on = on.hold(db)?;
+            db.add_engine_line(id, &body.parent, &body.fen, &body.moves)
+        })
+        .await?;
+    Ok(Json(TreeMoveAdded { game, path }))
+}
 pub async fn add_tree_move(
     State(state): State<AppState>,
     Path(id): Path<i64>,

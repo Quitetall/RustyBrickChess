@@ -302,3 +302,10 @@ pub struct NewAnnotation {
 pub struct Named {
     pub name: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AddEngineLine {
+    pub parent: String,
+    pub fen: String,
+    pub moves: Vec<String>,
+}

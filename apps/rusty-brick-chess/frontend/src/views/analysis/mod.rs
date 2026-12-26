@@ -11,6 +11,7 @@ mod notes;
 mod preview;
 mod tools;
 mod tree;
+mod workstation;
 
 use crate::i18n;
 use crate::latest::Tasks;
@@ -144,7 +145,10 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                 </div>
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx) && !simple_explorer.get()>
                     {tabs(ctx, shown)}
-                    {pane(shown, Pane::Engine, engine::engine(ctx,preview,tasks))}
+                    {pane(shown, Pane::Engine, view!{
+ {workstation::workspace(ctx,preview,tasks,shown,Signal::derive(in_review))}
+ {engine::engine(ctx,preview,tasks)}
+ })}
                     <div class="an-pane" data-pane="explorer" hidden=move ||if is_detailed(ctx){shown.get()!=Pane::Explorer}else{!simple_explorer.get()}>
                         {explorer::explorer(ctx,tasks,shown,simple_explorer)}
                     </div>

@@ -457,6 +457,7 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/games/{id}/tree", axum::routing::put(api::update_tree))
         .route("/api/games/{id}/tree/delete", post(api::delete_tree_node))
         .route("/api/games/{id}/tree/promote", post(api::promote_variation))
+        .route("/api/games/{id}/tree/line", post(api::add_engine_line))
         .route("/api/games/{id}/tree/add", post(api::add_tree_move))
         .route("/api/games/{id}/pgn", get(api::game_pgn))
         .route("/api/games/{id}/evals", get(api::game_evals))
