@@ -138,6 +138,63 @@ pub struct TablebaseReply {
     pub path: String,
 }
 
+/// `POST /api/engines/test`: the engine program to try.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineTest {
+    pub path: String,
+}
+
+/// `POST /api/engine/console/start`: absent or empty starts the first configured
+/// engine.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConsoleStart {
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+/// The engine console after it started.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsoleStarted {
+    pub running: bool,
+    pub name: String,
+}
+
+/// `POST /api/engine/console/command`: one UCI line, and how long to collect
+/// the engine's answer (500 ms when absent).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsoleCommand {
+    pub command: String,
+    #[serde(default)]
+    pub wait_ms: Option<u64>,
+}
+
+/// The lines the engine printed after a console command.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsoleOutput {
+    pub output: Vec<String>,
+}
+
+/// One UCI option an engine declares.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineOptionInfo {
+    pub name: String,
+    pub kind: String,
+    pub default: Option<String>,
+    pub min: Option<String>,
+    pub max: Option<String>,
+}
+
+/// What `POST /api/engines/test` found: the engine's UCI identity and options,
+/// or why it did not start.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineInfo {
+    pub ok: bool,
+    pub name: String,
+    pub author: String,
+    pub options: Vec<EngineOptionInfo>,
+    pub error: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{AnalyzeBody, AnalyzeReply, Engines, GameOver};
@@ -220,61 +277,4 @@ mod tests {
         assert_eq!(answers[0].error.as_deref(), Some("spawn /a"));
         assert_eq!(answers[1].lines[0].best_move, "e2e4");
     }
-}
-
-/// `POST /api/engines/test`: the engine program to try.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EngineTest {
-    pub path: String,
-}
-
-/// `POST /api/engine/console/start`: absent or empty starts the first configured
-/// engine.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ConsoleStart {
-    #[serde(default)]
-    pub path: Option<String>,
-}
-
-/// The engine console after it started.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ConsoleStarted {
-    pub running: bool,
-    pub name: String,
-}
-
-/// `POST /api/engine/console/command`: one UCI line, and how long to collect
-/// the engine's answer (500 ms when absent).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ConsoleCommand {
-    pub command: String,
-    #[serde(default)]
-    pub wait_ms: Option<u64>,
-}
-
-/// The lines the engine printed after a console command.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ConsoleOutput {
-    pub output: Vec<String>,
-}
-
-/// One UCI option an engine declares.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EngineOptionInfo {
-    pub name: String,
-    pub kind: String,
-    pub default: Option<String>,
-    pub min: Option<String>,
-    pub max: Option<String>,
-}
-
-/// What `POST /api/engines/test` found: the engine's UCI identity and options,
-/// or why it did not start.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EngineInfo {
-    pub ok: bool,
-    pub name: String,
-    pub author: String,
-    pub options: Vec<EngineOptionInfo>,
-    pub error: Option<String>,
 }
