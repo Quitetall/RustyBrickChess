@@ -5,7 +5,7 @@ const { writeFileSync, readFileSync } = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
 
-withBrowser(async ({ evaluate, view, open, click, clickText, setField, screenshot, command }) => {
+withBrowser(async ({ clickSquare, evaluate, view, open, click, clickText, setField, screenshot, command }) => {
   const path = join(process.env.TMPDIR, "scheduled-engine");
   const real = execFileSync("which", ["stockfish"], { encoding: "utf8" }).trim();
   writeFileSync(path, `#!/usr/bin/env python3
@@ -104,9 +104,19 @@ with open(${JSON.stringify(path+".log")}, "a", buffering=1) as log:
   await stop(a); await stop(b); await idle();
   await open("workbench","analysis");
   await click('[data-analysis-view="detailed"]');
-  const before = goCount();
-  await clickText(".detailed-analysis button","Lines");
-  await waitFor(() => goCount()>before,"analysis did not start");
+  await waitFor(() => evaluate('document.querySelector(".fen-line code")?.textContent.includes(" w ")'), "board not initialized");
+  const lines = async () => {
+    const before = goCount();
+    await clickText(".detailed-analysis button", "Lines");
+    await waitFor(() => goCount() > before, "analysis did not start", 8000);
+  };
+  await lines();
+  await clickSquare(".recorded-board", "e2");
+  await clickSquare(".recorded-board", "e4");
+  await waitFor(() => evaluate('document.querySelector(".recorded-board .fen-line code")?.textContent.includes(" b ")'), "move failed");
+  await idle();
+  assert.match(trace(), /stop\nquit\n$/);
+  await lines();
   await click(".detailed-analysis .stop-search");
   await idle();
   assert.match(trace(), /stop\nquit\n$/);
