@@ -39,7 +39,7 @@ def tool_version(name, *args):
 def checks():
     """(group, label, ok, fix) rows. `fix` is shown only when the row is not ok."""
     pinned = re.search(r'channel = "([^"]+)"', (ROOT / "rust-toolchain.toml").read_text()).group(1)
-    # Inside the checkout rustc is the pinned toolchain; rustup installs it on first use.
+    # Inside the checkout rustc is the toolchain named there; rustup installs it on first use.
     rust = tool_version("rustc", "--version") if shutil.which("rustup") else ()
     python = sys.version_info[:2]
     leptos = tool_version("cargo-leptos", "--version")
@@ -50,8 +50,8 @@ def checks():
         (
             "Everyone",
             f"Rust {pinned} through rustup (rust-toolchain.toml)",
-            ".".join(map(str, rust)) == pinned,
-            "install rustup (https://rustup.rs); it fetches the pinned Rust on the first cargo command",
+            bool(rust) if pinned == "stable" else ".".join(map(str, rust)) == pinned,
+            "install rustup (https://rustup.rs); it fetches the toolchain on the first cargo command",
         ),
         (
             "Everyone",
