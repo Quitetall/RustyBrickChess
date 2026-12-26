@@ -296,6 +296,7 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Consola y herramientas de chat",
     ),
     ("position.summary", "Game summary", "Resumen de la partida"),
+    ("guide.finished", "Finish review", "Finalizar revisión"),
     ("guide.start", "Review key moves", "Revisar jugadas clave"),
     (
         "guide.progress",

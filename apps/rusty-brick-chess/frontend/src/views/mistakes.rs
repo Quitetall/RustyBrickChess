@@ -80,12 +80,14 @@ fn close_enough(best: f64, mine: f64) -> bool {
 }
 
 /// The winning chance, 0 to 100, of the side to move in an analysed position.
-fn mover_win(a: &api::EngineLine) -> f64 {
-    match a.mate {
-        Some(moves) => Eval::Mate(moves),
-        None => Eval::Cp(a.score_cp.unwrap_or(0)),
-    }
-    .win_percent()
+fn mover_win(a: &api::EngineLine) -> Option<f64> {
+    Some(
+        match a.mate {
+            Some(moves) => Eval::Mate(moves),
+            None => Eval::Cp(a.score_cp?),
+        }
+        .win_percent(),
+    )
 }
 
 /// The winning chance, 0 to 100, of the side that just moved, from the
@@ -103,7 +105,7 @@ fn mover_win_after(after: api::AnalyzeReply) -> Option<f64> {
         });
     }
     let reply = after.lines().ok()?.into_iter().next()?;
-    Some(100.0 - mover_win(&reply))
+    Some(100.0 - mover_win(&reply)?)
 }
 
 /// Whether the move that led from `root` to `after` is about as good as the
@@ -122,7 +124,7 @@ pub(super) async fn near_best(root: &str, after: &str, variant: &str) -> Option<
     ) else {
         return None;
     };
-    mover_win_after(after).map(|mine| close_enough(mover_win(&best), mine))
+    Some(close_enough(mover_win(&best)?, mover_win_after(after)?))
 }
 
 /// How the try at the open mistake is going.
@@ -396,6 +398,13 @@ mod tests {
             "the reply mates, so the move lost"
         );
         assert_eq!(mover_win_after(answer(Some("spawn /engine"))), None);
+        let mut unscored = answer(None);
+        unscored.engines[0].lines[0].mate = None;
+        assert_eq!(
+            mover_win_after(unscored),
+            None,
+            "No score must not count as a draw"
+        );
     }
 
     #[test]

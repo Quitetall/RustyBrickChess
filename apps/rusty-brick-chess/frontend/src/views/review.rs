@@ -26,11 +26,20 @@ use crate::views::ShellState;
 
 type Verdict = (GameReport, Vec<EvalRow>);
 
+#[derive(PartialEq, Eq, Hash)]
+struct ReportKey {
+    database: Option<String>,
+    id: i64,
+    depth: u32,
+    start: String,
+    variant: String,
+}
+
 thread_local! {
     /// Reviews already done this session, by game and depth: coming back to a
     /// review tab does not run the engine over the game again while its moves
     /// are unchanged.
-    static DONE: RefCell<HashMap<(i64, u32), Verdict>> = RefCell::new(HashMap::new());
+    static DONE: RefCell<HashMap<ReportKey, Verdict>> = RefCell::new(HashMap::new());
 }
 
 /// The game under review, replayed.
@@ -312,11 +321,22 @@ impl Review {
                     });
                 }
             });
+            let key = ReportKey {
+                database: self
+                    .ctx
+                    .library
+                    .db_list
+                    .with_untracked(|list| crate::model::open_database(list)),
+                id: self.id,
+                depth,
+                start: game.start_fen.clone(),
+                variant: game.variant.clone(),
+            };
             self.game.set(Some(Ok(game)));
             if plies == 0 {
                 return;
             }
-            let key = (self.id, depth);
+
             let done = DONE.with(|d| d.borrow().get(&key).cloned());
             if let Some(done) = done.filter(|(report, _)| made_for(report, &sans[..plies])) {
                 self.verdict.set(Ok(Some(done)));

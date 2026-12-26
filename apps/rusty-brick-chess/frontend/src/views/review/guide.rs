@@ -264,6 +264,21 @@ pub(super) fn feedback(rv: Review) -> impl IntoView {
     }
 }
 
+// Walk remaining mistakes in game order. Completed points are still
+// available from the overview and via the graph.
+fn next_moment(
+    moments: &[usize],
+    done: &std::collections::BTreeSet<usize>,
+    pos: usize,
+) -> Option<usize> {
+    let start = moments.partition_point(|&ply| ply < pos);
+    moments[start..]
+        .iter()
+        .chain(&moments[..start])
+        .copied()
+        .find(|p| !done.contains(p))
+        .or_else(|| moments.first().copied())
+}
 pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoView {
     let guide = rv.guide;
     move || {
@@ -272,16 +287,16 @@ pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoVie
         let active = guide.active.get();
         let pos = active.as_ref().map_or(rv.pos.get(), |a| a.drill.ply + 1);
         let attempt = active.clone().or_else(|| drill(rv, pos.checked_sub(1)?));
-        let next = moments
-            .iter()
-            .copied()
-            .find(|&ply| ply >= pos)
-            .or_else(|| moments.first().copied());
+        let next = guide
+            .completed
+            .with(|done| next_moment(&moments, done, pos));
         let done = guide
             .completed
             .with(|d| moments.iter().filter(|p| d.contains(*p)).count());
         let total = moments.len();
-        let label = if pos == 0 && total > 0 && done == 0 {
+        let label = if done == total && total > 0 && pos > 0 {
+            "guide.finished"
+        } else if pos == 0 && total > 0 && done == 0 {
             "guide.start"
         } else {
             "position.next"
@@ -300,7 +315,7 @@ pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoVie
                     }>{i18n::t(&lang,"position.retry")}</button>
                 })}
                 {next.map(|ply|view!{
-                    <button class="next-moment" on:click=move |_|rv.go(ply+1)>{i18n::t(&lang,label)}{crate::views::icons::icon("next")}</button>
+                    <button class="next-moment" on:click=move |_|{if done==total && pos>0{rv.go(0);pane.set("overview")}else{rv.go(ply+1)}}>{i18n::t(&lang,label)}{crate::views::icons::icon("next")}</button>
                 })}
             </div>
             <div class="guide-row">
@@ -364,5 +379,18 @@ pub(super) fn alternatives(rv: Review) -> impl IntoView {
             })}
             </section>
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_moment;
+    #[test]
+    fn the_tour_wraps_and_skips_solved_positions() {
+        let moments = [1, 3, 9];
+        let done = [3].into_iter().collect();
+        assert_eq!(next_moment(&moments, &done, 2), Some(9));
+        assert_eq!(next_moment(&moments, &done, 10), Some(1));
+        assert_eq!(next_moment(&[], &done, 0), None);
     }
 }
