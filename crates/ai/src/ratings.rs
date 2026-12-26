@@ -276,7 +276,8 @@ pub fn metrics(db: &rbc_db::Db) -> Result<Vec<ModelMetrics>> {
         entry.clean_plies += row.clean_plies;
     }
     for entry in by_model.values_mut() {
-        entry.legal_rate = (entry.plies > 0).then_some(entry.clean_plies as f64 / entry.plies as f64);
+        entry.legal_rate =
+            (entry.plies > 0).then_some(entry.clean_plies as f64 / entry.plies as f64);
     }
     Ok(by_model.into_values().collect())
 }
