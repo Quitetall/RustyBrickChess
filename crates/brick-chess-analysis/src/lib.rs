@@ -136,7 +136,7 @@ pub fn game_accuracy(white_win: &[f64], white_first: bool) -> (Option<f64>, Opti
         side.3 += 1;
     }
     let finish = |(sum, weights, inverse, n): (f64, f64, f64, usize)| {
-        (n > 0).then(|| (sum / weights + n as f64 / inverse) / 2.0)
+        (n > 0).then_some((sum / weights + n as f64 / inverse) / 2.0)
     };
     (finish(sides[0]), finish(sides[1]))
 }
