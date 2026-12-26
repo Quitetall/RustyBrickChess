@@ -1,7 +1,7 @@
 // Every legacy address remains reachable through one of twelve screen owners.
 const assert = require("node:assert/strict");
 const { withBrowser, waitFor } = require("./browser");
-withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) => {
+withBrowser(async ({view,open,destination,evaluate,click,screenshot,command,setField}) => {
   const seen = new Set();
   const screen = async name => {
     await waitFor(()=>evaluate(`document.querySelector("main").dataset.screen === "${name}"`),"wrong screen: "+name);
@@ -14,6 +14,7 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
     await destination(hub);
     await view(hub);
     await screen(hub);
+    if(hub==="workbench")assert.equal(await evaluate('document.querySelectorAll(".destination-grid .newtab-card").length'),6);
     await screenshot(hub);
   }
   await destination("play");
@@ -23,22 +24,25 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
   await click(".play-setup [data-screen-link=engines]");
   await view("engines");
   await screen("settings");
-  await click('[data-preference=".settings-providers"]');
+  await setField(".settings-jump",".settings-providers","change");
   await view("settings");
   await waitFor(()=>evaluate('document.querySelector(".settings-providers").getBoundingClientRect().top < innerHeight'),"provider settings off screen");
-  await click('[data-preference=".settings-card.general"]');
+  await setField(".settings-jump",".settings-card.general","change");
+  await setField(".settings-find","Syzygy");
+  await waitFor(()=>evaluate('document.querySelector(".settings-hits button")?.textContent==="Engines"'),"settings search did not find engine defaults");
+  await click(".settings-hits button");
   await screenshot("settings");
   const groups = ".preferences :is(.settings-card,.settings-mcp,.settings-providers,.home-profile)[open]";
   const count = () => evaluate(`document.querySelectorAll("${groups}").length`);
   await click(".preferences-actions button:last-child");
   assert.equal(await count(),0);
   await screenshot("settings-collapsed");
-  await click('[data-preference=".look"]');
+  await setField(".settings-jump",".look","change");
   await waitFor(()=>evaluate('document.querySelector(".settings-card.look").open'),"collapsed group did not reopen");
   assert.equal(await count(),1);
   await click(".preferences-actions button:first-child");
   assert.equal(await count(),8);
-  await click('[data-preference=".home-profile"]');
+  await setField(".settings-jump",".home-profile","change");
   await waitFor(()=>evaluate('document.querySelector(".preferences .home-profile")?.open && document.querySelector(".preferences #home-name").getBoundingClientRect().top < innerHeight'),"settings profile not reachable");
   for (const [tab,owner] of [["puzzles","trainer"],["openings","openings"],["study","study"],["practice","trainer"]]) {
     await open("train",tab);

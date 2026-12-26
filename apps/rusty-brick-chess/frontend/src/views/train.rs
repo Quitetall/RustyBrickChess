@@ -12,6 +12,7 @@ use leptos::prelude::*;
 pub struct Training {
     recent: RwSignal<Vec<Exercise>>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
+    pub mistake: RwSignal<Option<(i64, usize)>>,
     pub start_puzzle: RwSignal<Option<api::Puzzle>>,
     pub import_csv: RwSignal<bool>,
     pub review: RwSignal<Option<i64>>,
@@ -37,6 +38,7 @@ impl Training {
         Self {
             recent: RwSignal::new(Vec::new()),
             puzzle_source: RwSignal::new(None),
+            mistake: RwSignal::new(None),
             start_puzzle: RwSignal::new(None),
             import_csv: RwSignal::new(false),
             review: RwSignal::new(None),
@@ -53,6 +55,7 @@ impl Training {
     }
     pub fn clear(self, ctx: AppState) {
         self.puzzle_source.set(None);
+        self.mistake.set(None);
         self.start_puzzle.set(None);
         self.import_csv.set(false);
         self.read_study.set(false);
@@ -488,8 +491,13 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
         };
         let open=move |_|{
             if tab==Tab::Practice {go(Action::Guess);return}
-            if tab==Tab::Openings && data.with_untracked(|d|d.as_ref().is_some_and(|d|d.count>0)){
-                ctx.openings.opening_mode.set(OpeningMode::Repertoire);
+            if tab==Tab::Openings && let Some(id)=data.with_untracked(|d|d.as_ref()?.due.as_ref().map(|(rep,_)|rep.id)){
+                go(Action::Due(id));
+                return;
+            }
+            if tab==Tab::Study && data.with_untracked(|d|d.as_ref().is_some_and(|d|d.reading.is_some())){
+                go(Action::Read);
+                return;
             }
             handlers::switch_tab(ctx)(tab)
         };

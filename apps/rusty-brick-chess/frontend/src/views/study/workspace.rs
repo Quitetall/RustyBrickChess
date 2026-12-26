@@ -136,7 +136,10 @@ pub(super) fn inspector(page: Page) -> impl IntoView {
     view! {
         <div class="study-tabs">
             {[("lesson","study.lesson"),("moves","board.moves"),("engine","study.engine"),("assistant","nav.assistant")].into_iter().map(|(id,key)|view!{
-                <button data-study-tab=id aria-pressed=move ||(page.inspector.get()==id).to_string() on:click=move |_|page.inspector.set(id)>{t(key)}</button>
+                <button hidden=move ||id=="assistant" && !page.ctx.show_coach() data-study-tab=id aria-pressed=move ||(page.inspector.get()==id).to_string() on:click=move |_|{
+                    if id=="assistant"{conversation.set(true);}
+                    page.inspector.set(id);
+                }>{t(key)}</button>
             }).collect_view()}
         </div>
         {move ||conversation.get().then(||{

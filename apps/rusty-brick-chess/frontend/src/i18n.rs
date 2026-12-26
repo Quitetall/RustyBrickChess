@@ -8,6 +8,40 @@
 pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
+    (
+        "coach.visible",
+        "Show Coach and chats",
+        "Mostrar entrenador y chats",
+    ),
+    (
+        "coach.advanced",
+        "Conversation tools",
+        "Herramientas de conversación",
+    ),
+    (
+        "coach.models",
+        "Chat and vision models",
+        "Modelos de chat y visión",
+    ),
+    (
+        "trainer.schedule",
+        "Scheduling details",
+        "Detalles del repaso",
+    ),
+    (
+        "bench.shortcuts",
+        "Related tools",
+        "Herramientas relacionadas",
+    ),
+    ("settings.jump", "Go to category", "Ir a categoría"),
+    ("settings.find", "Search settings", "Buscar ajustes"),
+    (
+        "settings.none",
+        "No matching settings",
+        "No se encontraron ajustes",
+    ),
+    ("settings.manage", "Manage engines", "Gestionar motores"),
+    ("library.insights", "Insights", "Estadísticas"),
     ("position.snapshot", "Position", "Posición"),
     (
         "position.analyze",
@@ -1204,11 +1238,6 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "settings.group_access",
         "Accessibility and keys",
         "Accesibilidad y teclas",
-    ),
-    (
-        "settings.group_engine",
-        "Engines and models",
-        "Motores y modelos",
     ),
     ("settings.language", "Language", "Idioma"),
     ("settings.engines", "Engines", "Motores"),

@@ -464,10 +464,17 @@ impl Mine {
             hint: RwSignal::new(false),
         };
         fetch_you(ctx, tasks, you);
-        // The first unsolved one, once they arrive.
+        // Resolve the Home selection against the current player's unsolved list.
+        let requested = ctx.training.mistake.get_untracked();
+        ctx.training.mistake.set(None);
         Effect::new(move |_| {
             if mine.solver.current.with_untracked(Option::is_none)
-                && let Some(first) = left.with(|l| l.first().cloned())
+                && let Some(first) = left.with(|l| {
+                    l.iter()
+                        .find(|m| Some((m.game_id, m.ply)) == requested)
+                        .or_else(|| l.first())
+                        .cloned()
+                })
             {
                 mine.start(first);
             }

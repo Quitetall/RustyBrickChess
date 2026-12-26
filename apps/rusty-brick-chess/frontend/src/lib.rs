@@ -729,7 +729,7 @@ pub fn App() -> impl IntoView {
                 </div>
                 <div class="drawer-switch">
                     {[("boards","boards.label"),("chats","coach.chats")].into_iter().map(|(id,key)|view!{
-                        <button data-drawer-tab=id aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
+                        <button hidden=move ||id=="chats" && !state.show_coach() data-drawer-tab=id aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
                     }).collect_view()}
                 </div>
                 {move ||(drawer.get()=="chats").then(||views::assistant::drawer(state))}

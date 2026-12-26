@@ -16,6 +16,7 @@ pub(super) fn dock(ctx: AppState) -> impl IntoView {
                 <div class="dock-head">
                     <div class="dock-tabs">
                         <button
+                            hidden=move ||!ctx.show_coach() || !ctx.settings.chat_model_configured()
                             class=if kind == Dock::Chat { "dock-tab active" } else { "dock-tab" }
                             on:click=move |_| dock.set(Some(Dock::Chat))
                         >

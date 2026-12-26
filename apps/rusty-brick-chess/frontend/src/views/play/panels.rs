@@ -385,7 +385,7 @@ pub(super) fn result_panel(play: Play, payload: MatchView) -> impl IntoView {
             <div class="coach-tabs">
                 <button aria-pressed=move ||(!coach.get()&&!moves_only.get()).to_string() on:click=move |_|{coach.set(false);moves_only.set(false)}>{t("coach.results")}</button>
                 <button class="result-moves" aria-pressed=move ||moves_only.get().to_string() on:click=move |_|{coach.set(false);moves_only.set(true)}>{t("board.moves")}</button>
-                <button class="coach-launch" aria-pressed=move ||coach.get().to_string() on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};moves_only.set(false);coach.set(true)}>{icon("assistant")}{t("review.coach")}</button>
+                <button class="coach-launch" hidden=move ||!play.ctx.show_coach() aria-pressed=move ||coach.get().to_string() on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};moves_only.set(false);coach.set(true)}>{icon("assistant")}{t("review.coach")}</button>
             </div>
             {move ||mounted.get().then(||crate::views::assistant::panel(play.ctx,format!("match:{}",game.with_value(|g|g.id.clone())),
                 Signal::derive(move ||game.with_value(|g|super::board::shown_fen(g,play.replay_ply.get()))),

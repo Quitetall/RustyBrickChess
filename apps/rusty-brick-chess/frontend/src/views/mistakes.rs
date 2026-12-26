@@ -283,6 +283,7 @@ impl Solver {
     }
 
     /// Put the mistake away, back to the list.
+    #[cfg(test)]
     pub(crate) fn close(self) {
         self.check.cancel();
         self.current.set(None);

@@ -219,42 +219,45 @@ pub fn assistant(ctx: AppState) -> impl IntoView {
     };
 
     view! {
-        <section class="analysis assistant-page" data-layout="board"
-            on:keydown=move |ev| { if ev.key()=="Escape" { close_menu(); } }
-            on:click=move |ev| {
-                use wasm_bindgen::JsCast;
-                if let Some(target) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-                    && (target.closest("details[name=assistant-menu]").ok().flatten().is_none()
-                        || target.closest(".dock-tab, .attach-fen, .attach-pgn, .composer-knightlm, .composer-regenerate").ok().flatten().is_some())
-                { close_menu(); }
-            }
-        >
+            <section class="analysis assistant-page" data-layout="board"
+                on:keydown=move |ev| { if ev.key()=="Escape" { close_menu(); } }
+                on:click=move |ev| {
+                    use wasm_bindgen::JsCast;
+                    if let Some(target) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                        && (target.closest("details[name=assistant-menu]").ok().flatten().is_none()
+                            || target.closest(".dock-tab, .attach-fen, .attach-pgn, .composer-knightlm, .composer-regenerate").ok().flatten().is_some())
+                    { close_menu(); }
+                }
+            >
 
-            {crate::views::layouts::board("board-pane","engine-pane assistant-chat",view!{
-                <span id="assistant-board-heading" class="sr-only">{move || i18n::t(&language.get(),"assistant.board")}</span>
-                <div class="assistant-board-label">
-                    <span class="muted assistant-target">
-                        {move || match target_board.get() {
-                            Some(board) => i18n::tf(&language.get(), "assistant.target", &[("title", board.title)]),
-                            None => i18n::t(&language.get(), "assistant.no_target").to_owned(),
-                        }}
-                    </span>
-                </div>
-                <Board pgn=board_pgn read_only=true />
-            },view!{
-                <div class="chat-header">
-                    {rail::rail(chat,ctx)}
-                    <span id="assistant-chat-heading" class="chat-title">{move || selected_title()}</span>
-                </div>
-                {transcript::transcript(chat, turn, inspector,context)}
-                <div class="chat-tools-row">
-                    {approvals::toggle(approvals, language)}
-                    {inspector::buttons(inspector, chat)}
-                </div>
-                {approvals::queue(approvals, chat)}
-                {inspector::panel(inspector, language)}
-                {composer::composer(chat, turn, ctx,context)}
-            })}
-        </section>
-    }
+                {crate::views::layouts::board("board-pane","engine-pane assistant-chat",view!{
+                    <span id="assistant-board-heading" class="sr-only">{move || i18n::t(&language.get(),"assistant.board")}</span>
+                    <div class="assistant-board-label">
+                        <span class="muted assistant-target">
+                            {move || match target_board.get() {
+                                Some(board) => i18n::tf(&language.get(), "assistant.target", &[("title", board.title)]),
+                                None => i18n::t(&language.get(), "assistant.no_target").to_owned(),
+                            }}
+                        </span>
+                    </div>
+                    <Board pgn=board_pgn read_only=true />
+                },view!{
+                    <div class="chat-header">
+                        {rail::rail(chat,ctx)}
+                        <span id="assistant-chat-heading" class="chat-title">{move || selected_title()}</span>
+                    </div>
+                    {transcript::transcript(chat, turn, inspector,context)}
+                    <details class="conversation-tools" prop:open=move ||ctx.assistant.pending_approvals.with(|items|!items.is_empty())>
+                        <summary>{move ||crate::i18n::t(&language.get(),"coach.advanced")}</summary>
+                        <div class="chat-tools-row">
+                        {approvals::toggle(approvals, language)}
+                        {inspector::buttons(inspector, chat)}
+                    </div>
+    </details>
+                    {approvals::queue(approvals, chat)}
+                    {inspector::panel(inspector, language)}
+                    {composer::composer(chat, turn, ctx,context)}
+                })}
+            </section>
+        }
 }

@@ -97,14 +97,15 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
             {super::layouts::advanced(board::column(ctx,preview),view!{
                 {mode_bar(ctx,move ||Some(is_detailed(ctx)),move |detailed|{
                     coach_open.set(false);
+                    ctx.dock.dock.set(None);
                     select_mode(detailed);
                 },move ||ctx.analysis.selected_game_id.get(),move ||{
                     if let Some(id)=ctx.analysis.selected_game_id.get_untracked(){
                         reviewing.set(Some((ctx.shell.active_ws.get_untracked(),id)));
                     }
                 })}
-                <button class="coach-launch" aria-pressed=move ||coach_open.get().to_string()
-                    on:click=move |_|{if !mounted.get_untracked(){mounted.set(true);};coach_open.update(|v|*v = !*v)}>
+                <button class="coach-launch" hidden=move ||!ctx.show_coach() aria-pressed=move ||coach_open.get().to_string()
+                    on:click=move |_|{ctx.dock.dock.set(None);if !mounted.get_untracked(){mounted.set(true);};coach_open.update(|v|*v = !*v)}>
                     {super::icons::icon("assistant")}{move ||i18n::t(&language.get(),"review.coach")}
                 </button>
                 {move ||{
@@ -112,6 +113,10 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                     let scope=ctx.analysis.selected_game_id.get().map_or_else(||format!("analysis:{}",ctx.shell.active_ws.get()),|id|format!("game:{id}"));
                     Some(super::assistant::panel(ctx,scope,Signal::derive(move ||ctx.analysis.fen.get()),Signal::derive(move ||ctx.analysis.selected_pgn.get())))
                 }}
+                <button class="coach-tools" hidden=move ||!coach_open.get() || !is_detailed(ctx) || !ctx.settings.chat_model_configured()
+                    on:click=move |_|{coach_open.set(false);ctx.dock.dock.set(Some(crate::model::Dock::Chat));}>
+                    {move ||i18n::t(&language.get(),"coach.quick")}
+                </button>
                 {simple(ctx,preview)}
                 <div class="simple-switch" hidden=move ||is_detailed(ctx)>
                     <button aria-pressed=move ||(!simple_explorer.get()).to_string() on:click=move |_|simple_explorer.set(false)>{move ||i18n::t(&language.get(),"board.moves")}</button>

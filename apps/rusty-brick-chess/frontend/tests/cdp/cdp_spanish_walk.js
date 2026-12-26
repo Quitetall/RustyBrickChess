@@ -65,8 +65,10 @@ withBrowser(async ({ command, evaluate, click, setField, destination, view, open
     await destination("home");
     await view("home");
     await reads(".home .table .row.head", ["Blancas", "Negras", "Resultado"], ["White", "Black", "Result"]);
-    await evaluate('document.querySelector(".home details").open = true');
-    const profileSelect = `.home details select:has(option[value="${player}"])`;
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
+    const profileSelect = `.home-profile select:has(option[value="${player}"])`;
     await waitFor(() => evaluate(`!!document.querySelector(${JSON.stringify(profileSelect)})`), "the profile list lacks the fixture player");
     await reads(`${profileSelect} option[value="${player}"]`, ["1 partida"], ["games"]);
     await setField(profileSelect, player, "change");

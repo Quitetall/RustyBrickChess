@@ -3,6 +3,15 @@ const assert = require("node:assert/strict");
 const {withBrowser,waitFor} = require("./browser");
 withBrowser(async ({base,view,open,destination,click,evaluate,setField,screenshot,command})=>{
   await view("home");
+  await destination("workbench"); await view("workbench");
+  assert.equal(await evaluate('document.querySelectorAll(".destination-grid button").length'),6);
+  assert.ok(await evaluate('document.querySelector("[data-open-view=assistant]").hidden'),"unconfigured Coach is visible");
+  await destination("settings"); await view("settings");
+  await click(".coach-enabled");
+  await destination("workbench");await view("workbench");
+  assert.ok(await evaluate('!document.querySelector("[data-open-view=assistant]").hidden'));
+  await destination("settings");await view("settings");await click(".coach-enabled");
+  await destination("home");await view("home");
   const visible = selector => evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`);
   const press = async selector=>{
     await waitFor(()=>visible(selector),"not visible: "+selector);

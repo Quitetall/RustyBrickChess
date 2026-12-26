@@ -72,6 +72,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(()=>evaluate('document.activeElement.classList.contains("ws-name") && document.activeElement.textContent === "Keyboard workspace"'),"workspace rename did not restore focus");
   await destination("settings");
   await view("settings");
+  await activate(".manage-engines"); await view("engines");
   await setField('input[placeholder="Engine name"]',"Keyboard fixture");
   await setField('input[placeholder="/path/to/engine"]',"/fixture-missing-engine");
   await clickText(".settings-form button","Add engine");
@@ -82,6 +83,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(()=>evaluate('!document.querySelector(".engine-dialog") && !!document.activeElement.closest(".engine-row")'),"engine dialog did not close and restore focus");
 
   // Keys rebound in Settings hold on every board, not only Analysis.
+  await destination("settings");await view("settings");
   const flipKey = ".keybinds label:nth-child(5) input";
   await setField(flipKey, "x", "change");
   await open("train", "openings");

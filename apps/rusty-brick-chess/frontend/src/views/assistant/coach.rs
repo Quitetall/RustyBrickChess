@@ -344,18 +344,21 @@ pub fn panel(
     let approvals = Approvals::new(chat, ctx.assistant);
     let turn = Turn::new(chat, inspector, approvals, draft);
     view! {
-        <div class="assistant-chat embedded-coach">
-            <div class="chat-header">
-                <strong class="chat-title">{move ||i18n::t(&language.get(),"review.coach")}</strong>
-                {rail::rail(chat,ctx)}
+            <div class="assistant-chat embedded-coach">
+                <div class="chat-header">
+                    <strong class="chat-title">{move ||i18n::t(&language.get(),"review.coach")}</strong>
+                    {rail::rail(chat,ctx)}
+                </div>
+                {transcript::transcript(chat,turn,inspector,context)}
+                <details class="conversation-tools" prop:open=move ||ctx.assistant.pending_approvals.with(|items|!items.is_empty())>
+                        <summary>{move ||crate::i18n::t(&language.get(),"coach.advanced")}</summary>
+                        <div class="chat-tools-row">{approvals::toggle(approvals,language)}{inspector::buttons(inspector,chat)}</div>
+    </details>
+                {approvals::queue(approvals,chat)}
+                {inspector::panel(inspector,language)}
+                {composer::composer(chat,turn,ctx,context)}
             </div>
-            {transcript::transcript(chat,turn,inspector,context)}
-            <div class="chat-tools-row">{approvals::toggle(approvals,language)}{inspector::buttons(inspector,chat)}</div>
-            {approvals::queue(approvals,chat)}
-            {inspector::panel(inspector,language)}
-            {composer::composer(chat,turn,ctx,context)}
-        </div>
-    }
+        }
 }
 
 pub fn drawer(ctx: AppState) -> impl IntoView {

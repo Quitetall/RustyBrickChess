@@ -57,6 +57,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
     // The game under the pointer (or focus): its last position and what to do
     // with it. The first game until you point at another.
     let picked = RwSignal::new(None::<api::Game>);
+    let mode = RwSignal::new("games");
     let import_tools = NodeRef::<leptos::html::Details>::new();
     let manage_tools = NodeRef::<leptos::html::Details>::new();
     let reveal = move |target: NodeRef<leptos::html::Details>| {
@@ -134,6 +135,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 // Search sits in the Library's own header, as in the mockup.
                 <form class="lib-search" role="search" on:submit=move |ev| {
                     ev.prevent_default();
+                    mode.set("games");
                     reload();
                 }>
                     <input
@@ -158,6 +160,11 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <button data-library-tools="manage" on:click=move |_|reveal(manage_tools)>{move ||i18n::t(&language.get(),"db.manage_section")}</button>
             </div>
             <div class="row-btns lib-links">
+                { [("games","db.games"),("players","db.players"),("events","db.events")].into_iter().map(|(id,key)|view!{
+                    <button data-library-mode=id aria-pressed=move ||(mode.get()==id).to_string() on:click=move |_|mode.set(id)>{move ||i18n::t(&language.get(),key)}</button>
+                }).collect_view()}
+                <button data-library-mode="insights" on:click=move |_|crate::handlers::switch_tab(ctx)(Tab::Stats)>{move ||i18n::t(&language.get(),"library.insights")}</button>
+                <details class="library-related"><summary>{move ||i18n::t(&language.get(),"bench.shortcuts")}</summary>
                 <button on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Study)>
                     {move || i18n::t(&language.get(), "study.studies")}
                 </button>
@@ -168,11 +175,9 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <button on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Compare)>
                     {move || i18n::t(&language.get(), "nav.compare")}
                 </button>
-                <button on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Stats)>
-                    {move || i18n::t(&language.get(), "db.statistics")}
-                </button>
+                </details>
             </div>
-            <div class="lib-main">
+            <div class="lib-main" hidden=move ||mode.get()!="games">
             <div class="lib-list">
             // Filters and position search: there when wanted, folded otherwise.
             <details class="lib-filters" open=!position_fen.get_untracked().is_empty()>
@@ -374,6 +379,60 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </div>
             {preview}
             </div>
+            <div class="catalog-row" hidden=move ||mode.get()=="games">
+                <div class="catalog" hidden=move ||mode.get()!="players">
+                    <div class="panel-sub">{move || i18n::t(&language.get(), "db.players")}</div>
+                    {move || {
+                        players
+                            .get()
+                            .into_iter()
+
+                            .map(|p| {
+                                let name = p.name.clone();
+                                view! {
+                                    <button
+                                        class="link"
+                                        on:click=move |_| {
+                                            query.set(name.clone());
+                                            mode.set("games");
+                                            reload();
+                                        }
+                                    >
+                                        {format!("{} ({})", p.name, p.games)}
+                                    </button>
+                                }
+                            })
+                            .collect_view()
+                    }}
+                </div>
+                <div class="catalog" hidden=move ||mode.get()!="events">
+                    <div class="panel-sub">{move || i18n::t(&language.get(), "db.events")}</div>
+                    {move || {
+                        events
+                            .get()
+                            .into_iter()
+
+                            .map(|e| {
+                                let name = e.name.clone();
+                                let games = e.games;
+                                let clicked = name.clone();
+                                view! {
+                                    <button
+                                        class="link"
+                                        on:click=move |_| {
+                                            event_filter.set(Some(clicked.clone()));
+                                            mode.set("games");
+                                            reload();
+                                        }
+                                    >
+                                        {format!("{name} ({games})")}
+                                    </button>
+                                }
+                            })
+                            .collect_view()
+                    }}
+                </div>
+            </div>
             <details class="lib-tools" node_ref=import_tools>
                 <summary>{move || i18n::t(&language.get(), "db.import_games")}</summary>
             <div class="import">
@@ -545,58 +604,6 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <button on:click=delete_collection>{move || i18n::t(&language.get(), "common.delete")}</button>
             </div>
             </details>
-            <div class="catalog-row">
-                <div class="catalog">
-                    <div class="panel-sub">{move || i18n::t(&language.get(), "db.players")}</div>
-                    {move || {
-                        players
-                            .get()
-                            .into_iter()
-                            .take(8)
-                            .map(|p| {
-                                let name = p.name.clone();
-                                view! {
-                                    <button
-                                        class="link"
-                                        on:click=move |_| {
-                                            query.set(name.clone());
-                                            reload();
-                                        }
-                                    >
-                                        {format!("{} ({})", p.name, p.games)}
-                                    </button>
-                                }
-                            })
-                            .collect_view()
-                    }}
-                </div>
-                <div class="catalog">
-                    <div class="panel-sub">{move || i18n::t(&language.get(), "db.events")}</div>
-                    {move || {
-                        events
-                            .get()
-                            .into_iter()
-                            .take(8)
-                            .map(|e| {
-                                let name = e.name.clone();
-                                let games = e.games;
-                                let clicked = name.clone();
-                                view! {
-                                    <button
-                                        class="link"
-                                        on:click=move |_| {
-                                            event_filter.set(Some(clicked.clone()));
-                                            reload();
-                                        }
-                                    >
-                                        {format!("{name} ({games})")}
-                                    </button>
-                                }
-                            })
-                            .collect_view()
-                    }}
-                </div>
-            </div>
     })
     .into_any()
 }

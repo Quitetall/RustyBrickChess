@@ -44,6 +44,7 @@ withBrowser(async ({command, evaluate, click, setField, view, open, destination,
   })()`);
   assert.ok(seeded);
   await open("train","study");
+  if(!await visible(".study-row")) await click(".study-picker > summary");
   await waitFor(()=>visible(".study-row"),"study missing");
   await click(".study-row");
   await waitFor(()=>visible('[data-move-index="5"]'),"moves missing");
@@ -102,6 +103,7 @@ withBrowser(async ({command, evaluate, click, setField, view, open, destination,
   await waitFor(()=>evaluate('document.querySelector(".study-tools p").textContent.includes("·")'),"engine result missing");
   await screenshot("engine");
   await click('[data-study-tab="assistant"]');
+  await click(".study-conversation-toggle");
   await evaluate(`(() => {
     const original = window.fetch.bind(window);
     window.fetch = async (...args) => {

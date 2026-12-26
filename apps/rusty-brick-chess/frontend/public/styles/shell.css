@@ -1927,3 +1927,47 @@ kbd {
 @media(min-width:1330px) {
  .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .analysis-variations .tree {max-height:60dvh}
 }
+
+/* Post-parity hubs, mode switches and search. */
+.bench-links,.settings-hits {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+.bench-links {border-top:1px solid var(--line);margin-top:1rem;padding-top:.85rem}
+.bench-links button,.lib-links [data-library-mode] {background:transparent;border-color:transparent;color:var(--ink-2);padding:.55rem .8rem}
+.bench-links button:hover,.lib-links [aria-pressed=true] {background:var(--raised);color:var(--ink);box-shadow:inset 0 -2px var(--live)}
+.main .destination-grid .newtab-card {min-width:0;overflow-wrap:anywhere}
+.home-heading .home-title {min-width:0;overflow-wrap:anywhere}
+.home-hero-game .home-acc {display:flex;gap:1rem;margin:.4rem 0}
+.home-hero-game .home-acc div {display:flex;gap:.4rem;align-items:baseline}
+.home-hero-game .home-acc dd {margin:0}
+.main :is(.lib-main,.catalog-row,.catalog,.coach-launch,.coach-tools,.review-tab,[data-study-tab],[data-open-view])[hidden],
+.workspace-drawer [data-drawer-tab][hidden] {display:none!important}
+.main .trainer-layout,.main .settings-jump,.main .settings-find {min-width:0;max-width:100%;padding:.55rem .7rem;border:1px solid var(--line);border-radius:var(--radius-s);color:var(--ink);background:var(--bg);font:inherit}
+.main .trainer-layout {flex:1;font-size:.86rem}
+.schedule-details,.conversation-tools {font-size:.85rem;color:var(--muted);flex:none}
+:is(.schedule-details,.conversation-tools,.study-picker,.library-related) summary {cursor:pointer;padding:.45rem 0;font-weight:600}
+.study-index .study-picker {flex:none;padding:.6rem .8rem}
+.study-picker > summary {overflow-wrap:anywhere;color:var(--ink)}
+.study-picker .study-list {max-height:40dvh;padding:.6rem 0 0;border:0}
+.study-picker[open] .study-list:only-child {max-height:none}
+.split-workspace:not([data-study-mode=edit]) :is(.chapter-manage,.study-title,.study-lifecycle) {display:none}
+.study-modes [data-mode=edit] {order:3}
+.library .catalog-row {display:block;margin-top:.9rem}
+.library .catalog {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(14rem,100%),1fr));gap:.35rem;max-height:54dvh;overflow:auto}
+.library .catalog .panel-sub {grid-column:1/-1}
+.library .catalog button {text-align:left;white-space:normal;overflow-wrap:anywhere}
+.library-related {margin-inline-start:auto;font-size:.86rem;color:var(--muted)}
+.library-related[open] {width:100%;display:flex;flex-wrap:wrap}
+.preferences .settings-find {flex:2 1 14rem}
+.preferences .settings-jump {flex:1 1 11rem}
+.settings-hits {flex-basis:100%}
+.engine-registry,.optional-models[open]::details-content {display:flex;flex-direction:column;gap:.8rem;min-width:0}
+.engine-registry .engine-name,.optional-models {overflow-wrap:anywhere}
+.preferences .manage-engines {align-self:flex-start}
+@media(max-width:760px) {
+ .home .home-recent {min-width:0;overflow:auto}
+ .library-related {margin:0}
+ .preferences .section-links {align-items:stretch}
+ .preferences :is(.engine-row,.row-btns,.engine-fields,.settings-row) {flex-wrap:wrap}
+ .preferences :is(label,input,select,.engine-fields) {min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .main .preferences .settings-card,.main .preferences .home-profile {padding:.75rem}
+ .bench-links button {flex:1 1 42%}
+}

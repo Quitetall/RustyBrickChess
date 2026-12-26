@@ -46,6 +46,7 @@ withBrowser(async ({ command, evaluate, clickText, destination, setField, view, 
   await destination("settings");
   await view("settings");
   await setField('select:has(option[value="es"])', "es", "change");
+  await clickText(".manage-engines","Gestionar motores");await view("engines");
   await clickText(".engine-row:nth-child(2) button", "Configurar");
   const options = {Hash:"32",Threads:"2",MultiPV:"3","Skill Level":"12",UCI_Elo:"1600",SyzygyPath:process.env.TMPDIR};
   for (const [index, value] of Object.values(options).entries()) {
@@ -59,7 +60,9 @@ withBrowser(async ({ command, evaluate, clickText, destination, setField, view, 
       Object.entries(options).every(([key,value]) => entry.options[key] === value);
   }, "translated engine controls did not persist canonical UCI options");
   await clickText(".engine-dialog button", "Cerrar");
+  await destination("settings");await view("settings");
   await setField('select:has(option[value="es"])', "en", "change");
+  await open("workbench","engines");
   await clickText(".engine-row:nth-child(2) button", "Use");
   await waitFor(async () => (await config()).engine_path === engine, "selected engine did not become active");
   await setField(defaultPath, engine);
@@ -80,10 +83,11 @@ withBrowser(async ({ command, evaluate, clickText, destination, setField, view, 
   await waitFor(() => evaluate('!!document.querySelector(".simple-analysis p")?.textContent'), "selected engine did not produce a suggestion");
   await destination("settings");
   await view("settings");
+  await open("workbench","engines");
   await clickText(".engine-row:nth-child(1) button", "Remove");
   await waitFor(async () => (await config()).engines.map(entry => entry.name).join(",") === "Configured fixture", "wrong engine removed");
   await command("Page.reload");
-  await view("settings");
+  await view("engines");
   await waitFor(() => evaluate('document.querySelectorAll(".engine-row").length === 1 && document.querySelector(".engine-name.active")?.textContent.includes("Configured fixture")'), "engine selection did not survive reload");
   console.log("RBC_ENGINE_SETTINGS_PASS");
 }).catch(error => {

@@ -56,16 +56,53 @@ pub fn settings(ctx: AppState, engines: bool, body: impl IntoView) -> impl IntoV
         (".home-profile", "home.profile_settings"),
         (".settings-mcp", "settings.mcp"),
     ];
+    let language = ctx.settings.language;
+    let term = RwSignal::new(String::new());
+    let find = move || {
+        let q = term.get().trim().to_lowercase();
+        sections
+            .into_iter()
+            .filter(move |(selector, key)| {
+                !q.is_empty()
+                    && (i18n::t(&language.get(), key).to_lowercase().contains(&q)
+                        || document()
+                            .query_selector(&format!(".preferences {selector}"))
+                            .ok()
+                            .flatten()
+                            .and_then(|el| el.text_content())
+                            .is_some_and(|text| text.to_lowercase().contains(&q)))
+            })
+            .collect::<Vec<_>>()
+    };
+    let jump = move |target| {
+        term.set(String::new());
+        super::settings::open_section(ctx, target);
+    };
     view! {
         <section class="panel preferences" data-layout="settings">
-            <div class="section-links" role="group" aria-label=move || i18n::t(&ctx.settings.language.get(),"nav.settings")>
-                {sections.into_iter().map(|(target,label)| view!{
-                    <button type="button" data-preference=target
-                        on:click=move |_| super::settings::open_section(ctx,target)>
-                        {move || i18n::t(&ctx.settings.language.get(),label)}
-                    </button>
-                }).collect_view()}
+            <div class="section-links" role="group" aria-label=move || i18n::t(&language.get(),"nav.settings")>
+                {(!engines).then(||view!{
+                    <input class="settings-find" type="search" aria-label=move ||i18n::t(&language.get(),"settings.find")
+                        placeholder=move ||i18n::t(&language.get(),"settings.find") prop:value=move ||term.get()
+                        on:input=move |ev|term.set(event_target_value(&ev))
+                        on:keydown=move |ev|if ev.key()=="Enter" && let Some((target,_))=find().first(){jump(*target)} />
+                })}
+                <select class="settings-jump" aria-label=move ||i18n::t(&language.get(),"settings.jump") on:change=move |ev|{
+                    let field=event_target::<web_sys::HtmlSelectElement>(&ev);
+                    if let Some((target,_))=sections.into_iter().find(|(id,_)|*id==field.value()){jump(target);}
+                    field.set_value("");
+                }>
+                    <option value="">{move ||i18n::t(&language.get(),"settings.jump")}</option>
+                    {sections.into_iter().map(|(target,label)|view!{<option value=target>{move ||i18n::t(&language.get(),label)}</option>}).collect_view()}
+                </select>
                 {engines.then(|| link(ctx,Tab::Settings,"nav.settings"))}
+                {move || (!term.get().trim().is_empty()).then(||{
+                    let matches=find();
+                    view!{<div class="settings-hits" role="status">
+                        {matches.is_empty().then(||i18n::t(&language.get(),"settings.none"))}
+                        {matches.into_iter().map(|(target,key)|view!{<button type="button" on:click=move |_|jump(target)>{i18n::t(&language.get(),key)}</button>}).collect_view()}
+                    </div>}
+                })}
             </div>
             {(!engines).then(||view!{
                 <div class="preferences-actions">

@@ -453,6 +453,16 @@ pub fn settings(ctx: AppState) -> impl IntoView {
 
                 <details open class="settings-providers">
                     <summary><h3>{move || i18n::t(&language.get(), "settings.providers")}</h3></summary>
+                    <div class="row-btns">
+                        <label><input type="checkbox" class="coach-enabled" prop:checked=move ||ctx.show_coach()
+                            on:change=move |ev|{
+                                let enabled=event_target_checked(&ev);
+                                ctx.assistant.visible.set(Some(enabled));
+                                crate::store::set_json("rbc.coach.visible",&enabled);
+                                if !enabled && ctx.assistant.drawer.get_untracked()=="chats"{ctx.assistant.drawer.set("");}
+                            }/>{move ||i18n::t(&language.get(),"coach.visible")}</label>
+                        {super::layouts::link(ctx,crate::model::Tab::Assistant,"nav.assistant")}
+                    </div>
                     <div class="muted">
                         {move || i18n::t(&language.get(), "settings.providers_hint")}
                     </div>
@@ -642,7 +652,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                     <div class="status">{move || provider_status.get()}</div>
                     <div class="status">{move || if provider_busy.get() > 0 { i18n::t(&language.get(), "settings.testing") } else { "" }}</div>
                 </details>
-                {super::home::profile_panel(ctx,tasks,true)}
+                {super::home::profile_panel(ctx,tasks)}
                 {mcp_settings(language, tasks)}
     })
     .into_any()
@@ -843,6 +853,12 @@ pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
             if list.tag_name() == "DETAILS" {
                 let _ = list.set_attribute("open", "");
             }
+            if let Ok(Some(summary)) = list.query_selector("summary") {
+                use wasm_bindgen::JsCast;
+                if let Some(el) = summary.dyn_ref::<web_sys::HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
             list.scroll_into_view();
         }
     });
@@ -852,6 +868,7 @@ pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
 /// its dialog, test and Add row, and the vision model. Settings shows it among
 /// the other cards and the Engines page shows it alone.
 pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
+    let manager = ctx.shell.tab.get_untracked() == crate::model::Tab::Engines;
     let SettingsState {
         engine_dialog,
         engine_test,
@@ -916,7 +933,8 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
 
     view! {
         <details open class="settings-card engine">
-            <summary><h3>{move || i18n::t(&language.get(), "settings.group_engine")}</h3></summary>
+            <summary><h3>{move || i18n::t(&language.get(), "settings.engines")}</h3></summary>
+            {if manager {view!{<div class="engine-registry">
             <div class="engine-list">
                 {move || {
                     engines
@@ -1006,6 +1024,9 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 }>{move || i18n::t(&language.get(), "practice.match")}</button>
                 <button class="manage-models" on:click=move |_| open_providers(ctx)>{move || i18n::t(&language.get(), "settings.manage_models")}</button>
             </div>
+            </div>}.into_any()}else{view!{
+                <button class="manage-engines" on:click=move |_|crate::handlers::switch_tab(ctx)(crate::model::Tab::Engines)>{move ||i18n::t(&language.get(),"settings.manage")}</button>
+            }.into_any()}}
             <div class="panel-sub">{move || i18n::t(&language.get(), "settings.defaults")}</div>
             <label>
                 {move || i18n::t(&language.get(), "settings.engine_binary")}
@@ -1021,15 +1042,6 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     {i18n::t(&language.get(), "settings.no_engine")}
                 </p>
             })}
-            <label>
-                {move || i18n::t(&language.get(), "settings.model_url")}
-                <input
-                    type="text"
-                    placeholder="http://127.0.0.1:8000/v1/chat"
-                    prop:value=move || settings_model.get()
-                    on:input=move |ev| settings_model.set(event_target_value(&ev))
-                />
-            </label>
             <label>
                 {move || i18n::t(&language.get(), "settings.depth")}
                 <input
@@ -1197,6 +1209,17 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     on:input=move |ev| settings_variant_engine.set(event_target_value(&ev))
                 />
             </label>
+            {(!manager).then(||view!{<details class="optional-models">
+                <summary>{move || i18n::t(&language.get(), "coach.models")}</summary>
+            <label>
+                {move || i18n::t(&language.get(), "settings.model_url")}
+                <input
+                    type="text"
+                    placeholder="http://127.0.0.1:8000/v1/chat"
+                    prop:value=move || settings_model.get()
+                    on:input=move |ev| settings_model.set(event_target_value(&ev))
+                />
+            </label>
             <div class="panel-sub vision-settings">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
             {move || {
                 vision
@@ -1237,6 +1260,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                         }
                     })
             }}
+            </details>})}
             <div class="row-btns">
                 <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                 <span class="status">{move || settings_status.get()}</span>

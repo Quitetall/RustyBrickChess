@@ -62,10 +62,10 @@ pub fn session(
     };
     let split = super::layouts::Split::new("rbc.trainer.split");
     let tools = RwSignal::new(false);
-    let set_layout = move |value: &'static str| {
+    let set_layout = move |value: String| {
         if let Some(exercise) = kind() {
             prefs.update(|m| {
-                m.insert(exercise.key().to_owned(), value.to_owned());
+                m.insert(exercise.key().to_owned(), value);
                 crate::store::set_json(LAYOUTS, m);
             });
         }
@@ -73,10 +73,11 @@ pub fn session(
     let chapter = panel == "practice-side";
     let controls = view! {
         <div class="exercise-controls" hidden=move ||kind().is_none() role="group" aria-label=t("trainer.layout")>
+            <select class="trainer-layout" aria-label=t("trainer.layout") on:change=move |ev|set_layout(event_target_value(&ev))>
             { [("standard","trainer.standard"),("workspace","trainer.workspace"),("focus","trainer.focus")].into_iter().map(|(value,key)|view!{
-                <button data-trainer-layout=value aria-pressed=move ||(layout().as_deref()==Some(value)).to_string()
-                    on:click=move |_|set_layout(value)>{t(key)}</button>
+                <option value=value prop:selected=move ||layout().as_deref()==Some(value)>{t(key)}</option>
             }).collect_view()}
+            </select>
             {(!chapter).then(||view!{
                 <button class="exercise-tools" aria-label=t("trainer.tools") title=t("trainer.tools") aria-pressed=move ||tools.get().to_string() on:click=move |_|tools.update(|v|*v = !*v)>{super::icons::icon("settings")}</button>
             })}

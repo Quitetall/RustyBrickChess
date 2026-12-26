@@ -22,6 +22,7 @@ withBrowser(async ({ base, command, evaluate, click, clickText, setField, destin
   await view("home");
   await destination("settings");
   await view("settings");
+  await click(".optional-models summary");
   const metadata = await get("vision");
   assert.equal(metadata.installed, false);
   assert.match(metadata.sha256, /^[a-f0-9]{64}$/);

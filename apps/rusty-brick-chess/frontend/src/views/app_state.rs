@@ -33,6 +33,13 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn show_coach(self) -> bool {
+        self.assistant
+            .visible
+            .get()
+            .unwrap_or_else(|| self.settings.chat_model_configured())
+    }
+
     pub fn new() -> Self {
         let shell = ShellState::new();
         Self {
@@ -863,6 +870,7 @@ impl OpeningState {
 /// strip marks, and the writes waiting for a person.
 #[derive(Clone, Copy)]
 pub struct AssistantState {
+    pub visible: RwSignal<Option<bool>>,
     pub drawer: RwSignal<&'static str>,
     pub coach: super::assistant::Memory,
     /// The assistant composer draft, shared so another view can prefill it.
@@ -887,6 +895,7 @@ const APPROVALS_POLL_MS: u32 = 15_000;
 impl AssistantState {
     fn new() -> Self {
         Self {
+            visible: RwSignal::new(crate::store::get_json("rbc.coach.visible")),
             drawer: RwSignal::new(""),
             coach: super::assistant::Memory::new(),
             assistant_draft: RwSignal::new(String::new()),

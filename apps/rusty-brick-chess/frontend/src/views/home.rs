@@ -34,7 +34,14 @@ fn destinations(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
             {tabs.iter().map(|&tab| {
                 let (ico, sub) = about(tab);
                 view! {
-                    <button class="newtab-card" data-open-view=tab_name(tab) on:click=move |_| crate::handlers::switch_tab(ctx)(tab)>
+                    <button class="newtab-card" data-open-view=tab_name(tab) on:click=move |_| {
+                        if tab==Tab::Openings {
+                            ctx.openings.opening_mode.set(crate::model::OpeningMode::Explorer);
+                            ctx.openings.rep_card.set(None);
+                        }
+                        if tab==Tab::Study {ctx.training.read_study.set(false);}
+                        crate::handlers::switch_tab(ctx)(tab)
+                    }>
                         {crate::views::icons::icon(ico)}
                         <span class="newtab-title">{move || i18n::t(&language.get(), tab.label())}</span>
                         <span class="newtab-sub">{move || i18n::t(&language.get(), sub)}</span>
@@ -52,6 +59,13 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
         view! {<h1>{move || i18n::t(&language.get(), tab.label())}</h1>},
         view! {
             {destinations(ctx,tabs)}
+            <nav class="bench-links" aria-label=move ||i18n::t(&language.get(),"bench.shortcuts")>
+                {[Tab::Review,Tab::Compare,Tab::Stats,Tab::Assistant].into_iter().map(|target|view!{
+                    <button type="button" data-open-view=tab_name(target) hidden=move ||target==Tab::Assistant && !ctx.show_coach() on:click=move |_|crate::handlers::switch_tab(ctx)(target)>
+                        {move || i18n::t(&language.get(),target.label())}
+                    </button>
+                }).collect_view()}
+            </nav>
             {move ||ctx.shell.workspaces.with(|list| (!list.is_empty()).then(||{
                 let activate=crate::handlers::activate_workspace(ctx);
                 view!{<nav class="hub-resume" aria-label=move ||i18n::t(&language.get(),"ws.label")>
@@ -69,7 +83,6 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
 }
 
 pub fn home(ctx: AppState) -> impl IntoView {
-    let tasks = Tasks::new();
     let home_recent = ctx.library.home_recent;
     let language = ctx.settings.language;
     let profile_name = ctx.settings.profile_name;
@@ -82,6 +95,9 @@ pub fn home(ctx: AppState) -> impl IntoView {
                 <h1 class="home-title home-greeting">
                     {move || i18n::tf(&language.get(), "home.welcome", &[("name", profile_name.get())])}
                 </h1>
+                <button class="home-link" data-home="profile" on:click=move |_| super::settings::open_section(ctx,".home-profile")>
+                    {crate::views::icons::icon("settings")}{move ||i18n::t(&language.get(),"nav.settings")}
+                </button>
             </header>
         },
         view! {
@@ -128,12 +144,12 @@ pub fn home(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "you.nobody")}
                 </p>
             </section>
-            {profile_panel(ctx,tasks,false)}
+
         },
     )
 }
 
-pub(super) fn profile_panel(ctx: AppState, tasks: Tasks, settings: bool) -> impl IntoView {
+pub(super) fn profile_panel(ctx: AppState, tasks: Tasks) -> impl IntoView {
     let account_msg = ctx.accounts.account_msg;
     let LibraryState { players, .. } = ctx.library;
     let SettingsState {
@@ -163,9 +179,8 @@ pub(super) fn profile_panel(ctx: AppState, tasks: Tasks, settings: bool) -> impl
         });
     });
     let persist_settings = crate::handlers::persist_settings(ctx);
-    let switch_tab = crate::handlers::switch_tab(ctx);
     view! {
-            <details class="home-profile" open=settings>
+            <details class="home-profile" open>
                 <summary>{move || i18n::t(&language.get(), "home.profile_settings")}</summary>
                 <div class="home-local">
                     <div class="home-hero">
@@ -250,9 +265,7 @@ pub(super) fn profile_panel(ctx: AppState, tasks: Tasks, settings: bool) -> impl
                 <div class="home-info">
                     <span class="muted">{move || i18n::t(&language.get(), "home.local_hint")}</span>
                     <span class="status" role="status">{move || settings_status.get()}</span>
-                    <button hidden=settings class="home-link" on:click=move |_| switch_tab(Tab::Settings)>
-                        {crate::views::icons::icon("settings")}{move || i18n::t(&language.get(), "nav.settings")}
-                    </button>
+
                 </div>
                 <div class="accounts">
                     <div class="account-grid">

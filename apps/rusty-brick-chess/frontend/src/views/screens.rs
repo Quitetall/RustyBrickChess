@@ -62,15 +62,12 @@ impl Screen {
 
 pub const TRAIN: &[Tab] = &[Tab::Puzzles, Tab::Openings, Tab::Study, Tab::Practice];
 pub const WORKBENCH: &[Tab] = &[
-    Tab::Review,
     Tab::Analysis,
     Tab::Database,
+    Tab::Study,
+    Tab::Openings,
     Tab::Engines,
     Tab::Tournaments,
-    Tab::Assistant,
-    Tab::Compare,
-    Tab::Stats,
-    Tab::Study,
 ];
 
 pub fn current(ctx: AppState) -> Screen {
@@ -137,6 +134,10 @@ mod tests {
             Tab::Workbench,
             Tab::Settings,
             Tab::Blank,
+            Tab::Review,
+            Tab::Assistant,
+            Tab::Compare,
+            Tab::Stats,
         ]
         .into_iter()
         .chain(TRAIN.iter().chain(WORKBENCH).copied());

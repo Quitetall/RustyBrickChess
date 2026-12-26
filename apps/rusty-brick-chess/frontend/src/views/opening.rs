@@ -307,9 +307,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                     </div>
                                     <h3 class="exercise-question">{move ||i18n::t(&language.get(),"trainer.recall")}</h3>
                                     <div class="muted recall-answer" role="status">{move || rep_feedback.get()}</div>
-                                    <p class="exercise-record">{move ||i18n::tf(&language.get(),"openings.card_stats",&[
+                                    <details class="schedule-details"><summary>{move ||i18n::t(&language.get(),"trainer.schedule")}</summary><p class="exercise-record">{move ||i18n::tf(&language.get(),"openings.card_stats",&[
                                         ("ease",format!("{:.2}",card.ease)),("reviews",card.reviews.to_string()),("lapses",card.lapses.to_string())
-                                    ])}</p>
+                                    ])}</p></details>
                                     <div class="row-btns">
                                         <button class="recall-finish" on:click=move |_| {
                                             card_load.cancel();

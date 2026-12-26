@@ -176,7 +176,10 @@ pub fn study(ctx: AppState) -> impl IntoView {
             data-inspector=move ||page.inspector.get() data-study-mode=move || if page.practising.get() {"practice"} else if page.preview.get() {"read"} else {"edit"}>
             {workspace::toolbar(page)}
             <div class="study-index">
-                {rail(page)}
+                <details class="study-picker" prop:open=move ||page.study_id.get().is_none()>
+                    <summary>{move || page.studies.with(|list|list.iter().find(|s|Some(&s.id)==page.study_id.get().as_ref()).map(|s|s.title.clone())).unwrap_or_else(||page.t("study.studies").to_string())}</summary>
+                    {rail(page)}
+                </details>
                 {chapters::column(page)}
             </div>
             {split.grip(0,move ||page.t("study.resize_left"))}
@@ -389,7 +392,10 @@ fn rail(page: Page) -> impl IntoView {
                             class:selected=selected
                             on:click={
                                 let id = study.id.clone();
-                                move |_| study_id.set(Some(id.clone()))
+                                move |_| {
+                                    study_id.set(Some(id.clone()));
+                                    if let Ok(Some(menu))=document().query_selector(".study-picker"){let _=menu.remove_attribute("open");}
+                                }
                             }
                         >
                             <span class="study-row-title">{title.clone()}</span>

@@ -123,7 +123,7 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
         <details class="tool-group engine-utilities">
             <summary>{move ||i18n::t(&language.get(),"position.utilities")}</summary>
         <div class="row-btns">
-            <button on:click=move |_| dock.set(Some(Dock::Chat))>{move || i18n::t(&language.get(), "analysis.ai_chat")}</button>
+
             <button on:click=move |_| dock.set(Some(Dock::Console))>{move || i18n::t(&language.get(), "analysis.engine_console")}</button>
         </div>
         <div class="muted">

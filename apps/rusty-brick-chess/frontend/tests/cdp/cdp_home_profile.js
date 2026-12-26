@@ -8,16 +8,16 @@ withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, 
     await command("Emulation.setDeviceMetricsOverride", {width,height:781,deviceScaleFactor:1,mobile:false});
     if (!await evaluate('document.querySelectorAll(".home [data-home=puzzles]").length === 1 && !document.querySelector(".home .table").offsetHeight')) throw new Error("duplicate puzzle action or empty table");
     await screenshot("home-empty-" + width);
-    await click(".home details summary");
-    await waitFor(() => evaluate('document.querySelector(".home details").open'), "profile did not open");
+    await click("[data-home=profile]");
+    await view("settings");
+    await waitFor(() => evaluate('document.querySelector(".home-profile").open'), "profile did not open");
     if (!await evaluate(`(() => {
-      const h = document.querySelector(".home");
-      return h.scrollWidth <= h.clientWidth + 1 && (innerWidth < 1000 || h.scrollHeight <= h.clientHeight + 1)
+      const h = document.querySelector(".preferences");
+      return h.scrollWidth <= h.clientWidth + 1
         && [...h.querySelectorAll(".account-form input, .home-local select")].every(e => e.offsetWidth > 0 && e.getBoundingClientRect().right <= innerWidth);
     })()`)) throw new Error("expanded Home exceeds available space at " + width);
     await screenshot("home-profile-" + width);
-    await click(".home details summary");
-    await evaluate('document.querySelector(".home").scrollTop = 0');
+    await destination("home"); await view("home");
   }
   const game = await evaluate(`(async () => {
     const pgn = '[White "Recent fixture"]\\n[Black "Opponent"]\\n[Event "Parity event"]\\n[Result "*"]\\n\\n1. d4 *';
@@ -31,10 +31,11 @@ withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, 
   await waitFor(() => evaluate('document.querySelector(".home .row.game")?.textContent.includes("Recent fixture")'), "native import did not refresh Home recent games");
   await command("Page.reload");
   await waitFor(() => evaluate('performance.getEntriesByType("navigation")[0]?.type === "reload" && document.querySelector(".home .row.game")?.textContent.includes("Recent fixture")'), "recent game missing after reload");
-  await click(".home details summary");
+  await click("[data-home=profile]");await view("settings");
   await setField(".home-hero input", "Parity Player");
   await clickText(".home-hero button", "Save profile");
   await waitFor(() => evaluate('fetch("/api/settings").then(response => response.json()).then(data => data.profile_name === "Parity Player")'), "display name was not saved");
+  await destination("home");await view("home");
   await command("Page.reload");
   await view("home");
   await waitFor(() => evaluate('document.querySelector(".home-greeting")?.textContent.includes("Parity Player")'), "greeting lost display name");
@@ -48,7 +49,7 @@ withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, 
   ]) {
     await destination("home");
     await view("home");
-    if (page === "settings") await click(".home-profile summary");
+
     await clickText(".home button", label);
     await view(page);
     if (page === "openings") {

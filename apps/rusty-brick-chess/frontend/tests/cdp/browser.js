@@ -142,7 +142,11 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
     const open = async (group, name) => {
       await destination(group);
       await waitFor(() => evaluate(`!!document.querySelector('[data-open-view="${name}"]')`), "no way to open " + name);
-      await click(`[data-open-view="${name}"]`);
+      if(name==="assistant" && await evaluate('document.querySelector("[data-open-view=assistant]").hidden')){
+        await destination("settings");
+        await view("settings");
+        await click('[data-screen-link="assistant"]');
+      } else await click(`[data-open-view="${name}"]`);
       await view(name);
     };
     const squareCenter = async (scope, name) => {

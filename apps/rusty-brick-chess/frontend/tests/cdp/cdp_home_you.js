@@ -21,8 +21,10 @@ withBrowser(async (ctx) => {
   await view("home");
   await waitFor(() => has('.home [data-home="nobody"]'), "an empty Home does not say what to do");
   await click('[data-home="nobody"] button');
-  assert.ok(await evaluate('document.querySelector(".home details").open'), "Choose your player did not open the profile");
+  await view("settings");
+  assert.ok(await evaluate('document.querySelector(".home-profile").open'), "Choose your player did not open the profile");
 
+  await home();
   const game = await evaluate(`(async () => {
     const post = (url, body) => fetch(url, {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(r => r.json());
     const add = async (white, black, result, moves) => (await post("/api/games", {pgn:
@@ -61,10 +63,10 @@ withBrowser(async (ctx) => {
   const before = await evaluate('document.querySelectorAll("[data-home=solve]").length');
   await screenshot("home-you");
   await click('[data-home="solve"]');
-  const state = () => evaluate('document.querySelector(".home-solver")?.dataset.state');
+  const state = () => evaluate('document.querySelector(".mine-now")?.dataset.state');
   await waitFor(async () => (await state()) === "waiting", "the puzzle did not open");
-  const square = name => clickSquare(".home-solver", name);
-  const piece = name => evaluate(`!!document.querySelector('.home-solver [data-square="${name}"] svg')`);
+  const square = name => clickSquare(".puzzle-board:not([hidden])", name);
+  const piece = name => evaluate(`!!document.querySelector('.puzzle-board:not([hidden]) [data-square="${name}"] svg')`);
   await waitFor(() => piece("h2"), "the puzzle has no position");
   // The move you made in the game is always wrong; another move may be as good as the engine's.
   assert.equal(puzzle.played, "g4", "the puzzle is not about 2.g4");
@@ -76,8 +78,8 @@ withBrowser(async (ctx) => {
   await waitFor(async () => (await state()) === "found", "the engine's move did not solve it");
   await waitFor(() => piece(puzzle.best.slice(2, 4)), "the solving move did not stay on the board");
   await screenshot("home-solved");
-  await click('[data-home="close"]');
-  await waitFor(async () => !(await has(".home-solver")), "the puzzle did not close");
+  await home();
+  await waitFor(async () => !(await has(".mine-now")), "the puzzle did not close");
   await reload();
   await waitFor(() => has('[data-home="last"]'), "Home did not come back");
   assert.equal(await evaluate('document.querySelectorAll("[data-home=solve]").length'), before - 1, "a solved puzzle came back");

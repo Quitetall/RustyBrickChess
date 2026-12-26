@@ -16,7 +16,7 @@ async function layouts({evaluate,click,screenshot},type) {
   assert.equal(before.squares.length,64);
   assert.equal(await evaluate('document.querySelector(".trainer-frame").dataset.trainer'),initial);
   for(const layout of ["focus","standard","workspace",initial]){
-    await click(`[data-trainer-layout="${layout}"]`);
+    await evaluate(`(() => {const field=document.querySelector(".trainer-layout");field.value="${layout}";field.dispatchEvent(new Event("change",{bubbles:true}))})()`);
     await waitFor(()=>evaluate(`document.querySelector(".trainer-frame").dataset.trainer==="${layout}" && [...document.querySelectorAll(".exercise-stage .board")].some(b=>b.offsetWidth>200)`),"board not visible in "+layout,4000);
     assert.deepEqual(await snapshot(),before);
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem("rbc.trainer.layouts")).${type}`),layout);

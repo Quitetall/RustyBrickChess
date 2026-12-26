@@ -415,7 +415,7 @@ fn side(rv: Review) -> impl IntoView {
                 role="tab"
                 class="review-tab"
                 id=format!("review-tab-{id}")
-                data-review-tab=id
+                data-review-tab=id hidden=move ||id=="chat" && !rv.ctx.show_coach()
                 aria-controls=format!("review-pane-{id}")
                 aria-selected=move || (pane.get() == id).to_string()
                 on:click=move |_| {if id=="chat" && !mounted.get_untracked(){mounted.set(true);}pane.set(id)}
