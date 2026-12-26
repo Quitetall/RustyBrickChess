@@ -88,6 +88,7 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
     await view("home");
     await evaluate('document.querySelector(".home details").open = true');
     await waitFor(()=>evaluate(`document.querySelector("${card}")?.textContent.toLowerCase().includes(${JSON.stringify(user)})`),"linked account did not survive reload");
+    await waitFor(()=>evaluate(`[...document.querySelectorAll("${card} button:enabled")].some(b=>b.textContent.trim()==="Unlink")`),"linked account controls did not load");
     await clickText(card+" button","Unlink");
     await wait(async ()=>(await accounts()).some(account=>account.provider===provider && !account.linked),"unlink did not persist");
     await command("Page.reload");
@@ -138,6 +139,7 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
     await command("Page.reload");
     await view("home");
     await evaluate('document.querySelector(".home details").open = true');
+    await waitFor(()=>evaluate(`[...document.querySelectorAll("${card} button:enabled")].some(b=>b.textContent.trim()==="Unlink")`),"linked account controls did not load");
     await clickText(card+" button","Unlink");
     await wait(async ()=>(await accounts()).some(account=>account.provider==="lichess" && !account.linked && !account.has_token),"unlink did not clear the token");
     console.log(JSON.stringify({authenticated:true,profile:"linked",explorerSources:["lichess","masters"],unlinkClearedToken:true}));
