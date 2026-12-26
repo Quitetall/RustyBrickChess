@@ -1,7 +1,7 @@
 # Weekly dependency update pull requests. Each ecosystem's minor and patch bumps arrive as one
 # grouped pull request; a major bump gets its own. A release must be a week old first (cooldown),
 # so a compromised or broken release has time to be pulled. Security updates are not delayed.
-# The Rust toolchain itself is pinned in rust-toolchain.toml and bumped by hand.
+# The Rust toolchain itself tracks `stable` in rust-toolchain.toml.
 version: 2
 updates:
   # Actions are pinned by commit SHA; Dependabot keeps the SHA and its version comment current.

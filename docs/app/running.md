@@ -21,7 +21,7 @@ the `.deb`/`.rpm`. How releases are made: [releasing](releasing.md).
 cargo install cargo-leptos --version 0.3.11 --locked
 ```
 
-[rustup](https://rustup.rs) installs the pinned Rust, with the wasm target, from
+[rustup](https://rustup.rs) installs the stable Rust, with the wasm target, from
 `rust-toolchain.toml` on the first `cargo` command.
 
 ## Linux
