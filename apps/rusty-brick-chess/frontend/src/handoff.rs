@@ -429,7 +429,7 @@ pub fn comparison(ctx: AppState) -> impl IntoView {
         }
     });
     view! {
-        <dialog class="position-comparison" node_ref=dialog on:cancel=move |_|pair.set(Vec::new()) aria-label=move ||i18n::t(&language.get(),"nav.compare")>
+        <dialog class="position-comparison" node_ref=dialog on:cancel=move |_:web_sys::Event|pair.set(Vec::new()) aria-label=move ||i18n::t(&language.get(),"nav.compare")>
             <div class="panel-head">
                 <strong>{move ||i18n::t(&language.get(),"nav.compare")}</strong>
                 <button on:click=move |_|pair.set(Vec::new())>{move ||i18n::t(&language.get(),"common.close")}</button>
