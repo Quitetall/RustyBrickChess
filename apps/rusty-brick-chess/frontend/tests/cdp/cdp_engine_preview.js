@@ -50,6 +50,12 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, watchFetc
   if (origin === position) throw new Error("fixture did not advance");
   await waitFor(() => evaluate('document.querySelector(".analysis")?.dataset.analysisMode === "simple"'), "review did not open in Simple");
   await evaluate('window.previewSourceBoard = document.querySelector(".recorded-board .board"); true');
+  await clickText(".simple-analysis button","Analyze");
+  await waitFor(()=>evaluate('!!document.querySelector(".simple-analysis .preview-engine-line")?.offsetWidth'),"simple engine suggestion has no preview");
+  await click(".simple-analysis .preview-engine-line");
+  await waitFor(()=>evaluate('!!document.querySelector(".engine-line-preview .board")?.offsetWidth'),"simple preview did not open");
+  await click(".engine-line-preview button:first-child");
+  await waitFor(async()=>await boardFen()===origin && await evaluate('!document.querySelector(".recorded-board").hidden'),"simple preview changed game");
   await mode("detailed");
   if (!await evaluate('window.previewSourceBoard === document.querySelector(".recorded-board .board")') || await boardFen() !== origin)
     throw new Error("switching to Advanced remounted the board or changed the selected ply");

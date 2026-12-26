@@ -8,6 +8,37 @@
 pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
+    ("position.snapshot", "Position", "Posición"),
+    (
+        "position.analyze",
+        "Analyze in new tab",
+        "Analizar en otra pestaña",
+    ),
+    ("position.menu", "Position actions", "Acciones de posición"),
+    ("position.svg", "Export diagram", "Exportar diagrama"),
+    ("position.copy_pgn", "Copy PGN", "Copiar PGN"),
+    ("position.copy_fen", "Copy FEN", "Copiar FEN"),
+    ("position.report", "Report and files", "Informe y archivos"),
+    ("position.manage", "Manage game", "Gestionar partida"),
+    (
+        "position.utilities",
+        "Console and chat tools",
+        "Consola y herramientas de chat",
+    ),
+    ("position.summary", "Game summary", "Resumen de la partida"),
+    ("position.next", "Next key move", "Siguiente jugada clave"),
+    ("position.retry", "Try this move", "Intentar esta jugada"),
+    (
+        "position.study",
+        "Save as new study",
+        "Guardar como estudio nuevo",
+    ),
+    (
+        "position.line",
+        "Save line to repertoire",
+        "Guardar línea en repertorio",
+    ),
+    ("position.saved", "Position saved", "Posición guardada"),
     ("nav.home", "Home", "Inicio"),
     ("nav.train", "Train", "Entrenar"),
     ("nav.workbench", "Workbench", "Taller"),
@@ -1588,8 +1619,6 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Go back a few moves, or import more games in the Library.",
         "Retrocede unas jugadas o importa más partidas en la Biblioteca.",
     ),
-    ("analysis.explorer_move", "Move", "Jugada"),
-    ("analysis.explorer_games", "Games", "Partidas"),
     (
         "analysis.explorer_wdl",
         "White / draw / Black",
@@ -1608,7 +1637,6 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("analysis.save_moves", "Save moves", "Guardar jugadas"),
     ("analysis.tree", "Analysis tree", "Árbol de análisis"),
     ("analysis.annotation", "Annotation", "Anotación"),
-    ("analysis.assistant", "Assistant", "Asistente"),
     ("analysis.board_editor", "Board editor", "Editor de tablero"),
     ("analysis.game_tags", "Game tags", "Etiquetas de la partida"),
     (
@@ -2258,7 +2286,6 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("review.tab_named", "Review: {title}", "Revisión: {title}"),
     ("review.side", "Review details", "Detalles de la revisión"),
     ("review.tab_overview", "Overview", "Resumen"),
-    ("review.tab_ask", "Ask", "Preguntar"),
     ("review.pick", "Review a game", "Revisar una partida"),
     (
         "review.pick_sub",
@@ -2445,10 +2472,7 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Las etiquetas siguen a Lichess: perder 10 puntos de opciones de ganar es una imprecisión, 20 un error y 30 un error grave.",
     ),
     ("review.first", "First move", "Primera jugada"),
-    ("review.prev", "Previous move", "Jugada anterior"),
-    ("review.next", "Next move", "Jugada siguiente"),
     ("review.last", "Last move", "Última jugada"),
-    ("review.flip", "Flip", "Girar"),
     (
         "review.session_title",
         "Review: {white} – {black}",

@@ -47,11 +47,10 @@ impl Preview {
 
     /// Whether the preview board stands in for the game's board.
     pub(super) fn active(self) -> bool {
-        super::is_detailed(self.ctx)
-            && self.previewed.with(|line| {
-                line.as_ref()
-                    .is_some_and(|line| line.position == self.ctx.analysis.analysis_position.get())
-            })
+        self.previewed.with(|line| {
+            line.as_ref()
+                .is_some_and(|line| line.position == self.ctx.analysis.analysis_position.get())
+        })
     }
 
     /// Arrows for the first moves of the line under the pointer.

@@ -34,6 +34,16 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
     let delete_current = crate::handlers::delete_current(ctx);
     let export_report = crate::handlers::export_report(ctx);
     view! {
+        <section class="tool-group tree-group">
+            {tree::tree(ctx)}
+            {edit_moves(ctx)}
+        </section>
+        <section class="tool-group editor-group">
+            {editor::editor(ctx)}
+            {editor::chess960(ctx)}
+        </section>
+        <details class="tool-group report-group">
+            <summary>{move ||i18n::t(&language.get(),"position.report")}</summary>
         <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.move_classification")}</div>
         <div class="row-btns">
             <button on:click=export_report disabled=move || report.get().is_none()>
@@ -52,7 +62,7 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
                 }}
             </button>
             {save_pgn(ctx)}
-            <button on:click=delete_current>{move || i18n::t(&language.get(), "common.delete")}</button>
+
         </div>
         <div class="row-btns">
             <select
@@ -76,20 +86,10 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
             </select>
             <button on:click=add_game_to_collection>{move || i18n::t(&language.get(), "common.add")}</button>
         </div>
-        {game_report(ctx)}
-        {tree::tree(ctx)}
-        <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.assistant")}</div>
-        <div class="row-btns">
-            <button on:click=move |_| dock.set(Some(Dock::Chat))>{move || i18n::t(&language.get(), "analysis.ai_chat")}</button>
-            <button on:click=move |_| dock.set(Some(Dock::Console))>{move || i18n::t(&language.get(), "analysis.engine_console")}</button>
-        </div>
-        <div class="muted">
-            {move || i18n::t(&language.get(), "analysis.assistant_hint")}
-        </div>
-        {editor::editor(ctx)}
-        {editor::chess960(ctx)}
-        {edit_moves(ctx)}
-        <div class="panel-sub">{move || i18n::t(&language.get(), "openings.repertoire")}</div>
+            {game_report(ctx)}
+        </details>
+        <details class="tool-group repertoire-group">
+            <summary>{move ||i18n::t(&language.get(),"openings.repertoire")}</summary>
         <div class="row-btns">
             <select
                 prop:value=move || analysis_rep.get().to_string()
@@ -119,6 +119,21 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
                 {move || i18n::t(&language.get(), "analysis.add_game")}
             </button>
         </div>
+        </details>
+        <details class="tool-group engine-utilities">
+            <summary>{move ||i18n::t(&language.get(),"position.utilities")}</summary>
+        <div class="row-btns">
+            <button on:click=move |_| dock.set(Some(Dock::Chat))>{move || i18n::t(&language.get(), "analysis.ai_chat")}</button>
+            <button on:click=move |_| dock.set(Some(Dock::Console))>{move || i18n::t(&language.get(), "analysis.engine_console")}</button>
+        </div>
+        <div class="muted">
+            {move || i18n::t(&language.get(), "analysis.assistant_hint")}
+        </div>
+        </details>
+        <details class="tool-group danger-group" hidden=move ||ctx.analysis.selected_game_id.get().is_none()>
+            <summary>{move ||i18n::t(&language.get(),"position.manage")}</summary>
+            <button class="danger-delete" on:click=delete_current>{move || i18n::t(&language.get(), "common.delete")}</button>
+        </details>
     }
 }
 

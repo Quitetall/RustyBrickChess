@@ -453,7 +453,7 @@ html, body { height: 100%; }
 }
 .analysis[data-analysis-mode="simple"] .eval-graph,
 .analysis[data-analysis-mode="simple"] .engine-dock,
-.analysis[data-analysis-mode="simple"] .board-pane .panel :is(.selects, .load, .pgn-box, .fen-line, .link) {
+.analysis[data-analysis-mode="simple"] .board-pane .panel > :is(.selects, .load, .pgn-box, .fen-line, .link) {
   display: none;
 }
 .competition-view { overflow-y: auto; }

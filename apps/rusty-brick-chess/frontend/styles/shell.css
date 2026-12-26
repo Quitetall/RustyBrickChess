@@ -1478,11 +1478,9 @@ kbd {
   .split-workspace .study-practice-pane > .trainer-frame > .board-pane { flex:none; }
   .split-workspace .study-boards .practice-side { flex:none; }
 }
-.split-workspace .study-board-slot:not(.show-tools) .layout > .panel > :is(.load-label,.load,.fen-line,.board-tools,.status:empty),
 .split-workspace[data-study-mode=practice] .study-options { display:none; }
 .split-workspace .study-options { order:1; margin-left:auto; min-width:32px; }
 .split-workspace .study-options[aria-expanded=true] { color:var(--live); background:var(--raised); }
-.split-workspace .study-board-slot.show-tools .layout > .panel { padding-inline:8px; }
 .study-view .split-grip:focus-visible { outline:0; }
 .study-view .split-grip:focus-visible::before { box-shadow:0 0 0 2px var(--raised); }
 .study-view .chapter-row:focus-visible,.study-view .study-row:focus-visible { outline:2px solid var(--live); }
@@ -1737,7 +1735,7 @@ kbd {
 .analysis[data-analysis-mode=simple] .analysis-mode {grid-column:1/-1}
 .analysis[data-analysis-mode=simple] .coach-launch {grid-column:2;grid-row:2}
 .analysis[data-analysis-mode=simple] .simple-analysis {grid-row:2;grid-column:1}
-.analysis[data-analysis-mode=simple] .recorded-board .panel .load-label {display:none}
+.analysis[data-analysis-mode=simple] .recorded-board .panel > .load-label {display:none}
 @media(min-width:1001px){
  .main .analysis[data-analysis-mode=simple]:not([hidden]):not(:has(.clocks,.coach-launch[aria-pressed=true])) {row-gap:0}
  .analysis[data-analysis-mode=simple]:not(:has(.clocks,.coach-launch[aria-pressed=true])) > .engine-pane {border-radius:var(--radius) var(--radius) 0 0;box-shadow:none;border-bottom:0}
@@ -1780,3 +1778,152 @@ kbd {
 .opening-inspector .pgn-box textarea {width:100%;box-sizing:border-box}
 .opening-board .opening-inspector .table.open {max-height:min(38dvh,380px);overflow:auto}
 .opening-inspector .table.open .head {position:sticky;top:0;background:var(--surface);z-index:1}
+
+/* The board owns transport. Its inspector stays available at narrow sizes. */
+.main .board-transport {display:flex;flex-wrap:nowrap;align-items:center;gap:3px;background:var(--bg);padding:4px;border-radius:var(--radius-s);min-width:0;flex-shrink:0}
+.main .board-transport > :is(button,.position-menu) {flex:1 1 0;min-width:0;margin:0}
+.main .board-transport > button,.main .position-menu > summary {display:grid;place-items:center;min-height:34px;background:none;border:0;border-radius:6px;color:var(--ink-2);cursor:pointer;padding:0;list-style:none}
+.main .position-menu > summary::-webkit-details-marker {display:none}
+.main .board-transport > button:hover:not(:disabled),.main .position-menu > summary:hover,.main .position-menu[open] > summary,.main .board-transport [aria-pressed=true] {background:var(--raised);color:var(--live)}
+.board-transport .ico svg {width:17px;height:17px}
+.main .board-transport > button:disabled {opacity:.36;cursor:default}
+.main .position-sheet {position:fixed;z-index:93;inset:50% auto auto 50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(408px,calc(100vw - 24px));max-height:88dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);box-shadow:0 0 0 100vmax #0008,var(--shadow);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;text-align:left;font-size:.9rem}
+.position-sheet > * {flex-shrink:0}
+.main .position-sheet .position-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.main .position-sheet button {font-size:.86rem;overflow-wrap:anywhere;min-height:34px;padding:7px 10px;color:var(--ink);cursor:pointer;border:1px solid var(--line);background:var(--raised);border-radius:7px}
+.main .position-sheet button:hover {border-color:var(--live)}
+.main .position-sheet [hidden] {display:none}
+.main .position-menu:not([open]) > .position-sheet {display:none!important}
+.main .position-sheet .fen-line {margin:0;display:flex;align-items:center;gap:8px}
+.main .position-sheet .fen-line code {font-size:.8rem;overflow-wrap:anywhere}
+.main .position-sheet .load {display:flex;gap:6px}
+.main .position-sheet .selects,.main .position-sheet .pgn-box {display:grid;gap:7px}
+.main .position-sheet .export-row {display:flex;flex-wrap:wrap}
+.main .position-sheet .export-row label {min-width:0}
+.main .position-sheet :is(select,input,textarea) {max-width:100%}
+.main .position-sheet .board-tools summary {cursor:pointer;font-weight:650;color:var(--ink)}
+.main .position-sheet .board-tools[open] summary {margin-bottom:10px}
+.main .position-sheet .position-head {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.main .position-sheet .position-head button {padding:0;width:34px;font-size:1.25rem}
+.main .board-transport .position-sheet .position-actions button {width:auto;flex:auto}
+.main .review-steps.board-transport {max-width:500px;margin-inline:auto}
+/* Keep the sheet reachable without a pointer and close it from its heading. */
+.main .position-menu[open] > summary {position:fixed;inset:0;width:100%;height:100%;background:transparent;outline-offset:-3px;font-size:0;z-index:92}
+.main .position-sheet .link {display:inline-flex}
+.main .position-menu[open] {min-height:34px}
+.main .position-sheet .fen-line .link {display:none}
+.main .position-sheet .fen-line code {white-space:normal}
+.main .board-transport .position-sheet .load-label {display:block}
+.main .workspaces[hidden],.workspace-drawer .side-boards[hidden] {display:none}
+.workspace-picker {display:flex;align-items:center;flex:none}
+.workspace-picker summary {cursor:pointer;list-style:none;padding:.42rem .55rem;color:var(--muted)}
+.workspace-picker[open] summary {color:var(--live)}
+.workspace-picker summary::-webkit-details-marker {display:none}
+.drawer-shortcuts {display:flex;gap:6px;margin-bottom:10px}
+.drawer-shortcuts button {display:flex;align-items:center;gap:6px;flex:1;justify-content:center;background:var(--bg)}
+.drawer-shortcuts .ico svg {width:16px;height:16px}
+@media(min-width:1001px) {
+ .sidebar nav:has([data-destination=settings]) {flex:1;min-height:0;overflow:visible}
+ .sidebar nav [data-destination=settings] {margin-top:auto}
+ .sidebar .cmd-hint {margin-top:10px}
+ .sidebar .rail-utilities {padding-top:5px}
+ .app[data-rail=expanded]:has(.main:is([data-screen=analysis],[data-screen=trainer],[data-screen=study],[data-screen=openings])) .subnav {display:none}
+}
+@media(max-width:1000px){
+ .app .sidebar .subnav {display:none}
+ .app .sidebar .rail-utilities .nav span:not(.ico) {display:none}
+ .app .sidebar .rail-utilities {margin:0}
+}
+
+/* One analysis inspector, with the current line on the board at any width. */
+.main .simple-switch:not([hidden]),.moment-actions:not([hidden]) {display:flex;gap:6px;align-items:center;grid-column:1/-1}
+.main .simple-switch button,.moment-actions button {flex:1;display:flex;justify-content:center;gap:5px;align-items:center;font-weight:600;min-width:0}
+.main .simple-switch button {background:none;color:var(--muted);border:0;border-radius:0;border-bottom:2px solid var(--line);padding:.65rem}
+.main .simple-switch [aria-pressed=true] {border-color:var(--live);color:var(--live)}
+.main .analysis[data-analysis-mode=simple] .detailed-analysis {grid-column:1/-1;min-width:0}
+.main .analysis[data-analysis-mode=simple] .detailed-analysis > :not([data-pane=explorer]),
+.analysis:has(.simple-switch:not([hidden]) button:last-child[aria-pressed=true]) .recorded-board .movelist,
+.main .analysis:has(.coach-launch[aria-pressed=true]) .simple-switch,
+.main .analysis:has(.coach-launch[aria-pressed=true]) .detailed-analysis,
+.main .analysis .simple-switch[hidden],.moment-actions[hidden],.review-thread[hidden],.review-ask[hidden] {display:none}
+.review-side .moment-actions button,.review-side .quick-switch {border:1px solid var(--line);background:var(--raised);color:var(--ink);padding:.6rem;border-radius:var(--radius-s);cursor:pointer}
+.review-side .moment-actions .next-moment {background:var(--act);color:var(--act-ink)}
+.moment-actions .ico svg {width:16px;height:16px}
+.review-thread:not([hidden]) {display:flex;flex-direction:column;min-height:0;flex:1}
+.quick-switch {align-self:flex-end}
+.review-conversation {gap:6px}
+.main .tool-group {min-width:0;border-bottom:1px solid var(--line);padding:.75rem 0}
+.main .tool-group > summary {color:var(--ink);font-weight:650;cursor:pointer}
+.main .tool-group[open] > summary {margin-bottom:10px}
+.main .tool-group .row-btns {flex-wrap:wrap;gap:.45rem;margin:.55rem 0}
+.main .tool-group select {max-width:100%;min-width:0}
+.main .danger-group > summary {color:var(--bad)}
+.main .tool-group .tree {max-height:38dvh;overflow:auto}
+.main .explorer-panel {display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr);min-width:0}
+.main .source-row {display:flex;align-items:center;gap:.45rem}
+.main .source-row .game-source {flex:1;min-width:0;padding:.48rem .65rem}
+.main .source-row .explorer-refresh {padding:.35rem .7rem;font-size:1.12rem}
+.main .explorer-table[hidden] {display:none}
+.main .explorer-table .row {position:relative;grid-template-columns:minmax(3rem,1.25fr) repeat(4,minmax(0,1fr));gap:4px;padding-inline:.4rem}
+.main .explorer-table .row:not(.head) {padding-block:.75rem .9rem}
+.main .explorer-table .explorer-move {border:0;background:transparent;color:var(--ink);padding:0;font:inherit;font-weight:700;cursor:pointer}
+.main .explorer-table .explorer-move:hover {color:var(--live)}
+.main .explorer-table .wdl {position:absolute;inset:auto 0 0;min-width:0;height:5px;pointer-events:none}
+.main .explorer-table .wdl .w {width:var(--w)}
+.main .explorer-table .wdl .d {width:var(--d)}
+.main .explorer-table .wdl .b {flex:1}
+.main .opening[aria-busy=true] {opacity:.55}
+.opening-position > summary {font-size:.85rem}
+.opening-position[open] > summary {margin-bottom:.45rem}
+@media(min-width:1001px) {
+ .analysis[data-analysis-mode=detailed]:not(:has(.clocks)) .recorded-board .layout {display:flex;flex-direction:column;align-items:stretch;gap:.5rem;max-width:none}
+ .analysis[data-analysis-mode=detailed] .recorded-board .layout > .panel {padding:0;background:none;border:0;box-shadow:none;gap:.5rem}
+ .analysis[data-analysis-mode=detailed] .recorded-board .board-col {width:100%}
+ .analysis[data-analysis-mode=detailed] .recorded-board .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(265px,100dvh - 240px))!important;margin-inline:auto!important}
+ .analysis[data-analysis-mode=detailed] .recorded-board .panel > .controls {order:-1;align-self:center;width:min(480px,100%)}
+ .analysis[data-analysis-mode=detailed] .recorded-board .panel > .panel-title {display:none}
+ .analysis[data-analysis-mode=detailed] .recorded-board .panel > .movelist {max-height:23dvh;overflow:auto}
+ .analysis[data-analysis-mode=detailed] .recorded-board .panel > .status:empty {display:none}
+ .analysis[data-analysis-mode=simple] .recorded-board .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(260px,100dvh - 142px))!important;margin:auto!important}
+ .analysis[data-analysis-mode=simple] .engine-pane {max-height:63dvh}
+ .analysis[data-analysis-mode=simple] .engine-pane:has(.coach-launch[aria-pressed=true]) {max-height:100%}
+}
+@media(min-width:1330px) {
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks,.engine-line-preview)) {grid-template-columns:minmax(0,1fr) clamp(350px,28vw,465px);gap:16px}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .layout {display:grid;grid-template-columns:clamp(200px,18vw,320px) minmax(0,1fr);gap:16px;align-items:start}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .board-col {grid-area:1/2}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .panel {grid-area:1/1;padding:10px;border:1px solid var(--line);background:var(--surface);max-height:calc(100dvh - 130px);overflow:auto}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .panel > .panel-title {display:block}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .movelist {max-height:60dvh}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .panel > .controls {order:1}
+}
+@media(max-width:1000px) {
+ .main .analysis[data-analysis-mode] .recorded-board .layout {display:flex;flex-direction:column;align-items:stretch;gap:8px}
+ .main .analysis[data-analysis-mode] .recorded-board .panel {padding:.55rem;gap:6px}
+ .main .analysis[data-analysis-mode] .recorded-board .panel .controls {order:-1}
+ .main .analysis[data-analysis-mode] .recorded-board .movelist {max-height:24dvh;overflow:auto}
+}
+.main .position-sheet .position-actions button:last-child:nth-child(odd) {grid-column:1/-1}
+.main .analysis[data-analysis-mode=simple] .simple-analysis .preview-engine-line {flex-basis:100%;max-width:100%;order:2}
+.main .engine-play-options {border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.main .engine-play-options summary {cursor:pointer;color:var(--ink-2)}
+.main .engine-play-options .row-btns {flex-wrap:wrap;margin-top:.55rem}
+.main .tool-group .panel-sub {color:var(--muted)}
+.main .review-side :is(.review-thread,.review-ask)[hidden] {display:none!important}
+.main .review-side .review-steps {flex-shrink:0}
+.main .analysis-mode {flex-shrink:0}
+.main .position-sheet .position-actions button[hidden] {display:none!important}
+@media(min-width:1001px) and (max-width:1329px) {
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .movelist {max-height:110px}
+ .main .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .recorded-board .panel {max-width:min(100%,620px);margin-inline:auto;width:100%}
+}
+.analysis[data-analysis-mode=simple] .analysis-variations,
+.analysis[data-analysis-mode=detailed] .recorded-board .movelist,
+.analysis[data-analysis-mode=simple] .movelist .panel-sub {display:none}
+.analysis-variations .tree {max-height:clamp(105px,24dvh,360px);overflow:auto;padding:6px 0;min-width:0}
+.analysis-variations .tnode {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.analysis-variations .tnode.current {background:var(--raised);color:var(--live);box-shadow:inset 3px 0 var(--live)}
+.main .analysis[data-analysis-mode] .position-menu:not([open]) .position-sheet {display:none}
+@media(min-width:1330px) {
+ .analysis[data-analysis-mode=detailed]:not(:has(.engine-dock,.clocks)) .analysis-variations .tree {max-height:60dvh}
+}

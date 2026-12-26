@@ -2,12 +2,13 @@ const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ base, evaluate, click, clickText, setField, view, open }) => {
+withBrowser(async ({ base, evaluate, click, clickText, setField, view, open, watchFetch, fetched, hold, release }) => {
   await view("home");
   const response = await fetch(new URL("/api/games",base),{method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({pgn:'[Result "1-0"]\n\n1. e4 e5 1-0\n\n[Result "0-1"]\n\n1. d4 d5 0-1'})});
   assert.ok(response.ok);
   await open("train", "openings");
+  await click(".opening-position > summary");
   const source = '.opening-shell select:has(option[value="masters"])';
   const input = '.opening-shell input[placeholder="FEN…"]';
   const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -71,6 +72,25 @@ with sqlite3.connect(os.environ["RBC_DB"]) as db:
   await clickText(".opening-shell .load button","Current board");
   await waitFor(()=>evaluate(`document.querySelector(${JSON.stringify(input)}).value === ${JSON.stringify(start)}`),"Analysis board did not transfer to Explorer");
   await waitFor(()=>evaluate('document.querySelectorAll(".opening .row:not(.head)").length === 2'),"current-board explorer did not query local games");
+  await open("workbench","analysis");
+  await click('[data-analysis-view="detailed"]');
+  await click('[data-pane-tab="explorer"]');
+  await setField(".analysis .game-source","masters","change");
+  await waitFor(()=>evaluate('document.querySelector(".explorer-name")?.textContent.includes("Fixture masters")'),"masters missing in Analysis");
+  await setField(".analysis .game-source","local","change");
+  await waitFor(()=>evaluate('document.querySelectorAll(".opening .row:not(.head)").length===2'),"local source retained remote data");
+  const route="/api/openings";
+  await watchFetch(route);
+  await hold(route);
+  await setField(".analysis .game-source","lichess","change");
+  await waitFor(async()=> (await fetched(route)).some(call=>call.held),"Lichess answer was not held");
+  await setField(".analysis .game-source","masters","change");
+  const masters=()=>evaluate('document.querySelector(".explorer-name")?.textContent.includes("Fixture masters")');
+  await waitFor(masters,"Masters did not replace a pending Lichess request");
+  await release(route);
+  await waitFor(async()=>!(await fetched(route)).some(call=>call.held),"held request was not released");
+  await new Promise(resolve=>setTimeout(resolve,200));
+  assert.ok(await masters(),"late Lichess reply replaced Masters");
   console.log("RBC_OPENING_SOURCES_PASS");
 }).catch(error=>{
   console.error(error);

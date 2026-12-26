@@ -381,6 +381,10 @@ pub(crate) fn delete_collection(s: AppState) -> impl Fn(leptos::ev::MouseEvent) 
 }
 
 pub(crate) fn search_position(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy + 'static {
+    move |_| find_position(s)
+}
+
+pub(crate) fn find_position(s: AppState) {
     let ShellState { status, .. } = s.shell;
     let LibraryState {
         games,
@@ -392,29 +396,27 @@ pub(crate) fn search_position(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + 
         ..
     } = s.library;
     let SettingsState { language, .. } = s.settings;
-    move |_: leptos::ev::MouseEvent| {
-        let f = position_fen.get();
-        if f.trim().is_empty() {
+    let f = position_fen.get();
+    if f.trim().is_empty() {
+        return;
+    }
+    let ticket = library_load.ticket();
+    let partial = partial_search.get_untracked();
+    let variant = position_variant.get_untracked();
+    spawn_detached(async move {
+        let result = api::search_position(&f, partial, &variant).await;
+        if !ticket.current() {
             return;
         }
-        let ticket = library_load.ticket();
-        let partial = partial_search.get_untracked();
-        let variant = position_variant.get_untracked();
-        spawn_detached(async move {
-            let result = api::search_position(&f, partial, &variant).await;
-            if !ticket.current() {
-                return;
+        match result {
+            Ok(found) => {
+                total.set(found.len() as i64);
+                games.set(found);
+                status.set(i18n::t(&language.get(), "status.m19").into());
             }
-            match result {
-                Ok(found) => {
-                    total.set(found.len() as i64);
-                    games.set(found);
-                    status.set(i18n::t(&language.get(), "status.m19").into());
-                }
-                Err(e) => status.set(e),
-            }
-        });
-    }
+            Err(e) => status.set(e),
+        }
+    });
 }
 
 pub(crate) fn add_game_to_collection(

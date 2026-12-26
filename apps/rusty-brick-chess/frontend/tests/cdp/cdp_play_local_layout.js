@@ -63,7 +63,7 @@ withBrowser(async (ctx) => {
   await command("Emulation.clearDeviceMetricsOverride");
 
   await openSetup();
-  await chooseAi("default");
+  await chooseAi(process.env.RBC_CDP_NO_AI === "1" ? "bot" : "default");
   await choose("play-color", "white");
   const modelGame = await start();
   await waitFor(async () => (await status()) === "Your move", "model game did not open separately");

@@ -6,7 +6,7 @@ mod board;
 mod dock;
 mod editor;
 mod engine;
-mod explorer;
+pub(crate) mod explorer;
 mod notes;
 mod preview;
 mod tools;
@@ -62,6 +62,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
             }
         });
     };
+    let simple_explorer = RwSignal::new(false);
     let coach_open = RwSignal::new(false);
     let mounted = RwSignal::new(false);
     let preview = Preview::new(ctx);
@@ -69,6 +70,27 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
         Pane::Tools
     } else {
         Pane::Engine
+    });
+    Effect::new(move |previous: Option<(u32, bool)>| {
+        let request = ctx.analysis.tool_request.get();
+        if previous.is_some_and(|last| last != request) {
+            shown.set(Pane::Tools);
+            coach_open.set(false);
+            request_animation_frame(move || {
+                let selector = if request.1 {
+                    ".analysis .repertoire-group"
+                } else {
+                    ".analysis .editor-launch"
+                };
+                if let Ok(Some(control)) = document().query_selector(selector) {
+                    if request.1 {
+                        let _ = control.set_attribute("open", "");
+                    }
+                    control.scroll_into_view();
+                }
+            });
+        }
+        request
     });
     view! {
         <section class="analysis" hidden=in_review data-layout=move || if is_detailed(ctx) { "advanced-board" } else { "board" } data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
@@ -90,11 +112,17 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                     let scope=ctx.analysis.selected_game_id.get().map_or_else(||format!("analysis:{}",ctx.shell.active_ws.get()),|id|format!("game:{id}"));
                     Some(super::assistant::panel(ctx,scope,Signal::derive(move ||ctx.analysis.fen.get()),Signal::derive(move ||ctx.analysis.selected_pgn.get())))
                 }}
-                {simple(ctx)}
-                <div class="detailed-analysis" hidden=move || !is_detailed(ctx)>
+                {simple(ctx,preview)}
+                <div class="simple-switch" hidden=move ||is_detailed(ctx)>
+                    <button aria-pressed=move ||(!simple_explorer.get()).to_string() on:click=move |_|simple_explorer.set(false)>{move ||i18n::t(&language.get(),"board.moves")}</button>
+                    <button aria-pressed=move ||simple_explorer.get().to_string() on:click=move |_|simple_explorer.set(true)>{move ||i18n::t(&language.get(),"openings.explorer")}</button>
+                </div>
+                <div class="detailed-analysis" hidden=move || !is_detailed(ctx) && !simple_explorer.get()>
                     {tabs(ctx, shown)}
                     {pane(shown, Pane::Engine, engine::engine(ctx, preview))}
-                    {pane(shown, Pane::Explorer, explorer::explorer(ctx, tasks, shown))}
+                    <div class="an-pane" data-pane="explorer" hidden=move ||if is_detailed(ctx){shown.get()!=Pane::Explorer}else{!simple_explorer.get()}>
+                        {explorer::explorer(ctx,tasks,shown,simple_explorer)}
+                    </div>
                     {pane(shown, Pane::Tools, tools::tools(ctx))}
                     {pane(shown, Pane::Notes, notes::notes(ctx))}
                 </div>
@@ -174,7 +202,7 @@ fn is_detailed(ctx: AppState) -> bool {
 
 /// The simple layout: the score, the best move, and the buttons to analyse
 /// and to review the game.
-fn simple(ctx: AppState) -> impl IntoView {
+fn simple(ctx: AppState, preview: Preview) -> impl IntoView {
     let AnalysisState {
         analysis,
         analyzing,
@@ -194,6 +222,7 @@ fn simple(ctx: AppState) -> impl IntoView {
             <div class="eval-score">{score}</div>
             {move || analysis.get().map(|result| view! {
                 <p>{i18n::tf(&language.get(), "analysis.best_suggestion", &[("move", result.best_move)])}</p>
+                {(!result.pv.is_empty()).then(||preview.button(result.pv))}
             })}
             <button on:click=run_analysis disabled=move || analyzing.get() || variant_only.get()>
                 {move || i18n::t(&language.get(), if analyzing.get() { "analysis.analyzing" } else { "analysis.analyze" })}

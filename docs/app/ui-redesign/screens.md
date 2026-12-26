@@ -25,6 +25,19 @@ Cases 48–52 belong to the shell and shared controls. A repeated case exercises
 
 [Shared layouts](../../../apps/rusty-brick-chess/frontend/src/views/layouts.rs) own frame structure. The [Trainer](../../../apps/rusty-brick-chess/frontend/src/views/trainer.rs) supplies board and feedback slots. Each exercise retains its own scoring, persistence and move rules. Test screen ownership, the shortcuts and variation round trips with `cdp_screens` alongside the feature suites.
 
+## Shared board and workspace controls
+
+- The board toolbar steps to the first, previous, next or last position and flips the board. **Position actions** opens the FEN, PGN, diagram, appearance and reset tools. Study's board settings control opens the same sheet.
+- Analysis, Openings, Study and Assistant use the position currently on their own board. Review and completed games use the replay cursor. Restricted exercises and live games omit the analysis handoffs.
+- **Analyze in new tab** opens an independent snapshot. To keep the recorded game and its variations, use the existing game or review tab. **Find position** searches the active Library. Standard positions also support sparring, local opening exploration and saving a new study.
+- **Workspace** on the rail contains board management, history, closed workspaces and chats. Use **+** for a full blank tab or the adjacent arrow for a specific type. The drawer also offers New tab and Focus when the tab strip is hidden.
+- Simple Analysis switches between Moves and Explorer. Advanced keeps the variation tree available alongside Engine, Explorer, Notes and Tools. Report and files, repertoire actions, console, legacy chat and game deletion live in named groups under Tools. Review's game summary, key move navigation and retry use local chess analysis. With a configured model the single Coach tab also offers Quick question.
+- Openings and Analysis share the source selector and continuation table. A local database is the default. Lichess and Masters require online access or cached data. Stale rows are disabled during a pending request.
+
+### Offline verification
+
+Run the isolated browser harness with `RBC_CDP_NO_AI=1`, a clean home directory, a local Stockfish binary on PATH, no model credentials or runtime and only loopback networking. Include `cdp_chess_core`, `cdp_play_design`, `cdp_play_local_layout`, `cdp_study_v2`, `cdp_analysis_engine_play`, `cdp_train`, `cdp_review` and `cdp_openings_v2`. The two mixed Play suites use the built-in bot in this mode. Their normal provider paths remain in the full gate. Use a separate database for each suite. Chrome is muted by the shared launcher.
+
 ## Screen handoffs
 
 - **Workbench** keeps its three rows of tools and lists open workspaces underneath. Selecting a workspace activates its existing tab.

@@ -61,7 +61,8 @@ withBrowser(async ctx => {
   if (await text(".result-score b") !== "1 – 0") throw Error("Wrong result");
   await screenshot("result");
   await openSetup();
-  await chooseWatch("default","default");
+  const seat = process.env.RBC_CDP_NO_AI === "1" ? "bot" : "default";
+  await chooseWatch(seat,seat);
   await start();
   await expect(".match-step-5");
   await click(".match-step-5");

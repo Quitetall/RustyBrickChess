@@ -404,6 +404,7 @@ pub struct AnalysisState {
     /// stale.
     pub analysis_position: Memo<AnalysisPosition>,
     /// The workspaces that show the detailed analysis layout.
+    pub tool_request: RwSignal<(u32, bool)>,
     pub detailed_workspaces: RwSignal<std::collections::BTreeSet<u32>>,
 }
 
@@ -487,6 +488,7 @@ impl AnalysisState {
             game_load: crate::latest::Latest::new(),
             engine_reply: crate::latest::Latest::new(),
             analysis_position,
+            tool_request: RwSignal::new((0, false)),
             detailed_workspaces: RwSignal::new(std::collections::BTreeSet::new()),
         }
     }
@@ -835,7 +837,6 @@ pub struct OpeningState {
     pub rep_card: RwSignal<Option<RepertoireCard>>,
     pub rep_board: RwSignal<String>,
     pub rep_feedback: RwSignal<String>,
-    pub opening: RwSignal<Option<Explorer>>,
     pub opening_fen: RwSignal<String>,
 }
 
@@ -853,7 +854,6 @@ impl OpeningState {
             rep_card: RwSignal::new(None::<api::RepertoireCard>),
             rep_board: RwSignal::new(String::new()),
             rep_feedback: RwSignal::new(String::new()),
-            opening: RwSignal::new(None::<api::Explorer>),
             opening_fen: RwSignal::new(START_FEN.to_string()),
         }
     }

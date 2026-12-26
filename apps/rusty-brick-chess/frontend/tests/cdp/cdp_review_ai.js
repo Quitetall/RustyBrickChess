@@ -22,6 +22,8 @@ withBrowser(async ({ command, evaluate, click, destination, view, open, screensh
   await waitFor(() => evaluate(`[...document.querySelectorAll(".review-open")].some(b => b.offsetParent)`), "Analysis has no Review button");
   await evaluate(`[...document.querySelectorAll(".review-open")].find(b => b.offsetParent).click()`);
   await waitFor(() => evaluate(`!!document.querySelector('[data-accuracy="white"]')`), "the engine's verdict did not arrive");
+  await click('[data-review-tab="chat"]');
+  await click(".quick-switch");
   await waitFor(() => evaluate('!!document.querySelector(".review-ai")'), "no coach box with a model set up");
 
   const explain = '[data-review-ai="explain"]';

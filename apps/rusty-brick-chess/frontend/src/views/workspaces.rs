@@ -39,6 +39,7 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
     let commit_rename = crate::handlers::commit_rename(state);
     let new_workspace = crate::handlers::new_workspace(state);
     let open_page_tab = crate::handlers::open_page_tab(state);
+    let chooser = NodeRef::<leptos::html::Details>::new();
     let new_blank_tab = crate::handlers::new_blank_tab(state);
     let request_close = crate::handlers::request_close(state);
     let reorder = crate::handlers::reorder_workspace(state);
@@ -55,13 +56,15 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
 
     view! {
-        <div class="workspaces" role="tablist" aria-label=move || tr("ws.label")>
+        <div class="workspaces" hidden=move ||{
+            use crate::model::Tab;
+            match state.shell.tab.get() {
+                Tab::Home|Tab::Settings|Tab::Play|Tab::Train=>true,
+                Tab::Analysis|Tab::Assistant|Tab::Blank|Tab::Review=>false,
+                _=>workspaces.with(Vec::is_empty) || super::screens::current(state)==super::screens::Screen::Trainer,
+            }
+        } role="tablist" aria-label=move || tr("ws.label")>
             <button class="focus-mode" title=move ||tr("rail.focus") aria-label=move ||tr("rail.focus") aria-pressed=move ||state.nav.focus.get().to_string() on:click=move |_|state.nav.focus.update(|v|*v = !*v)>{icon("focus")}</button>
-            {move ||matches!(state.shell.tab.get(),crate::model::Tab::Analysis|crate::model::Tab::Assistant).then(||view!{
-                <button class="workspace-boards" title=move ||tr("boards.label") on:click=move |_|state.assistant.drawer.set("boards")>
-                    {icon("analysis")}{move ||workspaces.with(|list|list.iter().find(|ws|ws.key==active_ws.get()).and_then(|ws|ws.open_board()).map(|b|b.title.clone()).unwrap_or_else(||tr("boards.label").into()))}
-                </button>
-            })}
             <For
                 each=move || workspaces.get()
                 key=|ws| (ws.key, ws.title.clone(), ws.kind)
@@ -191,10 +194,13 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
             >
                 {icon("new")}
             </button>
-            <select
+            <details node_ref=chooser class="workspace-picker">
+                <summary aria-label=move ||tr("ws.open_as") title=move ||tr("ws.open_as")>"▾"</summary>
+                <select
                 class="ws-new"
                 aria-label=move || tr("ws.open_as")
                 on:change=move |ev| {
+                    if let Some(menu)=chooser.get_untracked(){menu.set_open(false);}
                     let kind = WorkspaceKind::parse(&event_target_value(&ev));
                     // Back to the placeholder, so the same kind can be chosen again.
                     event_target::<web_sys::HtmlSelectElement>(&ev).set_value("");
@@ -211,6 +217,7 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
                 <option value="openings">{move || tr("nav.openings")}</option>
                 <option value="puzzles">{move || tr("nav.puzzles")}</option>
             </select>
+            </details>
         </div>
         {tab_menu_view(state)}
         {close_prompt(state)}

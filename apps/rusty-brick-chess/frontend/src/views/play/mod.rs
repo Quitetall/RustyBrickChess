@@ -37,7 +37,26 @@ pub fn play(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let alive = crate::latest::alive();
     let play = Play::new(ctx, tasks, alive);
-    play.models.load(play.setup);
+    // Discover providers only for model and custom seats, including resumed games.
+    Effect::new(move |loaded: Option<bool>| {
+        if loaded == Some(true) {
+            return true;
+        }
+        let needed = matches!(
+            play.setup.opponent.get(),
+            seats::Opponent::Ai | seats::Opponent::Watch
+        ) || play.detail.with(|m| {
+            m.as_ref().is_some_and(|game| {
+                matches!(game.white, rbc_wire::Player::Model { .. })
+                    || matches!(game.black, rbc_wire::Player::Model { .. })
+            })
+        });
+        if needed {
+            play.models.runtime.poll();
+            play.models.load(play.setup);
+        }
+        needed
+    });
     play.reload_list();
     // The first queued premove plays as soon as it is your turn, if it is still
     // legal there; if it is not, the whole queue goes, as on Chess.com.

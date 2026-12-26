@@ -30,7 +30,7 @@ pub(super) fn editor(ctx: AppState) -> impl IntoView {
     view! {
         <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.board_editor")}</div>
         <div class="row-btns">
-            <button on:click=open_editor>
+            <button class="editor-launch" on:click=open_editor>
                 {move || if editor_open.get() {
                     i18n::t(&language.get(), "editor.close")
                 } else {

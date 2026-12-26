@@ -36,16 +36,14 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(tasks: Tasks, language: RwSignal<String>) -> Self {
-        let runtime = Self {
+        Self {
             tasks,
             language,
             status: RwSignal::new(None),
             polling: RwSignal::new(false),
             unavailable: RwSignal::new(false),
             error: RwSignal::new(String::new()),
-        };
-        runtime.poll();
-        runtime
+        }
     }
 
     /// Installed and able to start (or already running).

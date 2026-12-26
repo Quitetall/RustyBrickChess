@@ -6,7 +6,7 @@ use rbc_wire::{MatchState, MatchView, Player, Side};
 use super::controller::{Play, Then};
 use super::seats::*;
 use crate::ai_api::MatchAction;
-use crate::board::Board;
+use crate::board::{Board, toolbar};
 use crate::i18n;
 use crate::latest::spawn_detached;
 use crate::views::icons::icon;
@@ -86,18 +86,20 @@ fn scoresheet(play: Play, payload: &MatchView) -> impl IntoView + use<> {
                 <span class="hint scoresheet-empty">{move || i18n::t(&language.get(), "play.no_moves")}</span>
             })}
         </div>
-        <div class="play-navigation">
-            {[("first","review.first"),("prev","board.previous"),("next","board.next"),("last","review.last"),("flip","board.flip")].into_iter().map(|(action,key)| view!{
-                <button type="button" class="btn quiet" data-replay=action title=t(key) aria-label=t(key)
-                    disabled=move || match action { "first"|"prev"=> current()==0,"last"|"next"=> current()>=total,_=>false }
-                    on:click=move |_| {
-                        let next=match action {
-                            "first"=>0,"prev"=>current().saturating_sub(1),"next"=>current()+1,"last"=>total,
-                            _=>{play.flipped.update(|v| *v = !*v);return;}
-                        };
-                        play.replay_ply.set((next<total).then_some(next));
-                    }>{icon(action)}</button>
-            }).collect_view()}
+        <div class="play-navigation board-transport">
+            {toolbar::transport(toolbar::Surface::Play,move ||language.get(),move |action|{
+                let next=match action {
+                    "first"=>0,"prev"=>current().saturating_sub(1),"next"=>current()+1,"last"=>total,
+                    _=>{play.flipped.update(|v| *v = !*v);return;}
+                };
+                play.replay_ply.set((next<total).then_some(next));
+            },move |action|match action{"first"|"prev"=>current()==0,"last"|"next"=>current()>=total,_=>false})}
+            {finished.then(||{
+                let source=StoredValue::new(payload.clone());
+                toolbar::replay_menu(play.ctx,move ||source.with_value(|g|(
+                    super::board::shown_fen(g,play.replay_ply.get()),if g.ruleset==rbc_wire::CHESS960_RULESET{"chess960".into()}else{"standard".into()}
+                )))
+            })}
         </div>
         {move || play.replay_ply.get().map(|ply| view! {
             <p class="replay-note" role="status">

@@ -54,12 +54,18 @@ withBrowser(async (ctx) => {
     return {bottom: s.bottom, vh: innerHeight, tabs: [...document.querySelectorAll(".review-tab")].map(t => t.dataset.reviewTab),
       overview: pane("overview"), moves: pane("moves"), graphUnderBoard: !!document.querySelector(".review-stage .review-graph")};
   })()`);
-  // Ask joins them only when a model is set up in Settings.
+  // Quick questions now live inside Coach.
   assert.deepEqual(side.tabs.slice(0, 2), ["overview", "moves"], "side tabs: " + side.tabs);
   assert.ok(side.overview && !side.moves, "Overview is not the open tab");
   assert.ok(side.bottom <= side.vh + 1, "the side pane runs past the window: " + side.bottom + " > " + side.vh);
   assert.ok(side.graphUnderBoard, "the graph is not under the board");
   await screenshot("review-overview");
+  await click(".next-moment");
+  await waitFor(async () => Number(await at()) > 0, "next key move did not navigate");
+  const keyPly = Number(await at());
+  await click(".retry-move");
+  await waitFor(async () => Number(await at()) === keyPly - 1, "retry did not return to the position before the move");
+  await key("Home");
   await click('[data-review-tab="moves"]');
   await waitFor(() => evaluate(`!document.getElementById("review-pane-moves").hidden && document.getElementById("review-pane-overview").hidden`), "the Moves tab did not open");
   await screenshot("review-moves");

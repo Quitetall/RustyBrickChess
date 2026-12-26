@@ -76,6 +76,8 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command}) =>
   await click('[data-game-id="'+id+'"]');
   await view("analysis");
   await click('[data-analysis-view="detailed"]');
+  await waitFor(()=>evaluate('!!document.querySelector(".recorded-board .tnode.variation")?.offsetWidth'),"move tree not available beside the engine");
+  await screenshot("advanced");
   await click('[data-pane-tab="tools"]');
   await waitFor(()=>evaluate('!!document.querySelector(".tnode.variation")'),"branch missing");
   await click(".tnode.variation");

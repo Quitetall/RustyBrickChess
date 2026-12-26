@@ -49,7 +49,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
     let refused = RwSignal::new(false);
     // Set by a move played by hand, until the line it made is taken.
     let played = StoredValue::new(false);
-    let board_options = RwSignal::new(false);
+    let board_options = NodeRef::<leptos::html::Details>::new();
     Effect::new(move |_| {
         board_tick.track();
         refused.set(false);
@@ -187,8 +187,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
                     view! {
                         <div class="board-strip">
                             <button class="study-options" title=move ||t("board.tools") aria-label=move ||t("board.tools")
-                                aria-expanded=move ||board_options.get().to_string()
-                                on:click=move |_|board_options.update(|v|*v = !*v)>{crate::views::icons::icon("settings")}</button>
+                                on:click=move |_|{
+                                    if let Some(menu)=board_options.get_untracked(){menu.set_open(!menu.open());}
+                                }>{crate::views::icons::icon("settings")}</button>
                             // Only the strip follows a chapters load: the board
                             // below, its position and a practice run stay.
                             {move || {
@@ -266,7 +267,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             >{move || t("study.set_primary")}</button>
                         </div>
                         {position::field(page, new_board_fen, frozen)}
-                        <div class="study-board-slot" class:show-tools=move ||board_options.get()>
+                        <div class="study-board-slot">
                             {move || match board.get() {
                                 Some(loaded) => {
                                     let for_pgn = loaded.clone();
@@ -286,7 +287,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                         ).into_any();
                                     }
                                     view! {
-                                        <crate::board::Board
+                                        <crate::board::Board position_menu=board_options
                                             pgn=Signal::derive(move || {
                                                 // A refused or declined line is put back on the board.
                                                 restore.track();

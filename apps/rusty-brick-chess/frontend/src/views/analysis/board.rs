@@ -156,6 +156,7 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
     view! {
         <div class="recorded-board" hidden=move || preview.active()>
             <Board
+                move_tree=Box::new(move ||view!{<div class="analysis-variations">{super::tree::nodes(ctx)}</div>}.into_any())
                 pgn=selected_pgn
                 title=Signal::derive(move || selected_title.get())
                 on_position=Callback::new(move |f: String| fen.set(f))

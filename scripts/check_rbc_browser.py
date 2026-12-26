@@ -131,6 +131,7 @@ def check_suite(suite, args, scratch, expected_assets):
     if (
         suite.stem
         in {
+            "cdp_chess_core",
             "cdp_engine_preview",
             "cdp_game_report",
             "cdp_home_you",
@@ -167,7 +168,7 @@ def check_suite(suite, args, scratch, expected_assets):
         env.pop("LAMU_NO_PRELOAD", None)
         env.pop("LAMU_API_TOKEN", None)
         env.pop("RBC_LAMU_API_KEY", None)
-    no_provider = suite.stem == "cdp_ai_i18n_a11y"
+    no_provider = suite.stem in {"cdp_ai_i18n_a11y", "cdp_chess_core"} or os.environ.get("RBC_CDP_NO_AI") == "1"
     if no_provider:
         env.pop("MODEL_URL", None)
     with ExitStack() as stack:

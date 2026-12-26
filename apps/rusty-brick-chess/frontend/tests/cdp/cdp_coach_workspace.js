@@ -34,13 +34,14 @@ withBrowser(async ctx=>{
  await expect('[data-review-tab="chat"]');await click('[data-review-tab="chat"]');
  await expect(".review-conversation .coach-reference");
  await screenshot("review");
- await click('[data-drawer="chats"]');
+ await click('[data-drawer="boards"]');
+ await click('[data-drawer-tab="chats"]');
  await expect(".drawer-sessions .dock-tab");
  await screenshot("chats");
  await click(".drawer-sessions .dock-tab");
  await view("assistant");
  await expect(".assistant-chat .coach-reference");
- await click(".workspace-boards");
+ await click('[data-drawer="boards"]');
  await expect(".drawer-search");assert.ok(await evaluate('document.querySelector(".drawer-search").getBoundingClientRect().right <= document.querySelector(".workspace-drawer").getBoundingClientRect().right'));await screenshot("boards");
  await click(".drawer-close");
  await open("workbench","analysis");

@@ -16,7 +16,6 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     let ShellState { status, .. } = ctx.shell;
     let OpeningState {
         opening_fen,
-        opening,
         opening_mode,
         opening_source,
         rep_board,
@@ -32,28 +31,8 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     } = ctx.openings;
     let SettingsState { language, .. } = ctx.settings;
     let tasks = Tasks::new();
-    let opening_request = Latest::new();
-    // Any request, even for an emptied box, drops the answer on its way and
-    // the table it would replace.
-    let request_opening = move |f: String| {
-        let request = opening_request.ticket();
-        opening.set(None);
-        if f.trim().is_empty() {
-            return;
-        }
-        let src = opening_source.get_untracked();
-        let source = (src != "local").then_some(src);
-        tasks.spawn(async move {
-            let result = api::explore(&f, source.as_deref()).await;
-            if !request.current() {
-                return;
-            }
-            match result {
-                Ok(e) => opening.set(Some(e)),
-                Err(e) => status.set(e),
-            }
-        });
-    };
+    let query = super::analysis::explorer::Explorer::new(ctx, tasks, opening_source);
+    let request_opening = move |fen: String| query.request(fen, true);
     // The explorer's own board: playing a move on it (or clicking one in the
     // table) explores the new position; exploring a typed FEN sets it up there.
     let explore_pgn = RwSignal::new(String::new());
@@ -94,7 +73,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     };
     let explorer = move || {
         view! {
-            <div class="load opening-query">
+            <details class="opening-position">
+                <summary>{move ||i18n::t(&language.get(),"board.position")}</summary>
+                <div class="load opening-query">
                 <input
                     aria-label=move ||i18n::t(&language.get(),"board.position")
                     type="text"
@@ -117,57 +98,8 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "analysis.current_board")}
                 </button>
             </div>
-            {move || {
-                opening
-                    .get()
-                    .map(|o| {
-                        let title = format!(
-                            "{} {}",
-                            o.eco.clone().unwrap_or_default(),
-                            o.name.clone().unwrap_or_default(),
-                        );
-                        view! {
-                            <div class="opening">
-                                <div class="opening-name">{title}</div>
-                                {o.continuations.is_empty().then(|| view! {
-                                    <p class="explorer-empty">{move || i18n::t(&language.get(), "openings.empty")}</p>
-                                })}
-                                <div class="table open">
-                                    <div class="row head">
-                                        <span>{move || i18n::t(&language.get(), "db.move")}</span><span>{move || i18n::t(&language.get(), "db.games")}</span>
-                                        <span>{move || i18n::side(&language.get(), true)}</span><span>{move || i18n::t(&language.get(), "db.draw")}</span><span>{move || i18n::side(&language.get(), false)}</span>
-                                    </div>
-                                    {o
-                                        .continuations
-                                        .into_iter()
-                                        .map(|c| {
-                                            // The result bar is drawn behind the row, so the
-                                            // cells stay the plain counts.
-                                            let total = (c.white + c.draw + c.black).max(1) as f64;
-                                            let pct = |x: i64| x as f64 * 100.0 / total;
-                                            let bar = format!("--w:{:.1}%;--d:{:.1}%", pct(c.white), pct(c.draw));
-                                            let uci = c.uci.clone();
-                                            let label = format!(
-                                                "{}: {:.0}% / {:.0}% / {:.0}%",
-                                                c.san, pct(c.white), pct(c.draw), pct(c.black),
-                                            );
-                                            view! {
-                                                <div class="row" style=bar data-explorer-move=c.uci.clone()>
-                                                    <span><button type="button" class="explorer-move" title=label
-                                                        on:click=move |_| play_continuation(uci.clone())>{c.san}</button></span>
-                                                    <span>{c.games.to_string()}</span>
-                                                    <span>{c.white.to_string()}</span>
-                                                    <span>{c.draw.to_string()}</span>
-                                                    <span>{c.black.to_string()}</span>
-                                                </div>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </div>
-                            </div>
-                        }
-                    })
-            }}
+            </details>
+            {query.panel(play_continuation)}
         }
         .into_any()
     };
@@ -423,19 +355,6 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                 {move || {
                     if opening_mode.get() == OpeningMode::Explorer {
                         view! {
-                            <div class="load">
-                                <select aria-label=move ||i18n::t(&language.get(),"openings.source")
-                                    prop:value=move || opening_source.get()
-                                    on:change=move |ev| {
-                                        opening_source.set(event_target_value(&ev));
-                                        request_opening(opening_fen.get_untracked());
-                                    }
-                                >
-                                    <option value="local">{move || i18n::t(&language.get(), "openings.local")}</option>
-                                    <option value="lichess">{move || i18n::t(&language.get(), "openings.lichess")}</option>
-                                    <option value="masters">{move || i18n::t(&language.get(), "openings.masters")}</option>
-                                </select>
-                            </div>
                             {explorer()}
                         }
                         .into_any()

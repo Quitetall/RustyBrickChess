@@ -175,7 +175,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             <div class="lib-main">
             <div class="lib-list">
             // Filters and position search: there when wanted, folded otherwise.
-            <details class="lib-filters">
+            <details class="lib-filters" open=!position_fen.get_untracked().is_empty()>
             <summary>{move || i18n::t(&language.get(), "db.filters")}</summary>
             <div class="filters">
                 <label>

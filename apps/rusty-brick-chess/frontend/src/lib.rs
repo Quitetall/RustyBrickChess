@@ -49,6 +49,7 @@ use views::AppState;
 #[component]
 pub fn App() -> impl IntoView {
     let state = AppState::new();
+    provide_context(state);
     state.assistant.watch_approvals();
     provide_context(board::BoardLook {
         theme: state.settings.settings_theme.into(),
@@ -627,6 +628,11 @@ pub fn App() -> impl IntoView {
         drawer.set("");
         board_query.set(String::new());
     });
+    Effect::new(move |_| {
+        if drawer.get() == "boards" {
+            crate::focus::focus_soon(|| document().query_selector(".drawer-search").ok().flatten());
+        }
+    });
     let nav = state.nav;
     let rail = move || nav.state(state);
     let label = move || {
@@ -699,16 +705,12 @@ pub fn App() -> impl IntoView {
                         })
                         .collect_view()}
                 </nav>
-                // The board tree: every workspace and the boards it holds, so a
-                // board can be reached without first switching to its tab.
                 <div class="rail-utilities">
-                    {[("boards","boards.label","analysis"),("chats","coach.chats","assistant")].into_iter().map(|(id,key,ico)|view!{
-                        <button class="nav" data-drawer=id title=move ||i18n::t(&language.get(),key)
-                            aria-label=move ||i18n::t(&language.get(),key) aria-expanded=move ||(drawer.get()==id).to_string()
-                            on:click=move |_|drawer.update(|v|*v=if *v==id{""}else{id})>
-                            {views::icons::icon(ico)}<span>{move ||i18n::t(&language.get(),key)}</span>
-                        </button>
-                    }).collect_view()}
+                    <button class="nav" data-drawer="boards" title=move ||i18n::t(&language.get(),"coach.workspace")
+                        aria-label=move ||i18n::t(&language.get(),"coach.workspace") aria-expanded=move ||(!drawer.get().is_empty()).to_string()
+                        on:click=move |_|drawer.update(|v|*v=if v.is_empty(){"boards"}else{""})>
+                        {views::icons::icon("analysis")}<span>{move ||i18n::t(&language.get(),"coach.workspace")}</span>
+                    </button>
                 </div>
                 <button class="cmd-hint" title=move || i18n::t(&language.get(), "cmd.label")
                     aria-label=move || i18n::t(&language.get(), "cmd.label") on:click=move |_| state.shell.palette_open.set(true)>
@@ -721,14 +723,18 @@ pub fn App() -> impl IntoView {
                 <div class="drawer-heading"><h2>{move ||i18n::t(&language.get(),"coach.workspace")}</h2>
                     <button class="drawer-close" aria-label=move ||i18n::t(&language.get(),"common.cancel") on:click=move |_|drawer.set("")>{views::icons::icon("close")}</button>
                 </div>
+                <div class="drawer-shortcuts">
+                    <button type="button" on:click=move |_|{drawer.set("");handlers::new_blank_tab(state)()}>{views::icons::icon("new")}{move ||i18n::t(&language.get(),"ws.new_tab")}</button>
+                    <button type="button" on:click=move |_|{drawer.set("");nav.focus.update(|f|*f= !*f)}>{views::icons::icon("focus")}{move ||i18n::t(&language.get(),"rail.focus")}</button>
+                </div>
                 <div class="drawer-switch">
                     {[("boards","boards.label"),("chats","coach.chats")].into_iter().map(|(id,key)|view!{
-                        <button aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
+                        <button data-drawer-tab=id aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
                     }).collect_view()}
                 </div>
                 {move ||(drawer.get()=="chats").then(||views::assistant::drawer(state))}
-                <details open=true class="side-boards" hidden=move ||drawer.get()!="boards">
-                    <summary class="sr-only">{move ||i18n::t(&language.get(),"boards.label")}</summary>
+                <div class="side-boards" hidden=move ||drawer.get()!="boards">
+
                     <input class="drawer-search" placeholder=move ||i18n::t(&language.get(),"coach.search") aria-label=move ||i18n::t(&language.get(),"coach.search")
                         prop:value=move ||board_query.get() on:input=move |e|board_query.set(event_target_value(&e))/>
                     {move ||matches!(tab.get(),Tab::Analysis|Tab::Assistant).then(||views::boards::boards_bar(state))}
@@ -748,8 +754,11 @@ pub fn App() -> impl IntoView {
                                     <li class=if ws_active { "tree-ws active" } else { "tree-ws" }>
                                         <button
                                             class="tree-ws-name"
-                                            on:click=move |_| if ws_key != active_ws.get_untracked() {
-                                                activate_workspace(ws_key);
+                                            on:click=move |_| {
+                                                if ws_key != active_ws.get_untracked() || tab.get_untracked()!=ws.kind.tab(){
+                                                    activate_workspace(ws_key);
+                                                }
+                                                drawer.set("");
                                             }
                                         >
                                             {title}
@@ -826,7 +835,7 @@ pub fn App() -> impl IntoView {
                             }}
                         </ul>
                     </details>
-                </details>
+                </div>
             </aside>
             <main class="main" id="app-main" data-screen=move || views::screens::current(state).key() tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
                 <button class="rail-restore" hidden=move || rail()!="hidden" aria-label=label title=label on:click=move |_|{
