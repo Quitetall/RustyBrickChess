@@ -72,6 +72,7 @@ pub struct ShellState {
     pub custom_setup: RwSignal<bool>,
     /// Shared Study retains the destination from which it was opened.
     pub study_hub: RwSignal<Tab>,
+    pub opening_hub: RwSignal<Tab>,
     /// The study the Study page shows: You opens one there.
     pub study_id: RwSignal<Option<String>>,
     pub workspaces: RwSignal<Vec<Workspace>>,
@@ -111,6 +112,13 @@ impl ShellState {
             tab: RwSignal::new(Tab::Home),
             play_match_id: RwSignal::new(None::<String>),
             custom_setup: RwSignal::new(false),
+            opening_hub: RwSignal::new(
+                if crate::store::get("rbc.opening.hub").as_deref() == Some("workbench") {
+                    Tab::Workbench
+                } else {
+                    Tab::Train
+                },
+            ),
             study_hub: RwSignal::new(
                 if crate::store::get(crate::store::STUDY_HUB).as_deref() == Some("workbench") {
                     Tab::Workbench

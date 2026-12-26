@@ -12,14 +12,14 @@ The five destinations lead to **12 primary screens**. The 52 numbered items belo
 | 04 Trainer | Board | 12, 14–17 | Puzzles, mistakes, repertoire recall, chapter exercises, guess and spar |
 | 05 Openings | Advanced board | 13, 30 | Explorer and repertoire management in a single board inspector |
 | 06 Study | Advanced board / browser | 15, 39, 41–42 | Read, practise, edit and compare |
-| 07 Workbench | Hub | 18 | Nine direct shortcuts and open workspaces |
+| 07 Workbench | Hub | 18 | Six primary tools and open workspaces |
 | 08 Analysis | Board / advanced board | 19–27 | Simple, Advanced and Review, plus the console and coach |
 | 09 Library | Browser | 28–29, 40 | Games, files, collections and statistics |
 | 10 Competition | Browser / board | 32–35 | Engine matches, tournaments, standings and leaderboard |
 | 11 Assistant | Board | 36–38 | Chat, sessions, context and approvals |
 | 12 Settings | Settings | 03, 31, 43–47 | Preferences, engines, providers, linked accounts and MCP |
 
-Cases 48–52 belong to the shell and shared controls. A repeated case exercises the same component in two places. For example, Home and Settings use one profile form.
+Cases 48–52 belong to the shell and shared controls. A repeated case exercises the same component in two places. For example, Home links to the profile form in Settings.
 
 [Screen routing](../../../apps/rusty-brick-chess/frontend/src/views/screens.rs) preserves the 18 existing route names, including New tab. They remain valid for saved sessions, workspace links, and the command palette. The shell exposes the screen as `data-screen` and the original address as `data-view`. Review inside Analysis keeps the recorded board mounted. Use the **Review in new tab** icon beside Review for an independent review. A saved review can still open from the workspace strip.
 
@@ -31,18 +31,31 @@ Cases 48–52 belong to the shell and shared controls. A repeated case exercises
 - Analysis, Openings, Study and Assistant use the position currently on their own board. Review and completed games use the replay cursor. Restricted exercises and live games omit the analysis handoffs.
 - **Analyze in new tab** opens an independent snapshot. To keep the recorded game and its variations, use the existing game or review tab. **Find position** searches the active Library. Standard positions also support sparring, local opening exploration and saving a new study.
 - **Workspace** on the rail contains board management, history, closed workspaces and chats. Use **+** for a full blank tab or the adjacent arrow for a specific type. The drawer also offers New tab and Focus when the tab strip is hidden.
-- Simple Analysis switches between Moves and Explorer. Advanced keeps the variation tree available alongside Engine, Explorer, Notes and Tools. Report and files, repertoire actions, console, legacy chat and game deletion live in named groups under Tools. Review's game summary, key move navigation and retry use local chess analysis. With a configured model the single Coach tab also offers Quick question.
+- Simple Analysis switches between Moves and Explorer. Advanced keeps the variation tree available alongside Engine, Explorer, Notes and Tools. Report and files, repertoire actions, console, and game deletion live in named groups under Tools. Board commands are in Coach → Quick question. Review's game summary, key move navigation and retry use local chess analysis. With a configured model the single Coach tab also offers Quick question.
 - Openings and Analysis share the source selector and continuation table. A local database is the default. Lichess and Masters require online access or cached data. Stale rows are disabled during a pending request.
 
 ### Offline verification
 
 Run the isolated browser harness with `RBC_CDP_NO_AI=1`, a clean home directory, a local Stockfish binary on PATH, no model credentials or runtime and only loopback networking. Include `cdp_chess_core`, `cdp_play_design`, `cdp_play_local_layout`, `cdp_study_v2`, `cdp_analysis_engine_play`, `cdp_train`, `cdp_review` and `cdp_openings_v2`. The two mixed Play suites use the built-in bot in this mode. Their normal provider paths remain in the full gate. Use a separate database for each suite. Chrome is muted by the shared launcher.
 
+## Post-parity verification
+
+| Slice | Parity rows | What to verify |
+| --- | --- | --- |
+| P0.5 | SHELL-01, NEW-01 | Six primary tools, direct shortcuts and restored workspaces. Openings respects the entry hub. |
+| P0.6 | SHELL-02, LIB-05, TRAIN-01 | Resume, edit the profile in Settings, check Insights and solve the selected Home mistake in Trainer. |
+| P0.7 | TRAIN-01–05, LIB-07 | Change each exercise layout without changing its position or grade. Inspect scheduling details during recall. |
+| P0.8 | LIB-06–08 | Switch studies from the title, practise and edit without discarding drafts. |
+| P0.9 | LIB-01–05, SHELL-03 | Focus and dismiss Import, search and filter from Players and Events, check Insights across databases. |
+| P0.10 | CFG-01–06 | Search, jump, expand and collapse groups. Open Engines for registration, options and UCI tests. |
+| P0.11 | AN-10, SHELL-07, AI suites | Check optional Coach visibility, settings access, board actions, approvals and offline chess. |
+| P0.12 | SHELL-08, LIB-09, NEW-01 | Hit-test hub, library and settings controls at 390, 900 and 1180 px. Repeat native handoffs and restore. |
+
 ## Screen handoffs
 
-- **Workbench** keeps its three rows of tools and lists open workspaces underneath. Selecting a workspace activates its existing tab.
+- **Workbench** groups six tools in two rows and lists open workspaces underneath. Selecting a workspace activates its existing tab.
 - **Analysis** and **Review** share Simple and Advanced controls. Advanced retains the saved `detailed` identifier. Review stays in the current workspace unless the separate tab action is selected.
-- **Library** opens Import games and Databases and collections from its header. Each action expands the matching section and focuses its heading.
+- **Library** opens Import games and Databases and collections from its header. Import opens a modal with progress and results. Database management expands in place.
 - **Competition** puts setup next to the event list, controls, pairings and standings. Narrow screens stack them.
 - **Assistant** offers editable starter questions when a board is available and the conversation and draft are empty. Sending remains a separate action.
 - **Settings** has eight independently collapsible groups. Expand all restores the full page, and section shortcuts open the selected group before scrolling.
@@ -51,13 +64,12 @@ Run the isolated browser harness with `RBC_CDP_NO_AI=1`, a clean home directory,
 
 **Train** asks the player to try something and gives feedback. The next action should be a move, an answer or the next repetition. Keep four tiles for Puzzles, Openings, Study and Practice.
 
-**Workbench** lets the player inspect, create, organize or run something. The next action should open an existing object or create one. Keep the nine tiles in this order.
+**Workbench** lets the player inspect, create, organize or run something. The next action should open an existing object or create one. Use the six main tools below. Review, Compare, Stats and optional Assistant remain secondary shortcuts.
 
 | | | |
 | --- | --- | --- |
-| Game review | Analysis | Library |
-| Engines | Tournaments | Assistant |
-| Compare | Stats | Study |
+| Analysis | Library | Study |
+| Openings | Engines | Tournaments |
 
 **Play** owns a game in progress. **Home** launches or resumes work. **Settings** owns defaults, connections and preferences.
 
@@ -79,8 +91,8 @@ Use the final column to find the corresponding RBCUI rows. A range includes both
 | ID | Surface or mode | Focus for playtesting | Parity |
 | --- | --- | --- | --- |
 | 01 | Home | Empty launch, shortcuts, recent games and resume | SHELL-02, NEW-01 |
-| 02 | Home → Your chess | Last review, personal form, openings and mistake puzzles | SHELL-02, TRAIN-01 |
-| 03 | Home → Profile and linked accounts | Name, player record, Lichess and Chess.com | LIB-04–05 |
+| 02 | Home → Your chess | Last review and mistake previews linking to Trainer. Personal form and openings live in Library → Insights. | SHELL-02, TRAIN-01 |
+| 03 | Settings → Profile and linked accounts | Name, player record, Lichess and Chess.com | LIB-04–05 |
 | 04 | Play → Person | Pass and play, clocks, orientation and Chess960 | PLAY-07, NEW-03 |
 | 05 | Play → Engine | Strength, side, starting position and first reply | PLAY-06 |
 | 06 | Play → AI model | Provider, model, download, thinking, coach and competitive restrictions | PLAY-01–02, CFG-02 |

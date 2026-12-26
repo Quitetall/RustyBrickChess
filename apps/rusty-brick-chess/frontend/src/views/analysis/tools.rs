@@ -126,7 +126,7 @@ pub(super) fn tools(ctx: AppState) -> impl IntoView {
 
             <button on:click=move |_| dock.set(Some(Dock::Console))>{move || i18n::t(&language.get(), "analysis.engine_console")}</button>
         </div>
-        <div class="muted">
+        <div class="muted" hidden=move ||!ctx.show_coach()>
             {move || i18n::t(&language.get(), "analysis.assistant_hint")}
         </div>
         </details>

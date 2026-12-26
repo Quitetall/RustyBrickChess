@@ -1544,6 +1544,15 @@ pub(crate) fn switch_tab(s: AppState) -> impl Fn(Tab) + Copy + 'static {
     let activate_workspace = crate::handlers::activate_workspace(s);
     let save_workspace = crate::handlers::save_workspace(s);
     move |next: Tab| {
+        if next == Tab::Openings && tab.get_untracked() != Tab::Openings {
+            let origin = match tab.get_untracked() {
+                Tab::Study => s.shell.study_hub.get_untracked(),
+                page if page.destination() == Tab::Workbench => Tab::Workbench,
+                _ => Tab::Train,
+            };
+            s.shell.opening_hub.set(origin);
+            crate::store::set("rbc.opening.hub", crate::model::tab_name(origin));
+        }
         if next == Tab::Study && tab.get_untracked() != Tab::Study {
             let hub = match tab.get_untracked().destination() {
                 Tab::Workbench => Tab::Workbench,

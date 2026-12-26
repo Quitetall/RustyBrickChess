@@ -206,6 +206,7 @@ pub fn App() -> impl IntoView {
     let switch_tab = handlers::switch_tab(state);
     let active_destination = move || match tab.get() {
         Tab::Study => state.shell.study_hub.get(),
+        Tab::Openings => state.shell.opening_hub.get(),
         Tab::Practice if state.practice.practice_mode.get() == PracticeMode::Engine => {
             Tab::Workbench
         }
@@ -1030,7 +1031,7 @@ fn crash_notice() {
 fn hub_pages(hub: Tab) -> &'static [Tab] {
     match hub {
         Tab::Train => views::screens::TRAIN,
-        Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Study],
+        Tab::Workbench => views::screens::WORKBENCH,
         _ => &[],
     }
 }

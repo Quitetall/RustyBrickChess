@@ -39,6 +39,10 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command,setF
     if(hub==="workbench")assert.equal(await evaluate('document.querySelectorAll(".destination-grid .newtab-card").length'),6);
     await screenshot(hub);
   }
+  for(const hub of ["workbench","train"]){
+    await open(hub,"openings");
+    assert.equal(await evaluate('document.querySelector("[data-destination][aria-current=page]")?.dataset.destination'),hub);
+  }
   await destination("play");
   await view("play");
   await screen("play");
