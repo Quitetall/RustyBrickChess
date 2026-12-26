@@ -97,7 +97,6 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
             {super::layouts::advanced(board::column(ctx,preview),view!{
                 {mode_bar(ctx,move ||Some(is_detailed(ctx)),move |detailed|{
                     coach_open.set(false);
-                    ctx.dock.dock.set(None);
                     select_mode(detailed);
                 },move ||ctx.analysis.selected_game_id.get(),move ||{
                     if let Some(id)=ctx.analysis.selected_game_id.get_untracked(){

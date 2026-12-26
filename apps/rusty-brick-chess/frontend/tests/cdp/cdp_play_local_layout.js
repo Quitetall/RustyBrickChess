@@ -13,7 +13,7 @@ withBrowser(async (ctx) => {
   if (await choices() !== "puzzles,openings,study,practice") throw new Error("Train choices missing");
   await screenshot("train-desktop");
   await open("workbench");
-  if (await choices() !== "review,analysis,database,engines,tournaments,assistant,compare,stats,study") throw new Error("Workbench tools missing");
+  if (await choices() !== "analysis,database,study,openings,engines,tournaments,review,compare,stats,assistant") throw new Error("Workbench tools missing");
   await screenshot("workbench-desktop");
 
   // Play offers three presets and a custom setup, and a person game is two people at one board.
