@@ -188,7 +188,7 @@ fn answer(state: &AppState, request: &Value) -> Option<Value> {
         .settings()
         .map(|stored| crate::api::settings_from(&stored, state))
         .map_err(|error| format!("the settings could not be read: {error}"));
-    let engine = crate::ai_host::SlotEngine::new(settings);
+    let engine = crate::ai_host::SlotEngine::new(settings, state.scheduler.clone());
     let mut host = crate::ai_host::SessionHost::new(
         &state.db,
         "mcp",

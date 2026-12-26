@@ -500,7 +500,11 @@ async fn play_ply(
         if cancel.is_cancelled() {
             return Err(ApiError::Conflict("Tournament paused".into()));
         }
-        let mv = crate::api::engine_seat_move(state, &game.fen(), engine, None).await?;
+        let fen = game.fen();
+        let mv = tokio::select! {
+        result=crate::api::engine_seat_move(crate::api::scheduler::Kind::Tournament,state,&fen,engine,None)=>result?,
+        _=async{while !cancel.is_cancelled(){tokio::time::sleep(std::time::Duration::from_millis(50)).await;}}=>return Err(ApiError::Conflict("Tournament paused".into())),
+        };
         if cancel.is_cancelled() {
             return Err(ApiError::Conflict("Tournament paused".into()));
         }

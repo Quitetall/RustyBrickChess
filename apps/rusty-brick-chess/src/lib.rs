@@ -364,6 +364,14 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/accounts/unlink", post(api::unlink_account))
         .route("/api/accounts/import", post(api::import_account_games))
         .route("/api/cloud-eval", get(api::cloud_eval))
+        .route(
+            "/api/engines/scheduler",
+            get(api::scheduler::status).put(api::scheduler::update),
+        )
+        .route(
+            "/api/engines/jobs/{id}/cancel",
+            post(api::scheduler::cancel),
+        )
         .route("/api/engines/test", post(api::test_engine))
         .route("/api/engine/console/start", post(api::console_start))
         .route("/api/engine/console/command", post(api::console_command))

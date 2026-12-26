@@ -32,6 +32,7 @@ mod import;
 mod positions;
 mod puzzles;
 mod repertoire;
+pub mod scheduler;
 mod settings;
 mod vision;
 mod you;
@@ -65,7 +66,8 @@ pub struct AppState {
     pub tournament_runs: crate::domain_api::TournamentRuns,
     pub default_depth: u32,
     /// Persistent UCI session used by the engine console.
-    pub console: Arc<Mutex<Option<crate::console::Console>>>,
+    pub(crate) console: Arc<Mutex<Option<(crate::console::Console, scheduler::Lease)>>>,
+    pub scheduler: scheduler::Scheduler,
     /// The cancellation token of every turn currently running, by session id.
     ///
     /// A turn is one blocking request; stopping it means reaching into the
@@ -85,6 +87,7 @@ impl AppState {
         Self {
             db,
             db_dir,
+            scheduler: scheduler::Scheduler::load(&data_dir),
             data_dir,
             engine_path: None,
             model_url: None,
@@ -346,43 +349,8 @@ pub(crate) fn engine_for(
     Ok((path, options))
 }
 
-/// Engines that may run at once. Each takes the configured threads and hash,
-/// and repeated clicks or several matches would otherwise start one apiece.
-/// Slots go first come, first served, so nothing waits for more than one at a
-/// time: a request queued for several would hold up every request behind it.
+/// Maximum number of engines in one comparison, independent of parallelism.
 const ENGINE_SLOTS: usize = 4;
-pub(crate) static ENGINES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(ENGINE_SLOTS);
-
-/// Engine work on the blocking pool, in an engine slot held until the work
-/// ends, which is not when the client leaves. Work that panicked fails as
-/// "internal error", as [`blocking`] does.
-async fn engine_task<T: Send + 'static>(
-    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
-) -> anyhow::Result<T> {
-    let permit = ENGINES.acquire().await?;
-    tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        work()
-    })
-    .await
-    .map_err(|e| anyhow::Error::new(e).context("internal error"))?
-}
-
-/// Start the engine at `path` and hand it to `work`, in an engine slot.
-async fn run_engine<T: Send + 'static>(
-    path: String,
-    timeout_s: u64,
-    options: knightlm_engine::EngineOptions,
-    work: impl FnOnce(&mut knightlm_engine::Engine) -> anyhow::Result<T> + Send + 'static,
-) -> anyhow::Result<T> {
-    engine_task(move || {
-        work(&mut knightlm_engine::Engine::spawn_with(
-            &path, timeout_s, options,
-        )?)
-    })
-    .await
-}
-
 /// Lock a std mutex even after a panic poisoned it. What these mutexes guard
 /// (an optional slot, a map) stays valid through a panic, and a poisoned lock
 /// must not turn every later request into one.
@@ -556,6 +524,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let state = AppState {
             data_dir: dir.path().to_path_buf(),
+            scheduler: scheduler::Scheduler::new(rbc_wire::scheduler::Limits {
+                jobs: 1,
+                threads: 4,
+                hash_mb: 1024,
+            }),
             ..state_with_engine(dir.path())
         };
         let engine = state.engine_path.clone().unwrap();
@@ -567,7 +540,7 @@ mod tests {
             config.settings.insert("engines".into(), entries)
         })
         .unwrap();
-        let _long_jobs = ENGINES.acquire_many(ENGINE_SLOTS as u32 - 1).await.unwrap();
+
         let body = AnalyzeBody {
             fen: knightlm_core::state::START_FEN.into(),
             variant: None,
@@ -602,9 +575,13 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let model = {
             let seen = seen.clone();
+            let scheduler = state.scheduler.clone();
             move |body: String| {
                 let mut seen = lock(&seen);
-                seen.push((ENGINES.available_permits(), body.contains("e2e4 at depth")));
+                seen.push((
+                    scheduler.snapshot().limits.jobs as usize - scheduler.snapshot().jobs.len(),
+                    body.contains("e2e4 at depth"),
+                ));
                 let answer = if seen.len() == 1 {
                     serde_json::json!({"choices": [{"message": {"tool_calls": [
                         {"id": "1", "function": {"name": "analyze", "arguments": "{}"}}

@@ -23,6 +23,7 @@ mod play;
 mod providers;
 mod review;
 mod runtime;
+pub mod scheduler;
 mod settings;
 mod studies;
 mod tournaments;

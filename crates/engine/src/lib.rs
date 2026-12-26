@@ -75,6 +75,7 @@ impl EngineOptions {
 }
 
 pub struct Engine {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     child: Child,
     stdin: std::process::ChildStdin,
     rx: Receiver<String>,
@@ -103,6 +104,18 @@ impl Engine {
     }
 
     pub fn spawn_with(path: &str, timeout_secs: u64, options: EngineOptions) -> Result<Self> {
+        Self::spawn_cancellable(path, timeout_secs, options, Default::default())
+    }
+    pub fn spawn_cancellable(
+        path: &str,
+        timeout_secs: u64,
+        options: EngineOptions,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Self> {
+        ensure!(
+            !cancel.load(std::sync::atomic::Ordering::Relaxed),
+            "engine search cancelled"
+        );
         let mut command = Command::new(path);
         // The desktop app is a windowed program: without this, Windows opens a console window
         // for the engine that stays while it runs.
@@ -131,6 +144,7 @@ impl Engine {
             }
         });
         let mut eng = Self {
+            cancel,
             child,
             stdin,
             rx,
@@ -161,13 +175,18 @@ impl Engine {
     fn recv_until(&mut self, deadline: Instant) -> Result<UciMessage> {
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
+            let cancelled = self.cancel.load(std::sync::atomic::Ordering::Relaxed);
+            if cancelled || remaining.is_zero() {
                 if self.searching {
                     let _ = self.send("stop");
                 }
+                ensure!(!cancelled, "engine search cancelled");
                 bail!("engine timeout");
             }
-            match self.rx.recv_timeout(remaining.min(Duration::from_secs(2))) {
+            match self
+                .rx
+                .recv_timeout(remaining.min(Duration::from_millis(50)))
+            {
                 Ok(line) => {
                     if line.starts_with("bestmove") {
                         self.searching = false;
@@ -375,7 +394,14 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         let _ = self.send("quit");
-        reap(&mut self.child, QUIT_GRACE);
+        reap(
+            &mut self.child,
+            if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                Duration::from_millis(250)
+            } else {
+                QUIT_GRACE
+            },
+        );
     }
 }
 
