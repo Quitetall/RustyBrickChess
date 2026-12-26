@@ -15,7 +15,7 @@ withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, ope
   await waitFor(() => evaluate('document.querySelector(".detailed-analysis [data-pane=tools] .editor")?.offsetWidth > 0'), "Custom did not show the position editor");
   await click(".editor-vision-settings");
   await view("settings");
-  await waitFor(() => evaluate('document.querySelector(".vision-settings")?.getBoundingClientRect().top < innerHeight'),"vision settings missing");
+  await waitFor(() => evaluate('document.activeElement.matches(".vision-settings") && document.activeElement.getClientRects().length && document.activeElement.getBoundingClientRect().top < innerHeight'),"vision settings missing");
   await custom();
   await click(".custom-spar");
   await view("practice");

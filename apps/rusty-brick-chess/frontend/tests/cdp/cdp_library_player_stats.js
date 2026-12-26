@@ -48,7 +48,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
 
   const library = () => open("workbench", "database");
   const stats = async expected => {
-    await clickText("main button", "Statistics");
+    await click("[data-library-mode=insights]");
     await view("stats");
     await waitFor(() => evaluate(`(() => {
       const found = Object.fromEntries([...document.querySelectorAll(".stat-card")].map(card=>[

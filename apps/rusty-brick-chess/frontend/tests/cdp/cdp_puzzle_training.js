@@ -14,7 +14,7 @@ withBrowser(async ({ click, screenshot, evaluate, clickText, setField, view, ope
   await setField(".import-csv", csv);
   await clickText(".engine-pane button", "Import CSV");
   await waitFor(() => evaluate('!!document.querySelector(".engine-pane select option[value=parity_fixture]")'), "imported theme not listed");
-  await setField(".engine-pane select", "parity_fixture", "change");
+  await setField(".engine-pane select:has(option[value=parity_fixture])", "parity_fixture", "change");
   await setField(".engine-pane input[type=number]", "1700");
   await clickText(".engine-pane button", "Next puzzle");
   await waitFor(() => evaluate('document.querySelector(".engine-pane .engine-body")?.textContent.includes("Puzzle parityA")'), "rating/theme did not select nearest fixture");

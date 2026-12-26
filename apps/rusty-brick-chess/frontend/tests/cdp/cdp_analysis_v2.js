@@ -72,7 +72,8 @@ withBrowser(async ({ command, evaluate, click, clickText, view, open, screenshot
   await click('[data-pane-tab="engine"]');
 
   // The coach: a third column at 1400 px, an overlay below 1260 px.
-  await clickText(".detailed-analysis button", "AI chat");
+  await click(".analysis .coach-launch");
+  await click(".analysis .coach-tools");
   await waitFor(() => evaluate('!!document.querySelector(".analysis > .engine-dock")'), "coach did not open");
   const dock = () => evaluate(`(() => {
     const d = document.querySelector(".engine-dock").getBoundingClientRect();

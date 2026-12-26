@@ -50,6 +50,14 @@ pub fn settings(ctx: AppState) -> impl IntoView {
     let persist_settings = crate::handlers::persist_settings(ctx);
     let upload_piece_set = crate::handlers::upload_piece_set(ctx);
     let upload_sound = crate::handlers::upload_sound(ctx);
+    let SettingsState {
+        settings_model,
+        vision,
+        vision_busy,
+        vision_msg,
+        ..
+    } = ctx.settings;
+    let download_vision = crate::handlers::download_vision(ctx);
     // --- providers ------------------------------------------------------
     // A provider row names where an endpoint is and which secret it needs. The
     // secret is never typed here: `key_ref` is the *name* of an environment
@@ -469,6 +477,59 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                     <div class="muted">
                         {move || i18n::t(&language.get(), "settings.knightlm_hint")}
                     </div>
+            <details class="optional-models">
+                <summary>{move || i18n::t(&language.get(), "coach.models")}</summary>
+            <label>
+                {move || i18n::t(&language.get(), "settings.model_url")}
+                <input
+                    type="text"
+                    placeholder="http://127.0.0.1:8000/v1/chat"
+                    prop:value=move || settings_model.get()
+                    on:input=move |ev| settings_model.set(event_target_value(&ev))
+                />
+            </label>
+            <div class="panel-sub vision-settings">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
+            {move || {
+                vision
+                    .get()
+                    .map(|v| {
+                        let size = v.size as f64 / 1_048_576.0;
+                        view! {
+                            <div class="engine-body">
+                                <div class="muted">
+                                    {format!("{} · {} · {:.0} MB", v.name, v.license, size)}
+                                </div>
+                                <div class="muted">{v.sha256.clone()}</div>
+                                <div class="row-btns">
+                                    <button
+                                        on:click=download_vision
+                                        disabled=move || vision_busy.get()
+                                    >
+                                        {move || {
+                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
+                                                i18n::t(&language.get(), "settings.redownload_model")
+                                            } else {
+                                                i18n::t(&language.get(), "settings.download_model")
+                                            }
+                                        }}
+                                    </button>
+                                    <span class="status">
+                                        {move || {
+                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
+                                                i18n::t(&language.get(), "settings.installed")
+                                            } else {
+                                                i18n::t(&language.get(), "settings.not_installed")
+                                            }
+                                        }}
+                                    </span>
+                                </div>
+                                <div class="muted">{move || vision_msg.get()}</div>
+                            </div>
+                        }
+                    })
+            }}
+            <button class="save-models" on:click=move |_|persist_settings()>{move ||i18n::t(&language.get(),"common.save")}</button>
+            </details>
                     <ul class="provider-list">
                         {move || providers.get().into_iter().map(|provider| {
                             let language_now = language.get_untracked();
@@ -850,12 +911,24 @@ pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
     }
     request_animation_frame(move || {
         if let Ok(Some(list)) = document().query_selector(&format!(".preferences {selector}")) {
-            if list.tag_name() == "DETAILS" {
-                let _ = list.set_attribute("open", "");
+            // Deep links can point at a control nested in multiple disclosures.
+            let mut ancestor = Some(list.clone());
+            while let Some(node) = ancestor {
+                if node.tag_name() == "DETAILS" {
+                    let _ = node.set_attribute("open", "");
+                }
+                ancestor = node.parent_element();
             }
             if let Ok(Some(summary)) = list.query_selector("summary") {
                 use wasm_bindgen::JsCast;
                 if let Some(el) = summary.dyn_ref::<web_sys::HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
+            if selector == ".vision-settings" {
+                use wasm_bindgen::JsCast;
+                let _ = list.set_attribute("tabindex", "-1");
+                if let Some(el) = list.dyn_ref::<web_sys::HtmlElement>() {
                     let _ = el.focus();
                 }
             }
@@ -864,9 +937,7 @@ pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
     });
 }
 
-/// The engine card: the analysis engine and its limits, the engine list with
-/// its dialog, test and Add row, and the vision model. Settings shows it among
-/// the other cards and the Engines page shows it alone.
+/// Share defaults between Settings and the dedicated UCI engine manager.
 pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
     let manager = ctx.shell.tab.get_untracked() == crate::model::Tab::Engines;
     let SettingsState {
@@ -881,14 +952,10 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         settings_depth,
         settings_engine,
         settings_hash,
-        settings_model,
         settings_status,
         settings_syzygy,
         settings_threads,
         settings_variant_engine,
-        vision,
-        vision_busy,
-        vision_msg,
         ..
     } = ctx.settings;
     let engine_dialog_ref = NodeRef::<leptos::html::Div>::new();
@@ -926,7 +993,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         }
     };
     let add_engine = crate::handlers::add_engine(ctx);
-    let download_vision = crate::handlers::download_vision(ctx);
+
     let persist_settings = crate::handlers::persist_settings(ctx);
     let run_engine_test = crate::handlers::run_engine_test(ctx);
     let set_engine_option = crate::handlers::set_engine_option(ctx);
@@ -1209,58 +1276,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     on:input=move |ev| settings_variant_engine.set(event_target_value(&ev))
                 />
             </label>
-            {(!manager).then(||view!{<details class="optional-models">
-                <summary>{move || i18n::t(&language.get(), "coach.models")}</summary>
-            <label>
-                {move || i18n::t(&language.get(), "settings.model_url")}
-                <input
-                    type="text"
-                    placeholder="http://127.0.0.1:8000/v1/chat"
-                    prop:value=move || settings_model.get()
-                    on:input=move |ev| settings_model.set(event_target_value(&ev))
-                />
-            </label>
-            <div class="panel-sub vision-settings">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
-            {move || {
-                vision
-                    .get()
-                    .map(|v| {
-                        let size = v.size as f64 / 1_048_576.0;
-                        view! {
-                            <div class="engine-body">
-                                <div class="muted">
-                                    {format!("{} · {} · {:.0} MB", v.name, v.license, size)}
-                                </div>
-                                <div class="muted">{v.sha256.clone()}</div>
-                                <div class="row-btns">
-                                    <button
-                                        on:click=download_vision
-                                        disabled=move || vision_busy.get()
-                                    >
-                                        {move || {
-                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
-                                                i18n::t(&language.get(), "settings.redownload_model")
-                                            } else {
-                                                i18n::t(&language.get(), "settings.download_model")
-                                            }
-                                        }}
-                                    </button>
-                                    <span class="status">
-                                        {move || {
-                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
-                                                i18n::t(&language.get(), "settings.installed")
-                                            } else {
-                                                i18n::t(&language.get(), "settings.not_installed")
-                                            }
-                                        }}
-                                    </span>
-                                </div>
-                                <div class="muted">{move || vision_msg.get()}</div>
-                            </div>
-                        }
-                    })
-            }}
-            </details>})}
+
             <div class="row-btns">
                 <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                 <span class="status">{move || settings_status.get()}</span>

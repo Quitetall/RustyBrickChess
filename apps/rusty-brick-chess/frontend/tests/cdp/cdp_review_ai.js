@@ -48,8 +48,9 @@ withBrowser(async ({ command, evaluate, click, destination, view, open, screensh
   // With no model, there is nothing to ask.
   await destination("settings");
   await view("settings");
+  await click(".optional-models summary");
   await evaluate(`(() => {
-    const input = [...document.querySelectorAll(".settings-form input")].find(i => i.value.includes("/v1/chat"));
+    const input = [...document.querySelectorAll(".optional-models input")].find(i => i.value.includes("/v1/chat"));
     input.value = "";
     input.dispatchEvent(new Event("input", {bubbles: true}));
     return true;

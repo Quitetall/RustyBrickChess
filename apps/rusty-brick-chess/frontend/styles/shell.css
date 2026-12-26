@@ -1930,7 +1930,7 @@ kbd {
 
 /* Post-parity hubs, mode switches and search. */
 .bench-links,.settings-hits {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
-.bench-links {border-top:1px solid var(--line);margin-top:1rem;padding-top:.85rem}
+.bench-links {flex-direction:row;justify-content:flex-start;border-top:1px solid var(--line);margin-top:1rem;padding-top:.85rem}
 .bench-links button,.lib-links [data-library-mode] {background:transparent;border-color:transparent;color:var(--ink-2);padding:.55rem .8rem}
 .bench-links button:hover,.lib-links [aria-pressed=true] {background:var(--raised);color:var(--ink);box-shadow:inset 0 -2px var(--live)}
 .main .destination-grid .newtab-card {min-width:0;overflow-wrap:anywhere}
@@ -1947,7 +1947,7 @@ kbd {
 .study-index .study-picker {flex:none;padding:.6rem .8rem}
 .study-picker > summary {overflow-wrap:anywhere;color:var(--ink)}
 .study-picker .study-list {max-height:40dvh;padding:.6rem 0 0;border:0}
-.study-picker[open] .study-list:only-child {max-height:none}
+.split-workspace:not(.has-study) .study-picker .study-list {max-height:none}
 .split-workspace:not([data-study-mode=edit]) :is(.chapter-manage,.study-title,.study-lifecycle) {display:none}
 .study-modes [data-mode=edit] {order:3}
 .library .catalog-row {display:block;margin-top:.9rem}
@@ -1967,13 +1967,18 @@ kbd {
  .library-related {margin:0}
  .preferences .section-links {align-items:stretch}
  .preferences :is(.engine-row,.row-btns,.engine-fields,.settings-row) {flex-wrap:wrap}
- .preferences :is(label,input,select,.engine-fields) {min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .preferences .settings-row > label {flex:1 1 12rem;min-width:min(100%,10rem)}
+ .preferences :is(input,select,.engine-fields) {min-width:0;max-width:100%;overflow-wrap:anywhere}
  .main .preferences .settings-card,.main .preferences .home-profile {padding:.75rem}
  .bench-links button {flex:1 1 42%}
 }
 
 .personal-insights {display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2fr);gap:1rem;margin-block:1rem}
-.home-insights {align-self:start;justify-self:start}
+.home-insights {align-self:center;justify-self:start}
+.home > .home-cards {display:flex;flex-wrap:wrap;align-items:stretch}
+.home > .home-cards .home-card {flex:1 1 18rem}
+.main .home-hero-game .home-acc {flex-wrap:wrap;overflow-wrap:anywhere}
+.bench-links button {width:auto;flex:none}
 .library-import {color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);width:min(92vw,660px);max-height:85dvh;overflow:auto;padding:1.2rem}
 .library-import::backdrop {background:rgb(0 0 0 / .6)}
 .library-import .panel-head {justify-content:space-between;align-items:center}
