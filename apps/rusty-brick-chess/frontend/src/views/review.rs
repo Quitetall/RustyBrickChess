@@ -6,6 +6,7 @@
 //!
 //! What it shows is worked out in `crate::review`; this is the page.
 
+mod guide;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -179,6 +180,7 @@ struct Review {
     game: RwSignal<Option<Result<Game, String>>>,
     /// `Ok(None)` while the engine works.
     search: crate::latest::Search,
+    guide: guide::Guide,
     verdict: RwSignal<Result<Option<Verdict>, String>>,
     /// The position shown: 0 is the start, `n` follows the `n`th move.
     pos: RwSignal<usize>,
@@ -232,6 +234,7 @@ impl Review {
 
     /// Show a position of the game, leaving any line of your own.
     fn go(self, to: usize) {
+        self.guide.reset();
         let last = self
             .game
             .with_untracked(|g| g.as_ref().and_then(|g| g.as_ref().ok()).map(Game::plies))
@@ -251,6 +254,8 @@ impl Review {
             .settings_depth
             .get_untracked()
             .clamp(1, 20);
+        self.guide.reset();
+        self.guide.depth.set(depth);
         self.verdict.set(Ok(None));
         self.tasks.spawn(self.search.until_cancelled(async move {
             let (game, sans) = match api::get_game(self.id).await {
@@ -343,6 +348,10 @@ impl Review {
     /// else starts or extends your line.
     fn played(self, uci: &str, san: String, fen: String) {
         self.marks.set(Vec::new());
+        if self.guide.try_move(self, uci, &san, &fen) {
+            return;
+        }
+        self.guide.reset();
         let pos = self.pos.get_untracked();
         let next = self
             .with_game(|g| g.steps.get(pos + 1).and_then(|s| s.played.clone()))
@@ -357,14 +366,15 @@ impl Review {
             return;
         };
         let moves = self.line.with_untracked(Vec::len);
-        self.tasks.spawn(async move {
-            if let Ok(a) = api::analyze(&fen, 14, &variant).await
-                && self.line.with_untracked(Vec::len) == moves
-            {
-                self.line_eval
-                    .set(eval_bar(a.score_cp, a.mate, white_to_move(&fen)));
-            }
-        });
+        self.tasks
+            .spawn(self.guide.search.until_cancelled(async move {
+                if let Ok(a) = api::analyze(&fen, 14, &variant).await
+                    && self.line.with_untracked(Vec::len) == moves
+                {
+                    self.line_eval
+                        .set(eval_bar(a.score_cp, a.mate, white_to_move(&fen)));
+                }
+            }));
     }
 }
 
@@ -379,6 +389,7 @@ pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) 
         source: StoredValue::new(None),
         game: RwSignal::new(None),
         search: crate::latest::Search::new(),
+        guide: guide::Guide::new(),
         verdict: RwSignal::new(Ok(None)),
         pos: RwSignal::new(0),
         line: RwSignal::new(Vec::new()),
@@ -445,17 +456,7 @@ fn side(rv: Review) -> impl IntoView {
     view! {
             {super::analysis::mode_bar(rv.ctx,||None,move |detailed|rv.back_to_analysis(detailed),move ||Some(rv.id),||{})}
             {now(rv)}
-            {move ||rv.with_report(|(report,_)|{
-                let moments=review::key_moments(report,6);
-                let pos=rv.pos.get();
-                let next=moments.iter().copied().find(|&ply|ply>=pos).or_else(||moments.first().copied());
-                next.map(|ply|view!{
-                    <div class="moment-actions" hidden=move ||pane.get()=="chat">
-                        <button class="retry-move" disabled=pos==0 on:click=move |_|rv.go(pos.saturating_sub(1))>{move ||i18n::t(&language.get(),"position.retry")}</button>
-                        <button class="next-moment" on:click=move |_|rv.go(ply+1)>{move ||i18n::t(&language.get(),"position.next")}{crate::views::icons::icon("next")}</button>
-                    </div>
-                })
-            }).flatten()}
+            {guide::controls(rv,pane)}
             <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}
                 {tab("moves", "review.moves")}
@@ -481,8 +482,11 @@ fn side(rv: Review) -> impl IntoView {
                 })}
             </div>
             <div class="review-pane" role="tabpanel" id=overview_id aria-labelledby=overview_by hidden=overview_hidden>
+                {guide::alternatives(rv)}
+                <div class="guide-summary" hidden=move||rv.guide.active.get().is_some()||rv.guide.cursor.get().is_some()>
                 {coach(rv)}
                 {numbers(rv)}
+                </div>
             </div>
             <div class="review-pane" role="tabpanel" id=moves_id aria-labelledby=moves_by hidden=moves_hidden>
                 {sheet(rv)}
@@ -505,7 +509,11 @@ fn keys(rv: Review) {
         let bound = keybinds.get_untracked();
         let pos = rv.pos.get_untracked();
         let in_line = !rv.line.with_untracked(Vec::is_empty);
-        if key == "Escape" && in_line {
+        if key == "Escape" && rv.guide.cursor.get_untracked().is_some() {
+            rv.go(pos + 1);
+        } else if key == "Escape" && rv.guide.active.get_untracked().is_some() {
+            rv.guide.back(rv);
+        } else if key == "Escape" && in_line {
             rv.go(pos);
         } else if key == bound.previous {
             // Out of your own line first, then back through the game.
@@ -535,6 +543,9 @@ fn stage(rv: Review) -> impl IntoView {
             .or_else(|| rv.with_game(|g| g.steps[rv.pos.get().min(g.plies())].fen.clone()))
     });
     let eval = Signal::derive(move || {
+        if rv.guide.active.get().is_some() || rv.guide.cursor.get().is_some() {
+            return None;
+        }
         if !rv.line.with(Vec::is_empty) {
             return rv.line_eval.get();
         }
@@ -549,6 +560,12 @@ fn stage(rv: Review) -> impl IntoView {
     let shapes = Signal::derive(move || {
         let pos = rv.pos.get();
         let mut shapes = Vec::new();
+        if rv.guide.cursor.get().is_some() {
+            return vec![];
+        }
+        if let Some(attempt) = rv.guide.active.get() {
+            return attempt.shapes();
+        }
         let in_line = !rv.line.with(Vec::is_empty);
         let played = rv
             .with_game(|g| g.steps[pos.min(g.plies())].played.clone())
@@ -605,6 +622,7 @@ fn stage(rv: Review) -> impl IntoView {
             })
             board_only=true
             resize_key="review"
+            interaction_disabled=Signal::derive(move||rv.guide.active.with(|a|a.as_ref().is_some_and(|a|!a.waiting())))
             eval=eval
             shapes=shapes
             on_shape=Callback::new(move |shape: brick_chess::Shape| {
@@ -931,6 +949,12 @@ fn now(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     view! {
         <section class="panel review-now" aria-live="polite">
+            {guide::feedback(rv)}
+            {move||rv.guide.cursor.get().map(|_|view!{
+              <strong>{i18n::t(&rv.lang(),"guide.preview")}</strong>
+              <p class="guide-sequence">{rv.line.with(|l|l.iter().map(|(san,_)|san.as_str()).collect::<Vec<_>>().join(" "))}</p>
+            })}
+            <div hidden=move||rv.guide.active.get().is_some()||rv.guide.cursor.get().is_some()>
             {move || {
                 let lang = rv.lang();
                 let pos = rv.pos.get();
@@ -970,6 +994,7 @@ fn now(rv: Review) -> impl IntoView {
                     </p>
                     <p>
                         {words}
+                        {guide::consequence(rv,ply,&lang)}
                         {better.map(|san| format!(" {}", i18n::tf(&lang, "review.best_was", &[("san", san)])))}
                     </p>
                 }.into_any()
@@ -977,7 +1002,7 @@ fn now(rv: Review) -> impl IntoView {
             {move || {
                 let line = rv.line.get();
                 if line.is_empty() {
-                    return view! { <p class="muted review-try">{move || i18n::t(&language.get(), "review.try")}</p> }.into_any();
+                    return view! { <p hidden=move||rv.pos.get()!=0 class="muted review-try">{move || i18n::t(&language.get(), "review.try")}</p> }.into_any();
                 }
                 let moves = line.iter().map(|(san, _)| san.clone()).collect::<Vec<_>>().join(" ");
                 view! {
@@ -989,7 +1014,7 @@ fn now(rv: Review) -> impl IntoView {
                     </div>
                 }.into_any()
             }}
-        </section>
+        </div></section>
     }
 }
 

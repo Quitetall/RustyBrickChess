@@ -107,22 +107,22 @@ fn mover_win_after(after: api::AnalyzeReply) -> Option<f64> {
 }
 
 /// Whether the move that led from `root` to `after` is about as good as the
-/// engine's best in `root`. An engine failure counts as no.
-async fn near_best(root: &str, after: &str) -> bool {
+/// engine's best in `root`. No verdict is available if either search fails.
+pub(super) async fn near_best(root: &str, after: &str, variant: &str) -> Option<bool> {
     let body = api::AnalyzeBody {
         fen: after.into(),
-        variant: Some("standard".into()),
+        variant: Some(variant.into()),
         depth: Some(12),
         lines: Some(1),
         engines: api::Engines::Default,
     };
     let (Ok(best), Ok(after)) = (
-        api::analyze(root, 12, "standard").await,
+        api::analyze(root, 12, variant).await,
         api::ask_engines(&body).await,
     ) else {
-        return false;
+        return None;
     };
-    mover_win_after(after).is_some_and(|mine| close_enough(mover_win(&best), mine))
+    mover_win_after(after).map(|mine| close_enough(mover_win(&best), mine))
 }
 
 /// How the try at the open mistake is going.
@@ -132,6 +132,7 @@ pub(crate) enum Try {
     Wrong,
     /// The engine is checking a move that is not its own.
     Checking,
+    Unavailable,
     Found,
     /// Not the engine's move, but as good as it for winning chances.
     Close,
@@ -144,6 +145,7 @@ impl Try {
         match self {
             Self::Waiting => "waiting",
             Self::Wrong => "wrong",
+            Self::Unavailable => "unavailable",
             Self::Checking => "checking",
             Self::Found => "found",
             Self::Close => "close",
@@ -168,6 +170,7 @@ pub(crate) struct Solver {
     pub state: RwSignal<Try>,
     /// The position to show; loading it again takes a wrong move back.
     pub load: RwSignal<String>,
+    pub variant: RwSignal<String>,
     /// The engine's check of a move. Another mistake, closing or giving up
     /// leaves its answer with nothing to apply to.
     check: Latest,
@@ -187,12 +190,17 @@ impl Solver {
             current,
             state: RwSignal::new(Try::Waiting),
             load: RwSignal::new(String::new()),
+            variant: RwSignal::new("standard".to_owned()),
             check: Latest::new(),
         }
     }
 
     pub(crate) fn start(self, mistake: YourMistake) {
+        self.start_variant(mistake, "standard".into());
+    }
+    pub(crate) fn start_variant(self, mistake: YourMistake, variant: String) {
         self.check.cancel();
+        self.variant.set(variant);
         self.load.set(mistake.fen.clone());
         self.state.set(Try::Waiting);
         self.current.set(Some(mistake));
@@ -206,7 +214,7 @@ impl Solver {
     pub(crate) fn best(self) -> Option<(String, String)> {
         self.current.with(|m| {
             let m = m.as_ref()?;
-            let san = review::san_of(&m.fen, &m.best, "standard")?;
+            let san = review::san_of(&m.fen, &m.best, &self.variant.get())?;
             Some((m.best.clone(), format!("{}{san}", number(&m.fen))))
         })
     }
@@ -221,7 +229,8 @@ impl Solver {
         let Some(mistake) = self.current.get_untracked() else {
             return;
         };
-        let best = review::san_of(&mistake.fen, &mistake.best, "standard").unwrap_or_default();
+        let best = review::san_of(&mistake.fen, &mistake.best, &self.variant.get_untracked())
+            .unwrap_or_default();
         // The check and mate marks may differ between the two spellings.
         let plain = |s: &str| s.trim_end_matches(['+', '#']).to_owned();
         if plain(&san) == plain(&best) {
@@ -235,8 +244,13 @@ impl Solver {
             self.state.set(Try::Checking);
             let ticket = self.check.ticket();
             self.tasks.spawn(async move {
-                let close = near_best(&mistake.fen, &after).await;
-                self.checked(ticket, mistake, after, close);
+                let variant = self.variant.get_untracked();
+                if let Some(close) = near_best(&mistake.fen, &after, &variant).await {
+                    self.checked(ticket, mistake, after, close);
+                } else if ticket.current() {
+                    self.state.set(Try::Unavailable);
+                    self.load.set(mistake.fen);
+                }
             });
         }
     }
@@ -319,6 +333,7 @@ impl Solver {
         match self.state.get() {
             Try::Waiting => i18n::tf(&lang, "you.puzzle_ask", &[("move", shown.to_owned())]),
             Try::Wrong => i18n::t(&lang, "you.wrong").to_owned(),
+            Try::Unavailable => i18n::t(&lang, "guide.unavailable").to_owned(),
             Try::Checking => i18n::t(&lang, "puzzles.checking").to_owned(),
             Try::Found => i18n::tf(&lang, "you.found", &[("move", answer())]),
             Try::Close => i18n::tf(&lang, "puzzles.close", &[("move", answer())]),
@@ -439,6 +454,7 @@ mod tests {
                 current: RwSignal::new(None),
                 state: RwSignal::new(Try::Waiting),
                 load: RwSignal::new(String::new()),
+                variant: RwSignal::new("standard".to_owned()),
                 check: Latest::new(),
             };
             let checking = || {

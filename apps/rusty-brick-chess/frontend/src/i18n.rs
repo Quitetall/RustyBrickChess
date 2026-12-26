@@ -296,6 +296,81 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Consola y herramientas de chat",
     ),
     ("position.summary", "Game summary", "Resumen de la partida"),
+    ("guide.start", "Review key moves", "Revisar jugadas clave"),
+    (
+        "guide.progress",
+        "{done}/{total} solved",
+        "{done}/{total} resueltas",
+    ),
+    (
+        "guide.train",
+        "Train this position",
+        "Practicar esta posición",
+    ),
+    (
+        "guide.turn",
+        "{number} · {side} to move",
+        "{number} · Juegan las {side}",
+    ),
+    (
+        "guide.solve",
+        "Find the engine’s move on the board.",
+        "Busca la jugada del motor en el tablero.",
+    ),
+    (
+        "guide.found",
+        "{san} matches the engine’s choice.",
+        "{san} coincide con la elección del motor.",
+    ),
+    (
+        "guide.close",
+        "{move} is within five percentage points of the engine’s choice.",
+        "{move} está a menos de cinco puntos porcentuales de la elección del motor.",
+    ),
+    (
+        "guide.played",
+        "You repeated {move}. Try a different move.",
+        "Has repetido {move}. Prueba otra jugada.",
+    ),
+    (
+        "guide.other",
+        "{move} loses more than five points of winning chances. Try again.",
+        "{move} pierde más de cinco puntos de probabilidades de ganar. Inténtalo otra vez.",
+    ),
+    (
+        "guide.unavailable",
+        "The engine couldn’t check this move. Try again or reveal the answer.",
+        "El motor no pudo comprobar esta jugada. Reintenta o muestra la solución.",
+    ),
+    (
+        "guide.shown",
+        "The engine recommends {san}.",
+        "El motor recomienda {san}.",
+    ),
+    ("guide.reveal", "Show best move", "Mostrar mejor jugada"),
+    (
+        "guide.mate",
+        "This allows checkmate with {san}.",
+        "Permite mate con {san}.",
+    ),
+    (
+        "guide.check",
+        "The opponent can give check with {san}.",
+        "El rival puede dar jaque con {san}.",
+    ),
+    (
+        "guide.capture",
+        "The opponent can capture with {san}.",
+        "El rival puede capturar con {san}.",
+    ),
+    ("guide.prev", "Previous", "Anterior"),
+    ("guide.step", "Next", "Siguiente"),
+    (
+        "guide.compare",
+        "Compare alternatives",
+        "Comparar alternativas",
+    ),
+    ("guide.preview", "Engine line", "Línea del motor"),
     ("position.next", "Next key move", "Siguiente jugada clave"),
     ("position.retry", "Try this move", "Intentar esta jugada"),
     (

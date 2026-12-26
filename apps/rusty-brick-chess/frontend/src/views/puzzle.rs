@@ -464,6 +464,11 @@ impl Mine {
             hint: RwSignal::new(false),
         };
         fetch_you(ctx, tasks, you);
+        // A review drill may be from either side of an unlinked library game.
+        if let Some((exercise, variant)) = ctx.training.review_drill.get_untracked() {
+            ctx.training.review_drill.set(None);
+            mine.solver.start_variant(exercise, variant);
+        }
         // Resolve the Home selection against the current player's unsolved list.
         let requested = ctx.training.mistake.get_untracked();
         ctx.training.mistake.set(None);
@@ -522,12 +527,12 @@ impl Mine {
                 resize_key="puzzles"
                 load_fen=Signal::derive(move || {
                     let fen = solver.load.get();
-                    (!fen.is_empty()).then(|| (fen, "standard".to_owned()))
+                    (!fen.is_empty()).then(|| (fen,solver.variant.get()))
                 })
                 orientation=Signal::derive(move || {
                     solver.current.with(|m| side(m.as_ref().is_none_or(|m| m.as_white)).to_owned())
                 })
-                interaction_disabled=Signal::derive(move || solver.done() || solver.current.with(Option::is_none))
+                interaction_disabled=Signal::derive(move || solver.state.get()==super::mistakes::Try::Checking || solver.done() || solver.current.with(Option::is_none))
                 shapes=Signal::derive(move || solver.shapes(self.hint.get()))
                 on_move=Callback::new(move |(_, san, after): (String, String, String)| solver.on_move(san, after))
             />

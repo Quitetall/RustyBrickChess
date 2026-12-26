@@ -2099,3 +2099,23 @@ kbd {
  .lab-limits {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .lab-limits label:first-child {grid-column:1/-1}
 }
+
+/* Guided review uses the same board and report for every attempt. */
+.guide-summary {display:grid;gap:.8rem}
+.review-side .guide-summary[hidden],.review-side .guided-controls[hidden],.review-now [hidden] {display:none}
+.guided-controls {display:grid;gap:.45rem;flex:none}
+.guide-row {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.guide-row:empty,.moment-actions:empty {display:none}
+.review-side .guide-row button,.review-side .guide-lines button {background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s);font:inherit;font-size:.86rem;cursor:pointer;padding:.43rem .65rem}
+.review-side .guide-row button:hover,.review-side .guide-lines button:hover {border-color:var(--live)}
+.review-side .guide-row button:disabled {opacity:.5;cursor:default}
+.review-side .guide-progress {color:var(--muted);font-variant-numeric:tabular-nums;margin-inline-start:auto}
+.guide-lines {display:grid;gap:.4rem;min-width:0}
+.guide-lines .guide-pv {display:grid;grid-template-columns:4rem 1fr;gap:.4rem;text-align:left;align-items:baseline}
+.guide-pv strong,.guide-sequence {font-family:var(--num)}
+.review-side .guide-pv[aria-pressed=true] {border-color:var(--live)}
+.guided-attempt .guide-row {margin-top:.65rem}
+.guided-attempt[data-grade=correct] strong {color:var(--live)}
+.guided-attempt[data-grade=retry] strong {color:var(--act)}
+.guide-sequence {max-height:5em;overflow:auto}
+.review-side .review-now {max-height:42vh;overflow-y:auto}

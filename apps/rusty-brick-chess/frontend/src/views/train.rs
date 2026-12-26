@@ -12,6 +12,7 @@ use leptos::prelude::*;
 pub struct Training {
     recent: RwSignal<Vec<Exercise>>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
+    pub review_drill: RwSignal<Option<(api::YourMistake, String)>>,
     pub mistake: RwSignal<Option<(i64, usize)>>,
     pub start_puzzle: RwSignal<Option<api::Puzzle>>,
     pub import_csv: RwSignal<bool>,
@@ -38,6 +39,7 @@ impl Training {
         Self {
             recent: RwSignal::new(Vec::new()),
             puzzle_source: RwSignal::new(None),
+            review_drill: RwSignal::new(None),
             mistake: RwSignal::new(None),
             start_puzzle: RwSignal::new(None),
             import_csv: RwSignal::new(false),
@@ -55,6 +57,7 @@ impl Training {
     }
     pub fn clear(self, ctx: AppState) {
         self.puzzle_source.set(None);
+        self.review_drill.set(None);
         self.mistake.set(None);
         self.start_puzzle.set(None);
         self.import_csv.set(false);
