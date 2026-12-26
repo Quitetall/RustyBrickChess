@@ -56,6 +56,24 @@ The document records the starting FEN, variant, SAN line, cursor, displayed FEN 
 
 **Checks.** Run cdp_handoff with cdp_chess_core, cdp_engine_preview, cdp_study_layout, cdp_workspace_restore and cdp_db_switch_fence. Verify SHELL-04, BOARD-01, AN-01, LIB-06, TRAIN-02 and NEW-02–03. Keep the complete 60-row gate, including native LIB-09, separate from owner playtesting.
 
+## Engine registry and named profiles (P1.2)
+
+Open **Workbench → Engines**. Register each UCI executable once. **Configure** opens its defaults, handshake test and profiles. A successful test exposes the options reported by that executable. Check those limits before choosing settings for a particular engine.
+
+A profile has a stable ID, a name unique within its engine, a depth and UCI overrides. Use **Duplicate** to tune a second setup for the same executable. Editing the display name preserves existing references. **Use** selects that engine and the profile as its default. **Use engine defaults** switches back to the base options. Deleting a profile does not delete its executable. Install settings hold the registry across database switches. A database cannot register a program.
+
+| Where | Behavior |
+| --- | --- |
+| Advanced Analysis | Choose a profile for the current session. Analyze asks for one line. Lines uses the profile's MultiPV count. Variant positions use the variant engine where required. |
+| Engine console | Select a profile to send its UCI options after the handshake. Commands entered in the console remain manual. |
+| Play | The strength slider overrides the profile's strength limits. Custom seats can select two different profiles of one binary. |
+| Practice | Sparring uses the chosen profile. Engine match selects each side independently with one shared match depth. |
+| Tournaments | Select profiles alongside other entrants. Engine moves use no model tokens. Engine entrants are excluded from the model rating pool. |
+
+Saved match seats reference live installed profiles. Editing a profile affects subsequent searches. Removing it makes future requests for its ID fail explicitly. These are not immutable benchmark snapshots. Scheduling and resource admission belong to P1.3. Existing reports keep their existing depth-based cache behavior.
+
+**Verification.** Run cdp_engine_profiles against an isolated, muted build with Stockfish available. The test records real UCI commands and checks CFG-01, AN-04, AN-07, PLAY-09, PLAY-10 and TRAIN-05. Also run the original engine settings, engine match, engine preview, custom game, tournament and sparring suites, the standalone chess suite and all 60 parity rows.
+
 ### Offline verification
 
 Run the isolated browser harness with `RBC_CDP_NO_AI=1`, a clean home directory, a local Stockfish binary on PATH, no model credentials or runtime and only loopback networking. Include `cdp_chess_core`, `cdp_play_design`, `cdp_play_local_layout`, `cdp_study_v2`, `cdp_analysis_engine_play`, `cdp_train`, `cdp_review` and `cdp_openings_v2`. The two mixed Play suites use the built-in bot in this mode. Their normal provider paths remain in the full gate. Use a separate database for each suite. Chrome is muted by the shared launcher.
