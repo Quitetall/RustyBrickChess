@@ -34,6 +34,28 @@ Cases 48–52 belong to the shell and shared controls. A repeated case exercises
 - Simple Analysis switches between Moves and Explorer. Advanced keeps the variation tree available alongside Engine, Explorer, Notes and Tools. Report and files, repertoire actions, console, and game deletion live in named groups under Tools. Board commands are in Coach → Quick question. Review's game summary, key move navigation and retry use local chess analysis. With a configured model the single Coach tab also offers Quick question.
 - Openings and Analysis share the source selector and continuation table. A local database is the default. Lichess and Masters require online access or cached data. Stale rows are disabled during a pending request.
 
+## Position and document handoffs (P1.1)
+
+Open **Position actions** on Analysis, Study, Openings, Assistant, Review or a completed game. The menu reads the board at activation. Live games and graded attempts keep their existing controls.
+
+| Action | What the destination receives |
+| --- | --- |
+| Analyze in new tab | The displayed position as a new root, with its source attached. |
+| Analyze full line | An independent Analysis tab with the line and its cursor. From a variation this is the selected branch. From a Review experiment it includes the moves played in that experiment. |
+| Play from here | A new setup showing the position. Choose the seats and clock, then press Play. Use normal setup clears the starting position. |
+| Find position | Exact position and variant search in the open database. |
+| Open in Openings / Spar from here | Local Explorer / training setup, with the displayed position. |
+| Save position | A bookmark for this database and device. Reopen it from Workspace → Boards → Saved positions. |
+| Compare position | Select this and another position or bookmark. The comparison uses a common orientation. |
+| Draft puzzle | The next recorded move becomes the answer to a single-move puzzle. Step back first if at the end. Check the CSV before import. |
+| Send line to repertoire | The line through the cursor as an editable PGN draft. For a linked game use the existing repertoire tools. |
+| Save as new study / Add chapter to study | A new study or a new chapter starting at this position. The chapter picker lists writable drafts. |
+| Ask Coach | When enabled, opens Coach on a new position without sending a message. |
+
+The document records the starting FEN, variant, SAN line, cursor, displayed FEN (including the side to move), orientation, database and origin. The selected note and drawings travel with the copy where the board supplies them. The origin identifies the source without assigning its game ID or board write target to the copy. A full line must replay to the captured FEN. The user can still open a position snapshot when that check fails. Standard-only destinations are unavailable for other variants.
+
+**Checks.** Run cdp_handoff with cdp_chess_core, cdp_engine_preview, cdp_study_layout, cdp_workspace_restore and cdp_db_switch_fence. Verify SHELL-04, BOARD-01, AN-01, LIB-06, TRAIN-02 and NEW-02–03. Keep the complete 60-row gate, including native LIB-09, separate from owner playtesting.
+
 ### Offline verification
 
 Run the isolated browser harness with `RBC_CDP_NO_AI=1`, a clean home directory, a local Stockfish binary on PATH, no model credentials or runtime and only loopback networking. Include `cdp_chess_core`, `cdp_play_design`, `cdp_play_local_layout`, `cdp_study_v2`, `cdp_analysis_engine_play`, `cdp_train`, `cdp_review` and `cdp_openings_v2`. The two mixed Play suites use the built-in bot in this mode. Their normal provider paths remain in the full gate. Use a separate database for each suite. Chrome is muted by the shared launcher.

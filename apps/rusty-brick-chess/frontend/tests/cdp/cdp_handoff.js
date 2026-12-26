@@ -11,6 +11,7 @@ withBrowser(async ctx=>{
     assert.ok(response.ok,path);
     return response.json();
   };
+  const rep=await api("repertoires",{name:"Local line",color:"white"});
   const [id]=(await api("games",{pgn:'[White "Aster"]\n[Black "Rowan"]\n[Result "*"]\n\n1. e4 (1. d4 {Queen pawn} d5) e5 2. Nf3 *'})).imported;
   const study=await api("studies",{title:"Positions",description_md:""});
   const read=()=>fetch(new URL("/api/games/"+id+"/pgn",base)).then(r=>r.text());
@@ -21,6 +22,7 @@ withBrowser(async ctx=>{
   const press=async sel=>{
     await waitFor(()=>visible(sel),"not visible: "+sel);
     const p=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});el.scrollIntoView({block:"nearest"});const b=el.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null})()`);
+    if (!p) await screenshot("covered");
     assert.ok(p,"covered: "+sel);
     for(const type of ["mousePressed","mouseReleased"])await command("Input.dispatchMouseEvent",{type,...p,button:"left",clickCount:1});
   };
@@ -60,6 +62,14 @@ withBrowser(async ctx=>{
   assert.equal(await fen(),e4);
   await step("next");assert.equal(await fen(),e5);
   await step("prev");await screenshot("line");
+  await menu("repertoire");await view("openings");
+  await waitFor(()=>evaluate('document.querySelector(".opening-shell .pgn-box textarea")?.value.includes("1. e4")'),"repertoire draft missing");
+  assert.ok(!await evaluate('document.querySelector(".opening-shell .pgn-box textarea").value.includes("e5")'),"draft included future moves");
+  assert.equal((await api("repertoires")).find(r=>r.id===rep.id).cards,0);
+  await press('[data-drawer="boards"]');
+  if(!await evaluate('document.querySelector(".position-bookmarks").open'))await press(".position-bookmarks summary");
+  await press(".bookmark .restore-line");await view("analysis");
+  await waitFor(async()=> (await fen())===e4,"repertoire round trip lost cursor");
   await menu("puzzle");await view("puzzles");
   assert.ok(await evaluate('document.querySelector(".import-csv").value.includes(",e7e5,")'),"wrong solution");
   await destination("home");await view("home");
@@ -77,6 +87,10 @@ withBrowser(async ctx=>{
   await waitFor(()=>evaluate('!!document.querySelector(".handoff-study option")'),"no editable study");
   await press(board+'[data-position="chapter"]');await view("study");
   assert.equal((await api("studies/"+study.id+"/chapters")).length,1);
+  await waitFor(()=>visible(".board-open"),"chapter board unavailable");
+  await press(".board-open");await view("analysis");
+  await waitFor(async()=> (await current())?.origin?.source?.study===study.id,"chapter source lost");
+  assert.equal(await fen(),e4);
   await load();
   await press('[data-analysis-view="detailed"]');
   await press(".tree .tnode.variation");
@@ -96,5 +110,16 @@ withBrowser(async ctx=>{
   await move("d7","d5");
   await waitFor(async()=> (await game(match)).moves[0]?.san==="d5","Black could not move first");
   assert.equal(await read(),before);
+  await open("workbench","database");
+  const db='.dbs:has(input[placeholder="New database…"])';
+  await press('[data-library-tools="manage"]');
+  const dbName=()=>evaluate(`document.querySelector('${db} select').value`);
+  const original=await dbName();
+  await ctx.setField(db+" input","Separate file");
+  await ctx.clickText(db+" button","Create");
+  await waitFor(async()=> (await dbName()) && (await dbName())!==original,"database not changed");
+  await waitFor(()=>evaluate('!document.querySelector(".bookmark")'),"bookmark crossed database boundary");
+  await ctx.setField(db+" select",original,"change");
+  await waitFor(()=>evaluate('!!document.querySelector(".bookmark")'),"bookmark did not return with database");
   console.log("RBC_HANDOFF_PASS");
 }).catch(e=>{console.error(e);process.exitCode=1});
