@@ -244,6 +244,7 @@ fn hero(page: Page, last: Option<YourGame>) -> AnyView {
 fn last_hero(page: Page, game: YourGame) -> impl IntoView {
     let ctx = page.ctx;
     let (outcome, them) = result_of(&game);
+    let opponent = them.clone();
     let numbers = game.accuracy.zip(game.their_accuracy);
     let counts = game.counts.as_ref().map(|c| counts_line(page, c));
     let names = [("white", game.white.clone()), ("black", game.black.clone())];
@@ -268,7 +269,7 @@ fn last_hero(page: Page, game: YourGame) -> impl IntoView {
                     {move || page.tf(outcome, &[("name", them.clone())])}
                     {opening.map(|name| format!(" {name}."))}
                 </p>
-                {accuracy(page,them.clone(),numbers,counts)}
+                {accuracy(page,opponent,numbers,counts)}
                 <div class="home-actions">
                     <button class="btn primary" data-home="play" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Play)>
                         {move || page.tr("you.play")}
