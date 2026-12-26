@@ -60,6 +60,11 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Use the default engine for this variant.",
         "Usa el motor predeterminado para esta variante.",
     ),
+    (
+        "lab.pinned",
+        "Pinned at ply {ply}",
+        "Fijado en la jugada {ply}",
+    ),
     ("lab.title", "Engine analysis", "Análisis con motor"),
     ("lab.single", "Close B", "Cerrar B"),
     ("lab.compare", "Compare engines", "Comparar motores"),

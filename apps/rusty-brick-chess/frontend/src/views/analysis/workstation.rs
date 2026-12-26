@@ -142,6 +142,7 @@ pub(super) fn workspace(
     tasks: Tasks,
     shown: RwSignal<Pane>,
     reviewing: Signal<bool>,
+    score: RwSignal<Option<(AnalysisPosition, api::EngineLine)>>,
 ) -> impl IntoView {
     let language = ctx.settings.language;
     let compare = RwSignal::new(false);
@@ -161,6 +162,11 @@ pub(super) fn workspace(
         second,
         Signal::derive(move || enabled.get() && compare.get()),
     );
+    Effect::new(move |_| {
+        let current = a.get().position;
+        let line = first.result.with(|lines| lines.first().cloned());
+        score.set(line.map(|line| (current, line)));
+    });
     let active = ctx.shell.active_ws;
     Effect::new(move |previous: Option<u32>| {
         let key = active.get();
@@ -221,7 +227,7 @@ fn controls(
     </select>
     <button class="lab-pin" aria-pressed=move||p.pinned.get().is_some().to_string() on:click=pin>{move||tr(if p.pinned.get().is_some(){"lab.unpin"}else{"lab.pin"})}</button>
     </div>
-    {move||p.pinned.get().map(|pos|view!{<code class="lab-fen">{pos.fen}</code>})}
+    {move||p.pinned.get().map(|pos|view!{<details class="lab-pin-info"><summary>{i18n::tf(&language.get(),"lab.pinned",&[("ply",pos.ply.to_string())])}</summary><code class="lab-fen">{pos.fen}</code></details>})}
     <div class="lab-limits">
     <label>{move||tr("lab.limit")}<select class="lab-unit" prop:value=move||p.unit.get() on:change=move|ev|{
     p.unit.set(event_target_value(&ev));p.value.set(p.bounds().2);
@@ -239,7 +245,7 @@ fn controls(
     </select></label>
     </div>
     <div class="lab-actions">
-    <button class="lab-run" disabled=move||p.busy.get() on:click=move |_|{p.mode.set(Mode::Once);p.request.update(|n|*n=n.wrapping_add(1));}>{move||tr("lab.run")}</button>
+    <button class="lab-run" hidden=move||p.mode.get()==Mode::Follow disabled=move||p.busy.get() on:click=move |_|{p.mode.set(Mode::Once);p.request.update(|n|*n=n.wrapping_add(1));}>{move||tr("lab.run")}</button>
     <button class="lab-follow" aria-pressed=move||(p.mode.get()==Mode::Follow).to_string() on:click=move |_|p.mode.update(|mode|*mode=if *mode==Mode::Follow{Mode::Paused}else{Mode::Follow})>
     {move||tr(match p.mode.get(){Mode::Once=>"lab.follow",Mode::Follow=>"lab.pause",Mode::Paused=>"lab.resume"})}</button>
     {move||p.busy.get().then(||view!{<button class="lab-stop" on:click=move |_|p.mode.set(Mode::Paused)>{tr("play.stop")}</button>})}
@@ -259,7 +265,7 @@ fn controls(
     {lines.into_iter().map(|line|{
     let pos=position.clone();let moves=line.pv;
     let legal=crate::review::play_line(&pos.fen,&moves,&pos.variant).is_some()&&!moves.is_empty()&&moves.len()<=128;
-    let disabled=!here||!legal;let caption=crate::review::line_text(&pos.fen,&moves,&pos.variant).unwrap_or_else(||moves.join(" "));
+    let disabled = !here || !legal;let caption=crate::review::line_text(&pos.fen,&moves,&pos.variant).unwrap_or_else(||moves.join(" "));
     view!{<div class="lab-line">
     <strong>{model::score_text(line.score_cp,line.mate)}</strong>
     {if here{preview.button(moves.clone()).into_any()}else{view!{<span>{caption}</span>}.into_any()}}

@@ -2075,18 +2075,21 @@ kbd {
 .engine-lab {min-width:0;container-type:inline-size;margin:.5rem 0 1rem;border-bottom:1px solid var(--line)}
 .lab-heading,.lab-selector,.lab-meta,.lab-actions,.lab-line {display:flex;align-items:center;gap:.45rem}
 .lab-heading,.lab-meta {justify-content:space-between;flex-wrap:wrap}
-.lab-panel {padding-block:.7rem;border-top:1px solid var(--line);margin-top:.5rem}
+.lab-panel {padding-block:.45rem;border-top:1px solid var(--line);margin-top:.25rem}
 .lab-selector strong {display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:.4rem;background:var(--act);color:var(--act-ink)}
 .lab-selector select {min-width:0;flex:1}
-.lab-limits {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(4rem,.65fr);gap:.5rem;margin:.65rem 0}
+.lab-limits {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(4rem,.65fr);gap:.45rem;margin:.35rem 0}
 .lab-limits label {display:grid;min-width:0;gap:.25rem;font-size:.82rem;color:var(--muted)}
-.engine-lab :is(select,input,button) {font-size:.88rem;padding:.43rem .6rem;width:auto;min-width:0;max-width:100%;box-sizing:border-box}
+.engine-lab :is(select,input,button) {font-size:.86rem;padding:.35rem .5rem;width:auto;min-width:0;max-width:100%;box-sizing:border-box}
 .lab-limits :is(select,input){width:100%}
-.engine-lab button[aria-pressed=true],.engine-lab .lab-run {background:var(--act);color:var(--act-ink)}
+.engine-lab :is(select,input) {border:1px solid var(--line-strong);background:var(--sunk);color:var(--ink);border-radius:var(--radius-s);font-family:inherit}
+.engine-lab button[aria-pressed=true] {border-color:var(--live);color:var(--live);background:var(--raised)}
+.engine-lab .lab-run {background:var(--act);color:var(--act-ink)}
+.lab-pin-info summary {cursor:pointer;color:var(--muted);font-size:.8rem;margin-top:.3rem}
 .lab-actions {flex-wrap:wrap}
-.lab-fen,.lab-status,.lab-meta {display:block;font-size:.8rem;overflow-wrap:anywhere;color:var(--muted)}
-.lab-fen,.lab-status:not(:empty),.lab-meta {margin-top:.5rem}
-.lab-line {border-top:1px solid var(--line);padding:.4rem 0;overflow-wrap:anywhere}
+.lab-fen,.lab-status,.lab-meta {font-size:.8rem;overflow-wrap:anywhere;color:var(--muted)}
+.lab-fen,.lab-status:not(:empty),.lab-meta {margin-top:.2rem}
+.lab-line {border-top:1px solid var(--line);padding:.2rem 0;overflow-wrap:anywhere}
 .lab-line > :nth-child(2) {flex:1;text-align:left;min-width:0}
 .lab-line strong {font-variant-numeric:tabular-nums;font-size:.9rem}
 .engine-lab .lab-insert {font-size:.78rem}

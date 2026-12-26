@@ -77,6 +77,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
         }
     });
     let preview = Preview::new(ctx);
+    let panel_score = RwSignal::new(None);
     let shown = RwSignal::new(if ctx.editor.editor_open.get_untracked() {
         Pane::Tools
     } else {
@@ -105,7 +106,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
     });
     view! {
         <section class="analysis" hidden=in_review data-layout=move || if is_detailed(ctx) { "advanced-board" } else { "board" } data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
-            {super::layouts::advanced(board::column(ctx,preview),view!{
+            {super::layouts::advanced(board::column(ctx,preview,panel_score),view!{
                 {mode_bar(ctx,move ||Some(is_detailed(ctx)),move |detailed|{
                     coach_open.set(false);
                     select_mode(detailed);
@@ -146,7 +147,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx) && !simple_explorer.get()>
                     {tabs(ctx, shown)}
                     {pane(shown, Pane::Engine, view!{
- {workstation::workspace(ctx,preview,tasks,shown,Signal::derive(in_review))}
+ {workstation::workspace(ctx,preview,tasks,shown,Signal::derive(in_review),panel_score)}
  {engine::engine(ctx,preview,tasks)}
  })}
                     <div class="an-pane" data-pane="explorer" hidden=move ||if is_detailed(ctx){shown.get()!=Pane::Explorer}else{!simple_explorer.get()}>

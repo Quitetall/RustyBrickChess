@@ -12,10 +12,11 @@ use crate::views::{AnalysisState, AppState, ClockState, SettingsState};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-pub(super) fn column(ctx: AppState, preview: Preview) -> impl IntoView {
+type PanelScore = RwSignal<Option<(AnalysisPosition, api::EngineLine)>>;
+pub(super) fn column(ctx: AppState, preview: Preview, panel_score: PanelScore) -> impl IntoView {
     view! {
             {clocks(ctx)}
-            {recorded_board(ctx, preview)}
+            {recorded_board(ctx, preview,panel_score)}
             {preview.board()}
             {eval_graph(ctx)}
     }
@@ -119,7 +120,7 @@ fn clocks(ctx: AppState) -> impl IntoView {
 }
 
 /// The game's board.
-fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
+fn recorded_board(ctx: AppState, preview: Preview, panel_score: PanelScore) -> impl IntoView {
     let AnalysisState {
         analysis,
         board_variant,
@@ -174,6 +175,11 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 eval=Signal::derive(move || {
                     // Both are cleared when the position changes, so they belong to it.
                     let white = fen.with(|f| white_to_move(f));
+                    if super::is_detailed(ctx) && !ctx.analysis.vs_engine.get()
+                        && let Some((position,line))=panel_score.get()
+                        && position==ctx.analysis.analysis_position.get(){
+                        return crate::model::eval_bar(line.score_cp,line.mate,white);
+                    }
                     analysis
                         .with(|a| a.as_ref().and_then(|a| crate::model::eval_bar(a.score_cp, a.mate, white)))
                         .or_else(|| {
