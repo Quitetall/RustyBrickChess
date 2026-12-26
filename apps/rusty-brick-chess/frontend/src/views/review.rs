@@ -6,6 +6,7 @@
 //!
 //! What it shows is worked out in `crate::review`; this is the page.
 
+mod guide;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -14,6 +15,7 @@ use leptos::prelude::*;
 
 use crate::api::{self, EvalRow, GameReport, MoveLabel};
 use crate::board::Board;
+use crate::board::toolbar;
 use crate::i18n;
 use crate::model::{Tab, WorkspaceKind, eval_bar, white_to_move};
 use crate::review::{self, Step};
@@ -21,15 +23,23 @@ use crate::views::AppState;
 use crate::views::LibraryState;
 use crate::views::SettingsState;
 use crate::views::ShellState;
-use crate::views::icons::icon;
 
 type Verdict = (GameReport, Vec<EvalRow>);
+
+#[derive(PartialEq, Eq, Hash)]
+struct ReportKey {
+    database: Option<String>,
+    id: i64,
+    depth: u32,
+    start: String,
+    variant: String,
+}
 
 thread_local! {
     /// Reviews already done this session, by game and depth: coming back to a
     /// review tab does not run the engine over the game again while its moves
     /// are unchanged.
-    static DONE: RefCell<HashMap<(i64, u32), Verdict>> = RefCell::new(HashMap::new());
+    static DONE: RefCell<HashMap<ReportKey, Verdict>> = RefCell::new(HashMap::new());
 }
 
 /// The game under review, replayed.
@@ -106,7 +116,7 @@ pub fn review(ctx: AppState) -> impl IntoView {
         })
     });
     move || match game.get() {
-        Some(id) => review_game(ctx, id).into_any(),
+        Some(id) => review_game(ctx, id, None).into_any(),
         None => choose(ctx).into_any(),
     }
 }
@@ -161,14 +171,25 @@ pub fn review_title(lang: &str, white: &str, black: &str) -> String {
     )
 }
 
+pub(super) struct InlineReview {
+    pub ply: usize,
+    pub node: String,
+    pub return_to_board: Callback<(bool, Option<usize>)>,
+}
+
 /// What the review knows, and where you are in it.
 #[derive(Clone, Copy)]
 struct Review {
     ctx: AppState,
     tasks: Tasks,
     id: i64,
+    navigated: RwSignal<bool>,
+    source: StoredValue<Option<api::Game>>,
+    inline: StoredValue<Option<InlineReview>>,
     game: RwSignal<Option<Result<Game, String>>>,
     /// `Ok(None)` while the engine works.
+    search: crate::latest::Search,
+    guide: guide::Guide,
     verdict: RwSignal<Result<Option<Verdict>, String>>,
     /// The position shown: 0 is the start, `n` follows the `n`th move.
     pos: RwSignal<usize>,
@@ -198,8 +219,31 @@ impl Review {
         })
     }
 
+    fn back_to_analysis(self, detailed: bool) {
+        let at = self.pos.get_untracked();
+        if let Some(done) = self
+            .inline
+            .with_value(|entry| entry.as_ref().map(|e| e.return_to_board))
+        {
+            done.run((detailed, self.navigated.get_untracked().then_some(at)));
+            return;
+        }
+        if let Some(game) = self.source.get_value() {
+            crate::handlers::open_game_at(self.ctx)((game, at));
+            let key = self.ctx.shell.active_ws.get_untracked();
+            self.ctx.analysis.detailed_workspaces.update(|set| {
+                if detailed {
+                    set.insert(key);
+                } else {
+                    set.remove(&key);
+                }
+            });
+        }
+    }
+
     /// Show a position of the game, leaving any line of your own.
     fn go(self, to: usize) {
+        self.guide.reset();
         let last = self
             .game
             .with_untracked(|g| g.as_ref().and_then(|g| g.as_ref().ok()).map(Game::plies))
@@ -207,6 +251,7 @@ impl Review {
         self.line.set(Vec::new());
         self.line_eval.set(None);
         self.marks.set(Vec::new());
+        self.navigated.set(true);
         self.pos.set(to.min(last));
     }
 
@@ -218,11 +263,14 @@ impl Review {
             .settings_depth
             .get_untracked()
             .clamp(1, 20);
+        self.guide.reset();
+        self.guide.depth.set(depth);
         self.verdict.set(Ok(None));
-        self.tasks.spawn(async move {
+        self.tasks.spawn(self.search.until_cancelled(async move {
             let (game, sans) = match api::get_game(self.id).await {
                 Ok(d) => {
                     let sans = d.sans();
+                    self.source.set_value(Some(d.clone()));
                     let game = Game {
                         white: d.white.clone(),
                         black: d.black.clone(),
@@ -241,11 +289,54 @@ impl Review {
                 }
             };
             let plies = game.plies();
+            self.inline.with_value(|entry| {
+                if let Some(entry) = entry {
+                    self.pos.set(entry.ply.min(plies));
+                    // A variation is an exploratory line, never an engine
+                    // verdict for a different move at the same ply.
+                    self.source.with_value(|source| {
+                        let Some(nodes) = source.as_ref().and_then(|g| g.movetext.as_deref())
+                        else {
+                            return;
+                        };
+                        let items = crate::model::tree_items(&api::parse_movetext(nodes));
+                        let Some(index) = items
+                            .iter()
+                            .position(|i| i.depth > 0 && i.path == entry.node)
+                        else {
+                            return;
+                        };
+                        let line = crate::model::tree_line(&items, index);
+                        let common = sans.iter().zip(&line).take_while(|(a, b)| a == b).count();
+                        let steps = review::replay(&game.start_fen, &line, &game.variant);
+                        if steps.len() == line.len() + 1 {
+                            self.pos.set(common);
+                            self.line.set(
+                                line.into_iter()
+                                    .zip(steps.into_iter().skip(1).map(|s| s.fen))
+                                    .skip(common)
+                                    .collect(),
+                            );
+                        }
+                    });
+                }
+            });
+            let key = ReportKey {
+                database: self
+                    .ctx
+                    .library
+                    .db_list
+                    .with_untracked(|list| crate::model::open_database(list)),
+                id: self.id,
+                depth,
+                start: game.start_fen.clone(),
+                variant: game.variant.clone(),
+            };
             self.game.set(Some(Ok(game)));
             if plies == 0 {
                 return;
             }
-            let key = (self.id, depth);
+
             let done = DONE.with(|d| d.borrow().get(&key).cloned());
             if let Some(done) = done.filter(|(report, _)| made_for(report, &sans[..plies])) {
                 self.verdict.set(Ok(Some(done)));
@@ -270,13 +361,17 @@ impl Review {
                 Err(error) => Err(error),
             };
             self.verdict.set(verdict);
-        });
+        }));
     }
 
     /// A move made on the board: the game's own next move steps on, anything
     /// else starts or extends your line.
     fn played(self, uci: &str, san: String, fen: String) {
         self.marks.set(Vec::new());
+        if self.guide.try_move(self, uci, &san, &fen) {
+            return;
+        }
+        self.guide.reset();
         let pos = self.pos.get_untracked();
         let next = self
             .with_game(|g| g.steps.get(pos + 1).and_then(|s| s.played.clone()))
@@ -291,24 +386,30 @@ impl Review {
             return;
         };
         let moves = self.line.with_untracked(Vec::len);
-        self.tasks.spawn(async move {
-            if let Ok(a) = api::analyze(&fen, 14, &variant).await
-                && self.line.with_untracked(Vec::len) == moves
-            {
-                self.line_eval
-                    .set(eval_bar(a.score_cp, a.mate, white_to_move(&fen)));
-            }
-        });
+        self.tasks
+            .spawn(self.guide.search.until_cancelled(async move {
+                if let Ok(a) = api::analyze(&fen, 14, &variant).await
+                    && self.line.with_untracked(Vec::len) == moves
+                {
+                    self.line_eval
+                        .set(eval_bar(a.score_cp, a.mate, white_to_move(&fen)));
+                }
+            }));
     }
 }
 
-fn review_game(ctx: AppState, id: i64) -> impl IntoView {
+pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) -> impl IntoView {
     let tasks = Tasks::new();
     let rv = Review {
         ctx,
         tasks,
         id,
+        inline: StoredValue::new(inline),
+        navigated: RwSignal::new(false),
+        source: StoredValue::new(None),
         game: RwSignal::new(None),
+        search: crate::latest::Search::new(),
+        guide: guide::Guide::new(),
         verdict: RwSignal::new(Ok(None)),
         pos: RwSignal::new(0),
         line: RwSignal::new(Vec::new()),
@@ -320,15 +421,12 @@ fn review_game(ctx: AppState, id: i64) -> impl IntoView {
     keys(rv);
     let language = ctx.settings.language;
     view! {
-        <section class="review">
+        <section class="review" data-layout="board" data-analysis-mode="review">
             {move || match rv.game.get() {
                 None => view! { <p class="muted review-wait" role="status">{move || i18n::t(&language.get(), "review.opening")}</p> }.into_any(),
                 Some(Err(error)) => view! { <p class="review-wait" role="alert">{error}</p> }.into_any(),
-                Some(Ok(_)) => view! {
-                    <div class="review-stage">{stage(rv)}{graph(rv)}</div>
-                    {side(rv)}
-                }
-                .into_any(),
+                Some(Ok(_)) => super::layouts::board("review-stage","review-side",
+                    view!{{stage(rv)}{graph(rv)}},side(rv)).into_any(),
             }}
         </section>
     }
@@ -340,6 +438,8 @@ fn review_game(ctx: AppState, id: i64) -> impl IntoView {
 fn side(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     let pane = RwSignal::new("overview");
+    let mounted = RwSignal::new(false);
+    let (coach_id, coach_by) = ("review-pane-chat", "review-tab-chat");
     let has_ai = move || rv.ctx.settings.chat_model_configured();
     let tab = move |id: &'static str, key: &'static str| {
         view! {
@@ -348,10 +448,10 @@ fn side(rv: Review) -> impl IntoView {
                 role="tab"
                 class="review-tab"
                 id=format!("review-tab-{id}")
-                data-review-tab=id
+                data-review-tab=id hidden=move ||id=="chat" && !rv.ctx.show_coach()
                 aria-controls=format!("review-pane-{id}")
                 aria-selected=move || (pane.get() == id).to_string()
-                on:click=move |_| pane.set(id)
+                on:click=move |_| {if id=="chat" && !mounted.get_untracked(){mounted.set(true);}pane.set(id)}
             >
                 {move || i18n::t(&language.get(), key)}
             </button>
@@ -366,35 +466,51 @@ fn side(rv: Review) -> impl IntoView {
     };
     let (overview_id, overview_by, overview_hidden) = panel("overview");
     let (moves_id, moves_by, moves_hidden) = panel("moves");
-    let (ask_id, ask_by, ask_hidden) = panel("ask");
+    let quick = RwSignal::new(false);
     // Leaving Ask when the model is switched off.
     Effect::new(move |_| {
-        if !has_ai() && pane.get_untracked() == "ask" {
-            pane.set("overview");
+        if !has_ai() {
+            quick.set(false);
         }
     });
     view! {
-        <aside class="review-side">
+            {super::analysis::mode_bar(rv.ctx,||None,move |detailed|rv.back_to_analysis(detailed),move ||Some(rv.id),||{})}
             {now(rv)}
+            {guide::controls(rv,pane)}
             <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}
                 {tab("moves", "review.moves")}
-                {move || has_ai().then(|| tab("ask", "review.tab_ask"))}
+                {tab("chat","review.coach")}
+
+            </div>
+            <div class="review-pane review-conversation" role="tabpanel" id=coach_id aria-labelledby=coach_by hidden=move ||pane.get()!="chat">
+                {move ||has_ai().then(||view!{
+                    <button class="quick-switch" aria-pressed=move ||quick.get().to_string() on:click=move |_|quick.update(|v|*v= !*v)>
+                        {move ||i18n::t(&language.get(),if quick.get(){"review.coach"}else{"coach.quick"})}
+                    </button>
+                })}
+                <div class="review-thread" hidden=move ||quick.get()>
+                {move ||mounted.get().then(||super::assistant::panel(rv.ctx,format!("game:{}",rv.id),
+                    Signal::derive(move ||rv.line.with(|l|l.last().map(|(_,f)|f.clone())).or_else(||rv.with_game(|g|g.steps[rv.pos.get().min(g.plies())].fen.clone())).unwrap_or_default()),
+                    Signal::derive(move ||rv.source.with_value(|g|g.as_ref().map(crate::model::game_pgn).unwrap_or_default()))))}
+                </div>
+                {move || has_ai().then(||view!{
+                    <div class="review-ask panel" hidden=move ||!quick.get()>
+                        <h2>{move ||i18n::t(&language.get(),"review.ai_title")}</h2>
+                        {ai(rv)}
+                    </div>
+                })}
             </div>
             <div class="review-pane" role="tabpanel" id=overview_id aria-labelledby=overview_by hidden=overview_hidden>
+                {guide::alternatives(rv)}
+                <div class="guide-summary" hidden=move||rv.guide.active.get().is_some()||rv.guide.cursor.get().is_some()>
                 {coach(rv)}
                 {numbers(rv)}
+                </div>
             </div>
             <div class="review-pane" role="tabpanel" id=moves_id aria-labelledby=moves_by hidden=moves_hidden>
                 {sheet(rv)}
             </div>
-            {move || has_ai().then(|| view! {
-                <div class="review-pane review-ask panel" role="tabpanel" id=ask_id.clone() aria-labelledby=ask_by.clone() hidden=ask_hidden>
-                    <h2>{move || i18n::t(&language.get(), "review.ai_title")}</h2>
-                    {ai(rv)}
-                </div>
-            })}
-        </aside>
     }
 }
 
@@ -413,7 +529,11 @@ fn keys(rv: Review) {
         let bound = keybinds.get_untracked();
         let pos = rv.pos.get_untracked();
         let in_line = !rv.line.with_untracked(Vec::is_empty);
-        if key == "Escape" && in_line {
+        if key == "Escape" && rv.guide.cursor.get_untracked().is_some() {
+            rv.go(pos + 1);
+        } else if key == "Escape" && rv.guide.active.get_untracked().is_some() {
+            rv.guide.back(rv);
+        } else if key == "Escape" && in_line {
             rv.go(pos);
         } else if key == bound.previous {
             // Out of your own line first, then back through the game.
@@ -443,6 +563,9 @@ fn stage(rv: Review) -> impl IntoView {
             .or_else(|| rv.with_game(|g| g.steps[rv.pos.get().min(g.plies())].fen.clone()))
     });
     let eval = Signal::derive(move || {
+        if rv.guide.active.get().is_some() || rv.guide.cursor.get().is_some() {
+            return None;
+        }
         if !rv.line.with(Vec::is_empty) {
             return rv.line_eval.get();
         }
@@ -457,6 +580,12 @@ fn stage(rv: Review) -> impl IntoView {
     let shapes = Signal::derive(move || {
         let pos = rv.pos.get();
         let mut shapes = Vec::new();
+        if rv.guide.cursor.get().is_some() {
+            return vec![];
+        }
+        if let Some(attempt) = rv.guide.active.get() {
+            return attempt.shapes();
+        }
         let in_line = !rv.line.with(Vec::is_empty);
         let played = rv
             .with_game(|g| g.steps[pos.min(g.plies())].played.clone())
@@ -499,20 +628,6 @@ fn stage(rv: Review) -> impl IntoView {
             </div>
         }
     };
-    let step = move |name: &'static str, label: &'static str, to: fn(usize) -> usize| {
-        view! {
-            <button
-                type="button"
-                class="btn sm"
-                data-review-go=name
-                aria-label=move || i18n::t(&language.get(), label)
-                title=move || i18n::t(&language.get(), label)
-                on:click=move |_| rv.go(to(rv.pos.get_untracked()))
-            >
-                {icon(name)}
-            </button>
-        }
-    };
     view! {
         {move || player(rv.flipped.get())}
         <Board
@@ -527,6 +642,7 @@ fn stage(rv: Review) -> impl IntoView {
             })
             board_only=true
             resize_key="review"
+            interaction_disabled=Signal::derive(move||rv.guide.active.with(|a|a.as_ref().is_some_and(|a|!a.waiting())))
             eval=eval
             shapes=shapes
             on_shape=Callback::new(move |shape: brick_chess::Shape| {
@@ -542,20 +658,28 @@ fn stage(rv: Review) -> impl IntoView {
             })
         />
         {move || player(!rv.flipped.get())}
-        <div class="review-steps">
-            {step("first", "review.first", |_| 0)}
-            {step("prev", "review.prev", |p| p.saturating_sub(1))}
-            {step("next", "review.next", |p| p + 1)}
-            {step("last", "review.last", |_| usize::MAX)}
-            <button
-                type="button"
-                class="btn sm quiet"
-                data-review-go="flip"
-                on:click=move |_| rv.flipped.update(|f| *f = !*f)
-            >
-                {icon("flip")}
-                <span>{move || i18n::t(&language.get(), "review.flip")}</span>
-            </button>
+        <div class="review-steps board-transport">
+            {toolbar::transport(toolbar::Surface::Review,move ||language.get(),move |action|{
+                let at=rv.pos.get_untracked();
+                match action{
+                    "first"=>rv.go(0),"prev"=>rv.go(at.saturating_sub(1)),"next"=>rv.go(at+1),"last"=>rv.go(usize::MAX),
+                    _=>rv.flipped.update(|v|*v= !*v),
+                }
+            },move |_|false)}
+            {toolbar::replay_menu(rv.ctx,move ||(shown.get().unwrap_or_default(),rv.with_game(|g|g.variant.clone()).unwrap_or_default()),move ||{
+                let at=rv.pos.get_untracked();
+                let mut moves=rv.with_game(|g|(0..g.plies()).map(|p|g.san(p)).collect::<Vec<_>>()).unwrap_or_default();
+                let extra=rv.line.get_untracked();
+                if !extra.is_empty(){moves.truncate(at);moves.extend(extra.iter().map(|(san,_)|san.clone()));}
+                crate::handoff::Document{
+                    source:crate::handoff::Source::Review{game:rv.id,branch_at:at},
+                    title:rv.with_game(|g|format!("{} – {}",g.white,g.black)).unwrap_or_default(),
+                    database:rv.ctx.library.db_list.with_untracked(|l|crate::model::open_database(l)),
+                    fen:shown.get_untracked().unwrap_or_default(),variant:rv.with_game(|g|g.variant.clone()).unwrap_or_default(),
+                    start:rv.with_game(|g|g.start_fen.clone()).unwrap_or_default(),moves,ply:at+extra.len(),flipped:rv.flipped.get_untracked(),
+                    note:crate::handoff::Note{marks:rv.marks.get_untracked(),..Default::default()}
+                }
+            })}
         </div>
     }
 }
@@ -565,56 +689,57 @@ fn coach(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     let tr = move |key: &'static str| move || i18n::t(&language.get(), key);
     view! {
-        <details class="panel review-coach" open>
-            <summary><h2>{tr("review.coach")}</h2></summary>
-            {move || match rv.verdict.get() {
-                Err(error) => view! {
-                    <div class="review-failed" role="alert">
-                        <p>{tr("review.failed")}" "{error}</p>
-                        <div class="row">
-                            <button type="button" class="btn primary sm" on:click=move |_| rv.load()>{tr("review.retry")}</button>
-                            <button type="button" class="btn sm" on:click=move |_| crate::handlers::switch_tab(rv.ctx)(Tab::Settings)>{tr("review.settings")}</button>
-                        </div>
-                    </div>
-                }.into_any(),
-                Ok(None) if rv.with_game(Game::plies) == Some(0) => {
-                    view! { <p class="muted">{tr("review.empty")}</p> }.into_any()
-                }
-                Ok(None) => view! {
-                    <p class="review-wait" role="status">
-                        {move || i18n::tf(&language.get(), "review.loading", &[("depth", rv.ctx.settings.settings_depth.get().clamp(1, 20).to_string())])}
-                    </p>
-                    <div class="review-busy" aria-hidden="true"></div>
-                }.into_any(),
-                Ok(Some((report, _))) => {
-                    let words = rv.with_game(|g| summary(&report, g, &rv.lang())).unwrap_or_default();
-                    let moments = review::key_moments(&report, 6);
-                    view! {
-                        {words.into_iter().map(|s| view! { <p>{s}</p> }).collect_view()}
-                        {(!moments.is_empty()).then(|| view! {
-                            <h3>{tr("review.moments")}</h3>
-                            <div class="review-moments">
-                                {moments.into_iter().map(|ply| {
-                                    let label = report.moves[ply].lichess;
-                                    let name = rv.with_game(|g| g.named(ply)).unwrap_or_default();
-                                    view! {
-                                        <button
-                                            type="button"
-                                            class=format!("btn sm review-moment {label}")
-                                            data-moment=ply.to_string()
-                                            on:click=move |_| rv.go(ply + 1)
-                                        >
-                                            {name}<span class="review-glyph">{review::glyph(label)}</span>
-                                        </button>
-                                    }
-                                }).collect_view()}
-                            </div>
-                        })}
-                    }.into_any()
-                }
-            }}
-        </details>
-    }
+           <details class="panel review-coach" open>
+               <summary><h2>{tr("position.summary")}</h2></summary>
+               {move || match rv.verdict.get() {
+                   Err(error) => view! {
+                       <div class="review-failed" role="alert">
+                           <p>{tr("review.failed")}" "{error}</p>
+                           <div class="row">
+                               <button type="button" class="btn primary sm" on:click=move |_| rv.load()>{tr("review.retry")}</button>
+                               <button type="button" class="btn sm" on:click=move |_| crate::handlers::switch_tab(rv.ctx)(Tab::Settings)>{tr("review.settings")}</button>
+                           </div>
+                       </div>
+                   }.into_any(),
+                   Ok(None) if rv.with_game(Game::plies) == Some(0) => {
+                       view! { <p class="muted">{tr("review.empty")}</p> }.into_any()
+                   }
+                   Ok(None) => view! {
+                       <p class="review-wait" role="status">
+                           {move || i18n::tf(&language.get(), "review.loading", &[("depth", rv.ctx.settings.settings_depth.get().clamp(1, 20).to_string())])}
+                       </p>
+                       <div class="review-busy" aria-hidden="true"></div>
+    <button class="btn sm stop-search" on:click=move |_|{rv.search.cancel();rv.verdict.set(Err(i18n::t(&language.get_untracked(),"jobs.cancelled").to_owned()));}>{tr("play.stop")}</button>
+                   }.into_any(),
+                   Ok(Some((report, _))) => {
+                       let words = rv.with_game(|g| summary(&report, g, &rv.lang())).unwrap_or_default();
+                       let moments = review::key_moments(&report, 6);
+                       view! {
+                           {words.into_iter().map(|s| view! { <p>{s}</p> }).collect_view()}
+                           {(!moments.is_empty()).then(|| view! {
+                               <h3>{tr("review.moments")}</h3>
+                               <div class="review-moments">
+                                   {moments.into_iter().map(|ply| {
+                                       let label = report.moves[ply].lichess;
+                                       let name = rv.with_game(|g| g.named(ply)).unwrap_or_default();
+                                       view! {
+                                           <button
+                                               type="button"
+                                               class=format!("btn sm review-moment {label}")
+                                               data-moment=ply.to_string()
+                                               on:click=move |_| rv.go(ply + 1)
+                                           >
+                                               {name}<span class="review-glyph">{review::glyph(label)}</span>
+                                           </button>
+                                       }
+                                   }).collect_view()}
+                               </div>
+                           })}
+                       }.into_any()
+                   }
+               }}
+           </details>
+       }
 }
 
 /// The prompt behind "Explain this move", from the engine's verdict on it.
@@ -844,6 +969,12 @@ fn now(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     view! {
         <section class="panel review-now" aria-live="polite">
+            {guide::feedback(rv)}
+            {move||rv.guide.cursor.get().map(|_|view!{
+              <strong>{i18n::t(&rv.lang(),"guide.preview")}</strong>
+              <p class="guide-sequence">{rv.line.with(|l|l.iter().map(|(san,_)|san.as_str()).collect::<Vec<_>>().join(" "))}</p>
+            })}
+            <div hidden=move||rv.guide.active.get().is_some()||rv.guide.cursor.get().is_some()>
             {move || {
                 let lang = rv.lang();
                 let pos = rv.pos.get();
@@ -883,6 +1014,7 @@ fn now(rv: Review) -> impl IntoView {
                     </p>
                     <p>
                         {words}
+                        {guide::consequence(rv,ply,&lang)}
                         {better.map(|san| format!(" {}", i18n::tf(&lang, "review.best_was", &[("san", san)])))}
                     </p>
                 }.into_any()
@@ -890,7 +1022,7 @@ fn now(rv: Review) -> impl IntoView {
             {move || {
                 let line = rv.line.get();
                 if line.is_empty() {
-                    return view! { <p class="muted review-try">{move || i18n::t(&language.get(), "review.try")}</p> }.into_any();
+                    return view! { <p hidden=move||rv.pos.get()!=0 class="muted review-try">{move || i18n::t(&language.get(), "review.try")}</p> }.into_any();
                 }
                 let moves = line.iter().map(|(san, _)| san.clone()).collect::<Vec<_>>().join(" ");
                 view! {
@@ -902,7 +1034,7 @@ fn now(rv: Review) -> impl IntoView {
                     </div>
                 }.into_any()
             }}
-        </section>
+        </div></section>
     }
 }
 

@@ -77,29 +77,43 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
             }
         });
         spawn_detached(async move {
-            if let Ok(list) = api::databases().await {
+            if let Ok(list) = api::databases().await
+                && ticket.current()
+            {
                 let open = open_database(&list);
                 db_list.set(list);
                 if let Some(open) = open {
                     keep_games_of(s, &open);
                 }
             }
-            if let Ok(s) = api::stats().await {
+            if let Ok(s) = api::stats().await
+                && ticket.current()
+            {
                 stats.set(s);
             }
-            if let Ok(a) = api::puzzle_attempts(8).await {
+            if let Ok(a) = api::puzzle_attempts(8).await
+                && ticket.current()
+            {
                 attempts.set(a);
             }
-            if let Ok(r) = api::repertoires().await {
+            if let Ok(r) = api::repertoires().await
+                && ticket.current()
+            {
                 reps.set(r);
             }
-            if let Ok(c) = api::collections().await {
+            if let Ok(c) = api::collections().await
+                && ticket.current()
+            {
                 collections.set(c);
             }
-            if let Ok(p) = api::players().await {
+            if let Ok(p) = api::players().await
+                && ticket.current()
+            {
                 players.set(p);
             }
-            if let Ok(e) = api::events().await {
+            if let Ok(e) = api::events().await
+                && ticket.current()
+            {
                 events.set(e);
             }
         });
@@ -183,6 +197,26 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
+    s.library.players.set(Vec::new());
+    s.library.events.set(Vec::new());
+    s.library.collections.set(Vec::new());
+    s.training.clear(s);
+    s.assistant.coach.clear();
+    s.assistant.drawer.set("");
+    s.assistant.ai_session_id.set(None);
+    s.assistant.ai_target_board.set(None);
+    s.assistant.assistant_draft.set(String::new());
+    crate::model::write_active_ai_session(None);
+    s.openings.reps.set(Vec::new());
+    s.puzzles.attempts.set(Vec::new());
+    s.settings.profile_player.set(String::new());
+    s.shell.comparison.set(Vec::new());
+    s.shell.play_origin.set(None);
+    s.shell.explorer_origin.set(None);
+    s.settings.database_epoch.update(|epoch| *epoch += 1);
+    s.settings.settings_loaded.set(false);
+    s.settings.pending_settings.set(None);
+    crate::load_settings(s);
     s.practice.practice_games.set(Vec::new());
     s.practice.practice_pick.set(0);
     // Until the list comes back, a game opened is recorded in the file named,
@@ -350,6 +384,10 @@ pub(crate) fn delete_collection(s: AppState) -> impl Fn(leptos::ev::MouseEvent) 
 }
 
 pub(crate) fn search_position(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy + 'static {
+    move |_| find_position(s)
+}
+
+pub(crate) fn find_position(s: AppState) {
     let ShellState { status, .. } = s.shell;
     let LibraryState {
         games,
@@ -361,29 +399,27 @@ pub(crate) fn search_position(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + 
         ..
     } = s.library;
     let SettingsState { language, .. } = s.settings;
-    move |_: leptos::ev::MouseEvent| {
-        let f = position_fen.get();
-        if f.trim().is_empty() {
+    let f = position_fen.get();
+    if f.trim().is_empty() {
+        return;
+    }
+    let ticket = library_load.ticket();
+    let partial = partial_search.get_untracked();
+    let variant = position_variant.get_untracked();
+    spawn_detached(async move {
+        let result = api::search_position(&f, partial, &variant).await;
+        if !ticket.current() {
             return;
         }
-        let ticket = library_load.ticket();
-        let partial = partial_search.get_untracked();
-        let variant = position_variant.get_untracked();
-        spawn_detached(async move {
-            let result = api::search_position(&f, partial, &variant).await;
-            if !ticket.current() {
-                return;
+        match result {
+            Ok(found) => {
+                total.set(found.len() as i64);
+                games.set(found);
+                status.set(i18n::t(&language.get(), "status.m19").into());
             }
-            match result {
-                Ok(found) => {
-                    total.set(found.len() as i64);
-                    games.set(found);
-                    status.set(i18n::t(&language.get(), "status.m19").into());
-                }
-                Err(e) => status.set(e),
-            }
-        });
-    }
+            Err(e) => status.set(e),
+        }
+    });
 }
 
 pub(crate) fn add_game_to_collection(

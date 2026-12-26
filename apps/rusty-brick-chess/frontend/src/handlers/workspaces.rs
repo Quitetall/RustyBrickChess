@@ -1338,17 +1338,6 @@ pub(crate) fn new_workspace(s: AppState) -> impl Fn() + Copy + 'static {
     }
 }
 
-pub(crate) fn open_study_board(
-    s: AppState,
-) -> impl Fn(api::Board, Vec<String>, usize) + Copy + 'static {
-    let create_analysis_workspace = crate::handlers::create_analysis_workspace(s);
-    move |board: api::Board, moves: Vec<String>, ply: usize| {
-        let pgn = crate::board::pgn_for(&board, &moves);
-        let ply = ply.min(moves.len());
-        create_analysis_workspace(board.title, pgn, moves, board.variant, ply);
-    }
-}
-
 /// Shows study `id` on the Study page.
 pub(crate) fn open_study(s: AppState) -> impl Fn(String) + Copy + 'static {
     let ShellState { study_id, .. } = s.shell;
@@ -1544,6 +1533,31 @@ pub(crate) fn switch_tab(s: AppState) -> impl Fn(Tab) + Copy + 'static {
     let activate_workspace = crate::handlers::activate_workspace(s);
     let save_workspace = crate::handlers::save_workspace(s);
     move |next: Tab| {
+        if next == Tab::Openings && tab.get_untracked() != Tab::Openings {
+            let origin = match tab.get_untracked() {
+                Tab::Study => s.shell.study_hub.get_untracked(),
+                page if page.destination() == Tab::Workbench => Tab::Workbench,
+                _ => Tab::Train,
+            };
+            s.shell.opening_hub.set(origin);
+            crate::store::set(crate::store::OPENING_HUB, crate::model::tab_name(origin));
+        }
+        if next == Tab::Study && tab.get_untracked() != Tab::Study {
+            let hub = match tab.get_untracked().destination() {
+                Tab::Workbench => Tab::Workbench,
+                _ => Tab::Train,
+            };
+            s.shell.study_hub.set(hub);
+            crate::store::set(crate::store::STUDY_HUB, crate::model::tab_name(hub));
+        }
+        if next == Tab::Practice
+            && tab.get_untracked() == Tab::Train
+            && s.practice.practice_mode.get_untracked() == crate::model::PracticeMode::Engine
+        {
+            s.practice
+                .practice_mode
+                .set(crate::model::PracticeMode::Guess);
+        }
         if tab.get_untracked() == Tab::Analysis && next != Tab::Analysis {
             save_workspace();
         }
@@ -1743,6 +1757,8 @@ pub(crate) fn duplicate_workspace(s: AppState) -> impl Fn(u32) + Copy + 'static 
             ws.variant,
             ws.ply,
         );
+        let key = s.shell.active_ws.get_untracked();
+        update_workspace(workspaces, key, |new| new.origin = ws.origin);
     }
 }
 

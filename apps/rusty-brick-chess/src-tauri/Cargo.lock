@@ -4002,6 +4002,7 @@ dependencies = [
  "rbc-context",
  "rbc-db",
  "rbc-wire",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4032,6 +4033,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "ureq",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

@@ -98,6 +98,13 @@ pub async fn add_provider(
         if body.label.trim().is_empty() {
             body.label = preset.label;
         }
+        if id == "lamu"
+            && body.base_url.trim().is_empty()
+            && body.key_ref.is_none()
+            && std::env::var("RBC_LAMU_API_KEY").is_ok_and(|key| !key.trim().is_empty())
+        {
+            body.key_ref = Some("RBC_LAMU_API_KEY".into());
+        }
         if body.base_url.trim().is_empty() {
             body.base_url = preset.base_url;
         }
@@ -228,7 +235,15 @@ pub async fn refresh_models(
     // A failed probe says nothing about which models exist: the stored list stays.
     let probed = outcome.map_err(|error| ApiError::Upstream(error.message))?;
     remember_knightlm(&state, &row, probed.knightlm).await;
-    let caps: Vec<ModelCard> = probed.ids.iter().map(|id| capabilities_of(id)).collect();
+    let caps: Vec<ModelCard> = probed
+        .ids
+        .iter()
+        .map(|id| {
+            let mut card = capabilities_of(id);
+            card.knightlm_contract = probed.contracts.get(id).copied();
+            card
+        })
+        .collect();
     let models = serde_json::to_string(&caps)?;
     state
         .with_db(move |db| db.set_provider_models(&id, &models))
@@ -373,7 +388,7 @@ pub async fn scan_local(State(state): State<AppState>) -> Json<LocalScan> {
 /// A connection test that finds a KnightLM server (`owned_by: "knightlm"`) stores the kind,
 /// so a server added without the preset is still answered through the seam contract.
 async fn remember_knightlm(state: &AppState, row: &rbc_db::ProviderRow, knightlm: bool) {
-    if knightlm && row.kind != crate::providers::KNIGHTLM_KIND {
+    if knightlm && row.kind == crate::providers::OPENAI_KIND {
         let id = row.id.clone();
         let _ = state
             .with_db(move |db| db.set_provider_kind(&id, crate::providers::KNIGHTLM_KIND))

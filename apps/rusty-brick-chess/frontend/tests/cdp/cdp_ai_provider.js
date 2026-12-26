@@ -30,8 +30,8 @@ withProvider(0, reply, port => withBrowser(async ({ evaluate, setField, press, v
     assert.equal(models.status, 200, "the provider's models were not read: " + JSON.stringify(models));
 
     await open("workbench", "assistant");
-    await press("button", "New chat");
-    await waitFor(() => evaluate('!!document.querySelector(".chat-input textarea") && !!localStorage.getItem("rbc.ai.session")'), "New chat did not open");
+    assert.ok(await evaluate('!localStorage.getItem("rbc.ai.session")'), "expected a fresh composer");
+    await evaluate('document.querySelector(".model-menu summary").click()');
 
     // The composer offers the provider, and picking it chooses its model.
     await waitFor(() => evaluate(`[...document.querySelectorAll(".model-provider option")].some(o => o.value === ${JSON.stringify(reference)})`),
@@ -46,6 +46,7 @@ withProvider(0, reply, port => withBrowser(async ({ evaluate, setField, press, v
     assert.ok(await evaluate('[...document.querySelectorAll("#assistant-models option")].some(o => o.value === "fixture-registered")'),
       "the model field does not offer the provider's models");
 
+    assert.equal(await evaluate('document.querySelector(".model-catalog").value'), "fixture-registered");
     await setField(".chat-input textarea", "hello registered");
     await press(".chat-input button", "Send");
     await waitFor(() => evaluate('[...document.querySelectorAll(".chat-msg.assistant")].some(m => m.textContent.includes("answered by the registered provider"))'),

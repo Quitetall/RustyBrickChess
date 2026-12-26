@@ -30,3 +30,7 @@ opt-level = "s"
 strip = true
 
 [workspace]
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse"] }

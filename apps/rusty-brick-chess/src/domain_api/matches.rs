@@ -181,7 +181,14 @@ pub async fn engine_match_move(
             "the side to move is not an engine".into(),
         ));
     };
-    let mv = crate::api::engine_seat_move(&state, &game.fen(), &engine, elo).await?;
+    let mv = crate::api::engine_seat_move(
+        crate::api::scheduler::Kind::Play,
+        &state,
+        &game.fen(),
+        &engine,
+        elo,
+    )
+    .await?;
     // The engine is a separate program; a move it should not have made is its failure.
     game.apply_at(&mv, now_ms())
         .map_err(|error| ApiError::Upstream(format!("engine move {mv}: {error}")))?;

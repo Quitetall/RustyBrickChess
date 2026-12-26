@@ -16,6 +16,8 @@ use wasm_bindgen::closure::Closure;
 mod ghost;
 mod keybinds;
 mod material;
+pub(crate) mod toolbar;
+pub(crate) use material::seat_material;
 mod play;
 mod shapes;
 
@@ -43,6 +45,13 @@ pub struct BoardLook {
 
 #[component]
 pub fn Board(
+    #[prop(optional)] document: Option<Signal<crate::handoff::Document>>,
+    #[prop(optional)] on_flip: Option<Callback<bool>>,
+    #[prop(optional)] move_tree: Option<Children>,
+    #[prop(optional)] position_menu: Option<NodeRef<leptos::html::Details>>,
+    /// Optional workspace controls share this board's single inspector.
+    #[prop(optional)]
+    children: Option<Children>,
     #[prop(into)] pgn: Signal<String>,
     #[prop(optional)] title: Option<Signal<String>>,
     #[prop(optional)] on_position: Option<Callback<String>>,
@@ -110,9 +119,18 @@ pub fn Board(
     let light_color = light_color.or_else(|| look.map(|l| l.light));
     let dark_color = dark_color.or_else(|| look.map(|l| l.dark));
     let coords = coords.or_else(|| look.map(|l| l.coords));
+    let custom_panel = children.is_some();
+    let ctx = use_context::<crate::views::AppState>();
+    let widget = RwSignal::new(Widget::new());
+    let position = move || widget.with(|w| (w.fen(), w.variant().to_string()));
+    let menu = position_menu.unwrap_or_default();
+    let dismiss = move || {
+        if let Some(el) = menu.get_untracked() {
+            el.set_open(false);
+        }
+    };
     let lang = lang.or_else(|| look.map(|l| l.lang));
     let keybinds = keybinds.or_else(|| look.map(|l| l.keybinds));
-    let widget = RwSignal::new(Widget::new());
     let alive = crate::latest::alive();
     let lang = move || {
         lang.map(|signal| signal.get())
@@ -324,7 +342,18 @@ pub fn Board(
         if let Some(el) = moves_ref.get()
             && let Ok(Some(cur)) = el.query_selector(".move.current")
         {
-            cur.scroll_into_view_with_bool(false);
+            // Scroll notation only. scrollIntoView also scrolls the board
+            // pane when the move list sits below the board.
+            let list = el.get_bounding_client_rect();
+            let item = cur.get_bounding_client_rect();
+            let delta = if item.top() < list.top() {
+                item.top() - list.top()
+            } else {
+                (item.bottom() - list.bottom()).max(0.0)
+            };
+            if delta != 0.0 {
+                el.set_scroll_top(el.scroll_top() + delta.round() as i32);
+            }
         }
     });
 
@@ -729,6 +758,9 @@ pub fn Board(
         if !fen.trim().is_empty() {
             let mut next = widget.get();
             let events = next.apply(Command::LoadFen { fen: fen.clone() });
+            if !matches!(events.first(), Some(brick_chess::Event::Error { .. })) {
+                dismiss();
+            }
             widget.set(next);
             promo.set(None);
             status.set(describe(&events));
@@ -739,6 +771,9 @@ pub fn Board(
         if !pgn.trim().is_empty() {
             let mut next = widget.get();
             let events = next.apply(Command::LoadText { text: pgn.clone() });
+            if !matches!(events.first(), Some(brick_chess::Event::Error { .. })) {
+                dismiss();
+            }
             if let Some(cb) = on_annotated_pgn
                 && !matches!(events.first(), Some(brick_chess::Event::Error { .. }))
                 && brick_chess::pgn_is_annotated(&pgn)
@@ -780,11 +815,6 @@ pub fn Board(
             }
             Err(error) => status.set(error.to_string()),
         }
-    };
-    let flip = move |_| {
-        widget.update(|w| {
-            w.apply(Command::Flip);
-        });
     };
     let reset = move |_| {
         widget.update(|w| {
@@ -846,6 +876,9 @@ pub fn Board(
         } else {
             Orientation::White
         };
+        if let Some(cb) = on_flip {
+            cb.run(next == Orientation::Black);
+        }
         widget.update(|w| {
             w.apply(Command::Orient {
                 color: match next {
@@ -1423,7 +1456,8 @@ pub fn Board(
 
             {(!board_only).then(|| view! {
             <aside class="panel">
-                <div class="panel-title">
+                {children.map(|render|render())}
+                <div class="panel-title" hidden=custom_panel>
                     {move || {
                         title
                             .as_ref()
@@ -1432,30 +1466,42 @@ pub fn Board(
                     }}
                 </div>
                 {captured}
+                {move_tree.map(|tree|tree())}
                 <div class="movelist">
                     <div class="panel-sub">{move || crate::i18n::t(&lang(), "board.moves")}</div>
                     {move_rows}
                 </div>
-                <div class="controls">
-                    <button
-                        class="icon-btn"
-                        on:click=move |_| do_prev()
-                        title=move || crate::i18n::t(&lang(), "board.previous")
-                        aria-label=move || crate::i18n::t(&lang(), "board.previous")
-                    >
-                        {crate::views::icons::icon("prev")}
-                    </button>
-                    <button
-                        class="icon-btn"
-                        on:click=move |_| do_next()
-                        title=move || crate::i18n::t(&lang(), "board.next")
-                        aria-label=move || crate::i18n::t(&lang(), "board.next")
-                    >
-                        {crate::views::icons::icon("next")}
-                    </button>
-                    <button on:click=flip>{move || crate::i18n::t(&lang(), "board.flip")}</button>
-                    <button on:click=reset>{move || crate::i18n::t(&lang(), "common.reset")}</button>
-                </div>
+                <div class="controls board-transport">
+                    {toolbar::transport(toolbar::Surface::Board,lang,move |action|match action {
+                        "first"=>do_start(),"prev"=>do_prev(),"next"=>do_next(),"last"=>do_end(),_=>do_flip()
+                    },move |action|widget.with(|w|match action {
+                        "prev"|"first"=>w.history_index()==0,"next"|"last"=>w.history_index()+1>=w.history_len(),_=>false
+                    }))}
+                    {ctx.map(|app|view!{
+                        <button type="button" class="icon-btn toolbar-focus" title=move ||crate::i18n::t(&lang(),"rail.focus")
+                            aria-label=move ||crate::i18n::t(&lang(),"rail.focus") aria-pressed=move ||app.nav.focus.get().to_string()
+                            on:click=move |_|app.nav.focus.update(|v|*v= !*v)>{crate::views::icons::icon("focus")}</button>
+                    })}
+                    <details class="position-menu" node_ref=menu on:keydown=move |ev:leptos::ev::KeyboardEvent|{
+                        if ev.key()=="Escape"{ev.stop_propagation();dismiss();
+                            if let Some(el)=menu.get_untracked().and_then(|el|el.query_selector("summary").ok().flatten()).and_then(|e|e.dyn_into::<web_sys::HtmlElement>().ok()){let _=el.focus();}
+                        }
+                    }>
+                    <summary title=move ||crate::i18n::t(&lang(),"position.menu") aria-label=move ||crate::i18n::t(&lang(),"position.menu")>"•••"</summary>
+                    <div class="position-sheet" on:click=move |ev:leptos::ev::MouseEvent|{if ev.target().and_then(|el|el.dyn_into::<web_sys::Element>().ok()).is_some_and(|el|el.has_attribute("data-position")){dismiss()}}>
+                        <div class="position-head"><strong>{move ||crate::i18n::t(&lang(),"position.menu")}</strong>
+                            <button aria-label=move ||crate::i18n::t(&lang(),"common.cancel") on:click=move |_|dismiss()>"×"</button>
+                        </div>
+                        {ctx.filter(|app|matches!(app.shell.tab.get_untracked(),crate::model::Tab::Analysis|crate::model::Tab::Openings|crate::model::Tab::Study|crate::model::Tab::Assistant)).map(|app|toolbar::actions(app,true,position,move ||document.map(|d|d.get_untracked()).unwrap_or_else(||widget.with_untracked(|w|crate::handoff::Document::capture(app,w)))))}
+                        <div class="position-actions">
+                            <button type="button" data-position="copy-fen" on:click=copy_fen>{move ||crate::i18n::t(&lang(),"position.copy_fen")}</button>
+                            <button type="button" data-position="copy-pgn" on:click=move |ev|{export_format.set("pgn".into());copy_as(ev)}>{move ||crate::i18n::t(&lang(),"position.copy_pgn")}</button>
+                            <button type="button" data-position="diagram" on:click=move |_|{
+                                if let Ok(svg)=widget.with_untracked(|w|w.export("svg")){crate::model::download("position.svg",&svg);}
+                            }>{move ||crate::i18n::t(&lang(),"position.svg")}</button>
+                            <button type="button" data-position="reset" on:click=move |ev|{reset(ev);dismiss()}>{move ||crate::i18n::t(&lang(),"common.reset")}</button>
+                        </div>
+                {(!custom_panel).then(||view!{
                 <label class="load-label" for=fen_id.clone()>{move || crate::i18n::t(&lang(), "board.position")}</label>
                 <div class="load">
                     <input
@@ -1467,6 +1513,7 @@ pub fn Board(
                     />
                     <button on:click=load_fen>{move || crate::i18n::t(&lang(), "board.load")}</button>
                 </div>
+                })}
                 <div class="fen-line">
                     <code>{move || widget.with(|w| w.fen())}</code>
                     <button class="link" on:click=copy_fen>{move || crate::i18n::t(&lang(), "board.copy")}</button>
@@ -1549,6 +1596,9 @@ pub fn Board(
                     </div>
                 })}
                 </details>
+                    </div>
+                    </details>
+                </div>
                 <div class="status" role="status" aria-live="polite">{move || status.get()}</div>
             </aside>
             })}

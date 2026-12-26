@@ -40,12 +40,14 @@ withProvider(0, reply, model => withServer({}, url => withBrowser(async ({ evalu
   await waitFor(() => shown(".match-stop"), "Stop does not show while the model is asked");
   // The provider took the request and stalls; Stop ends the wait.
   await new Promise(resolve => setTimeout(resolve, 1000));
+  const stopped = Date.now();
   await click(".match-stop");
   await waitFor(async () => !await shown(".match-stop") && await shown(".match-model-move"), "Stop did not end the wait");
   await waitFor(() => evaluate('document.querySelector(".play-game .match-error")?.textContent.trim().length > 0'), "the stopped move is not reported");
   assert.equal(await evaluate('document.querySelector(".play-game .match-error").textContent.trim()'),
     "Stopped before the model answered.", "the stop is reported as a failure");
   assert.equal(await evaluate('!!document.querySelector(".playai-use-bot")'), false, "a deliberate stop offers the test bot");
+  assert.ok(Date.now() - stopped < 2000, "Stop took two seconds or longer");
   const moves = await evaluate(`fetch("/api/ai/matches/${game}").then(r => r.json()).then(view => view.moves.length)`);
   assert.equal(moves, 1, "a stopped move changed the game");
 

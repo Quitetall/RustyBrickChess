@@ -8,7 +8,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+type Cancellation = std::sync::Arc<std::sync::atomic::AtomicBool>;
 pub struct Console {
+    cancel: Cancellation,
     child: Child,
     stdin: ChildStdin,
     lines: Receiver<String>,
@@ -18,7 +20,7 @@ pub struct Console {
 }
 
 impl Console {
-    pub fn spawn(path: &str) -> Result<Self> {
+    pub fn spawn(path: &str, cancel: Cancellation) -> Result<Self> {
         let mut child = crate::no_window::NoWindow::no_window(&mut Command::new(path))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -50,6 +52,7 @@ impl Console {
         }
         drop(tx);
         let mut console = Self {
+            cancel,
             child,
             stdin,
             lines: rx,
@@ -61,6 +64,7 @@ impl Console {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut answered = false;
         while Instant::now() < deadline {
+            console.check_cancel()?;
             match console.lines.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) => {
                     if let Some(name) = line.strip_prefix("id name ") {
@@ -85,6 +89,7 @@ impl Console {
         // Drain the handshake's readyok so the first user command starts clean.
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline {
+            console.check_cancel()?;
             match console.lines.recv_timeout(Duration::from_millis(100)) {
                 Ok(line) if line.trim() == "readyok" => break,
                 Ok(_) | Err(RecvTimeoutError::Timeout) => continue,
@@ -94,7 +99,13 @@ impl Console {
         Ok(console)
     }
 
-    fn send(&mut self, command: &str) -> Result<()> {
+    fn check_cancel(&self) -> Result<()> {
+        if self.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            bail!("Engine console cancelled")
+        }
+        Ok(())
+    }
+    pub(crate) fn send(&mut self, command: &str) -> Result<()> {
         knightlm_engine::one_line(command)?;
         self.stdin
             .write_all(command.as_bytes())
@@ -105,15 +116,21 @@ impl Console {
     }
 
     /// Send one command and collect the engine's output for up to `wait_ms`,
-    /// stopping early on `bestmove`.
+    /// Stop on the requested readiness barrier or on the end of a search.
     pub fn command(&mut self, command: &str, wait_ms: u64) -> Result<Vec<String>> {
+        let ready = command.trim() == "isready";
         self.send(command)?;
         let deadline = Instant::now() + Duration::from_millis(wait_ms.min(30_000));
         let mut out = Vec::new();
         while Instant::now() < deadline {
+            self.check_cancel()?;
             match self.lines.recv_timeout(Duration::from_millis(50)) {
                 Ok(line) => {
-                    let done = line.starts_with("bestmove");
+                    let done = if ready {
+                        line.trim() == "readyok"
+                    } else {
+                        line.starts_with("bestmove")
+                    };
                     out.push(line);
                     if done {
                         break;
@@ -122,6 +139,9 @@ impl Console {
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+        }
+        if ready && !out.iter().any(|line| line.trim() == "readyok") {
+            out.push("Engine readiness timed out".into());
         }
         Ok(out)
     }
@@ -136,17 +156,18 @@ impl Drop for Console {
     /// The console's engine never outlives it: replaced, stopped, or with the
     /// server shutting down.
     fn drop(&mut self) {
+        let _ = self.send("stop");
         let _ = self.send("quit");
         knightlm_engine::reap(&mut self.child, knightlm_engine::QUIT_GRACE);
     }
 }
 
 /// Spawn an engine just long enough to read its UCI identity and options.
-pub fn probe(path: &str) -> EngineInfo {
+pub fn probe(path: &str, cancel: Cancellation) -> EngineInfo {
     let session = if path.trim().is_empty() {
         Err("no engine path".to_owned())
     } else {
-        Console::spawn(path).map_err(|error| format!("{error:#}"))
+        Console::spawn(path, cancel).map_err(|error| format!("{error:#}"))
     };
     match session {
         Ok(mut console) => EngineInfo {
@@ -230,12 +251,42 @@ fn parse_option(rest: &str) -> EngineOptionInfo {
 mod lifecycle_tests {
     use std::time::{Duration, Instant};
 
+    #[test]
+    fn readiness_waits_for_the_ack_even_after_a_late_bestmove() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("slow.sh");
+        std::fs::write(
+            &file,
+            r#"#!/bin/sh
+ready=0
+while read -r line; do
+ case "$line" in
+ uci) echo uciok;;
+ isready)
+  if [ "$ready" = 1 ]; then echo "bestmove e2e4"; sleep 1; fi
+  ready=1; echo readyok;;
+ quit) exit 0;;
+ esac
+done
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut console =
+            super::Console::spawn(file.to_str().unwrap(), Default::default()).unwrap();
+        let start = Instant::now();
+        let lines = console.command("isready", 8000).unwrap();
+        assert_eq!(lines, ["bestmove e2e4", "readyok"]);
+        assert!(start.elapsed() < Duration::from_secs(7));
+    }
+
     /// A program that is not an engine (it ignores `uci` and `quit`) is
     /// refused, and refusing it does not hang: it is killed after the grace.
     #[test]
     fn a_program_that_is_not_an_engine_is_refused_without_hanging() {
         let started = Instant::now();
-        let error = super::Console::spawn("/bin/cat")
+        let error = super::Console::spawn("/bin/cat", Default::default())
             .err()
             .expect("cat was accepted as an engine");
         assert!(
@@ -248,7 +299,7 @@ mod lifecycle_tests {
     #[test]
     fn probing_a_program_that_ignores_quit_returns() {
         let started = Instant::now();
-        let info = super::probe("/bin/cat");
+        let info = super::probe("/bin/cat", Default::default());
         assert!(!info.ok);
         assert!(started.elapsed() < Duration::from_secs(15));
     }

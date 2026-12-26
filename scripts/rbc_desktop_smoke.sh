@@ -66,14 +66,36 @@ echo "ok   second launch focused the first and imported its PGN"
 "$BIN" --web >"$T/web.log" 2>&1
 for _ in $(seq 30); do [ -s "$T/opened" ] && break; sleep 0.2; done
 URL="$(head -1 "$T/opened" 2>/dev/null)"
-[ "$URL" = "http://127.0.0.1:$PORT/?rbc_token=$TOKEN" ] || fail "--web opened '$URL', not the running app"
+[ "$URL" = "http://127.0.0.1:$PORT/?rbc_token=$TOKEN" ] || fail "--web did not open the running app"
 [ "$(code -c "$T/jar" "$URL")" = 303 ] || fail "the browser URL did not trade its token"
 [ "$(code -b "$T/jar" "127.0.0.1:$PORT/api/health")" = 200 ] || fail "the browser cookie was refused"
 echo "ok   --web opens the running app in the browser, and the tab gets its own cookie"
 [ -f "$T/data/org.knightlm.rustybrickchess/rusty-brick-chess.db" ] || fail "database not in the app data dir"
 echo "ok   database lives in the app data dir"
 
-# A long analysis spawns a engine child (when stockfish is on PATH); quitting must end it.
+# Exercise the actual Linux menu accelerators. A predefined GTK Quit item
+# can render disabled even when signal-based shutdown works.
+main="$(xdotool search --onlyvisible --name '^RustyBrickChess$' | head -1)"
+[ -n "$main" ] || fail "no main window for menu checks"
+xdotool windowfocus "$main" key --clearmodifiers ctrl+n
+other=""
+for _ in $(seq 50); do
+  other="$(xdotool search --onlyvisible --name '^RustyBrickChess$' | grep -vx "$main" | head -1)"
+  [ -n "$other" ] && break
+  sleep 0.2
+done
+[ -n "$other" ] || fail "New window did not open a second view"
+xdotool windowfocus "$other" || fail "could not focus second view"
+sleep 0.3
+xdotool key --clearmodifiers ctrl+w
+for _ in $(seq 50); do
+  xdotool getwindowname "$other" >/dev/null 2>&1 || break
+  sleep 0.2
+done
+xdotool getwindowname "$other" >/dev/null 2>&1 && fail "Close Window did not close the second view"
+xdotool getwindowname "$main" >/dev/null 2>&1 || fail "Close Window closed the wrong view"
+echo "ok   New window and Close Window kept the main view"
+# A long analysis spawns an engine child (when stockfish is on PATH); quitting must end it.
 ENGINE=""
 if command -v stockfish >/dev/null 2>&1; then
   curl -s -m60 -H "x-rbc-token: $TOKEN" \
@@ -82,9 +104,10 @@ if command -v stockfish >/dev/null 2>&1; then
   ENGINE="$(pgrep -P "$APP_PID" -x stockfish | head -1)"
   [ -n "$ENGINE" ] && echo "ok   engine child $ENGINE running under the app"
 fi
-kill -TERM "$APP_PID"
+xdotool windowfocus "$main" || fail "could not focus main view"
+xdotool key --clearmodifiers ctrl+q
 for _ in $(seq 60); do kill -0 "$APP_PID" 2>/dev/null || break; sleep 0.2; done
-kill -0 "$APP_PID" 2>/dev/null && fail "app did not exit on SIGTERM"
+kill -0 "$APP_PID" 2>/dev/null && fail "app did not exit on File > Quit"
 APP_PID=""
 [ "$(code -m2 "127.0.0.1:$PORT/api/health")" = 000 ] || fail "server still listening after quit"
 # The engine exits when its stdin closes with the app; allow it a moment, but

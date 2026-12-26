@@ -23,13 +23,15 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   const homeProfile = async () => {
     await destination("home");
     await view("home");
-    await evaluate('document.querySelector(".home details").open = true');
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
   };
-  const profileSelect = '.home details select:has(option[value="Profile Player"])';
+  const profileSelect = '.home-profile select:has(option[value="Profile Player"])';
   const select = async () => {
     await waitFor(() => evaluate(`!!document.querySelector(${JSON.stringify(profileSelect)})`), "profile player missing");
     await setField(profileSelect, "Profile Player", "change");
-    await clickText(".home details button", "Use as my account");
+    await clickText(".home-profile button", "Use as my account");
     await waitFor(() => evaluate('fetch("/api/settings").then(response=>response.json()).then(data=>data.profile_player === "Profile Player")'), "profile selection was not saved");
   };
   const profile = async expected => {
@@ -46,7 +48,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
 
   const library = () => open("workbench", "database");
   const stats = async expected => {
-    await clickText("main button", "Statistics");
+    await click("[data-library-mode=insights]");
     await view("stats");
     await waitFor(() => evaluate(`(() => {
       const found = Object.fromEntries([...document.querySelectorAll(".stat-card")].map(card=>[

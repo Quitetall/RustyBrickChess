@@ -25,10 +25,13 @@ use crate::views::AppState;
 #[derive(Clone, Copy)]
 pub(super) struct Play {
     pub(super) ctx: AppState,
+    pub(super) origin: RwSignal<Option<crate::handoff::Document>>,
     tasks: Tasks,
     /// Current while the Play view exists; async work checks it before
     /// touching the view again (its signals are gone once you leave).
     alive: Ticket,
+    detail_request: crate::latest::Latest,
+    list_request: crate::latest::Latest,
     pub(super) language: RwSignal<String>,
     pub(super) setup: Setup,
     pub(super) models: Models,
@@ -46,6 +49,8 @@ pub(super) struct Play {
     pub(super) waiting_elsewhere: RwSignal<bool>,
     /// The config of the game on the board, for a rematch.
     last_config: RwSignal<Option<MatchConfig>>,
+    pub(super) flipped: RwSignal<bool>,
+    pub(super) panel_tab: RwSignal<&'static str>,
     pub(super) replay_ply: RwSignal<Option<usize>>,
     pub(super) vote: RwSignal<Option<KnightLmVote>>,
     pub(super) chat_log: RwSignal<Vec<(String, String)>>,
@@ -66,7 +71,7 @@ pub(super) struct Play {
     /// The Library game this one was saved as, so saving again adds no copy.
     saved_id: RwSignal<Option<i64>>,
     /// A save on its way: another waits for it instead of importing twice.
-    saving: RwSignal<bool>,
+    pub(super) saving: RwSignal<bool>,
     /// The game this page last showed in progress. Only a game seen to finish
     /// here is saved by itself; reopening an old one does not import it again.
     live: RwSignal<Option<String>>,
@@ -89,8 +94,11 @@ impl Play {
         let (saved, set_saved) = signal(false);
         Self {
             ctx,
+            origin: RwSignal::new(None),
             tasks,
             alive,
+            detail_request: crate::latest::Latest::new(),
+            list_request: crate::latest::Latest::new(),
             language: ctx.settings.language,
             setup: Setup::load(),
             models: Models::new(tasks, ctx.settings.language),
@@ -104,6 +112,8 @@ impl Play {
             offer_bot: RwSignal::new(false),
             waiting_elsewhere: RwSignal::new(false),
             last_config: RwSignal::new(None),
+            flipped: RwSignal::new(false),
+            panel_tab: RwSignal::new("moves"),
             replay_ply: RwSignal::new(None),
             vote: RwSignal::new(None),
             chat_log: RwSignal::new(Vec::new()),
@@ -143,8 +153,11 @@ impl Play {
     }
 
     pub(super) fn reload_list(self) {
+        let ticket = self.list_request.ticket();
         self.tasks.spawn(async move {
-            if let Ok(list) = ai_api::list_ai_matches().await {
+            if let Ok(list) = ai_api::list_ai_matches().await
+                && ticket.current()
+            {
                 self.matches.set(list);
             }
         });
@@ -170,11 +183,19 @@ impl Play {
     }
 
     fn load_detail(self, id: String) {
+        let ticket = self.detail_request.ticket();
         self.tasks.spawn(async move {
-            match ai_api::get_ai_match(&id).await {
+            let result = ai_api::get_ai_match(&id).await;
+            if !ticket.current() {
+                return;
+            }
+            match result {
                 Ok(value) => self.show(&id, value),
                 Err(error) => {
                     if self.on_board(&id) {
+                        if self.detail.get_untracked().is_none() {
+                            self.new_game();
+                        }
                         self.fail(&error);
                     }
                 }
@@ -183,6 +204,8 @@ impl Play {
     }
 
     fn clear_game_state(self) {
+        self.flipped.set(false);
+        self.panel_tab.set("moves");
         self.replay_ply.set(None);
         self.premove.set(Vec::new());
         self.marks.set(Vec::new());
@@ -291,7 +314,11 @@ impl Play {
         self.tasks.spawn(self.drive(id));
     }
 
-    fn create(self, config: MatchConfig) {
+    fn create(self, mut config: MatchConfig) {
+        if let Some(doc) = self.origin.get_untracked() {
+            config.start_fen = doc.fen;
+            config.ruleset = rbc_wire::STANDARD_RULESET.into();
+        }
         if self.busy.get_untracked() {
             return;
         }
@@ -307,6 +334,7 @@ impl Play {
             match created {
                 Ok(value) => {
                     let id = value.id.clone();
+                    self.origin.set(None);
                     self.last_config.set(Some(config));
                     self.set_selected.set(Some(id.clone()));
                     self.set_detail.set(Some(value));
@@ -339,7 +367,10 @@ impl Play {
                 chess960,
             )),
             Opponent::Engine => {
-                let seat = engine_seat(self.setup.elo.get_untracked());
+                let mut seat = engine_seat(self.setup.elo.get_untracked());
+                if let Player::Engine { engine, .. } = &mut seat {
+                    *engine = self.ctx.settings.play_profile.get_untracked();
+                }
                 self.create(match_config(opponent, seat, you, time, false, chess960));
             }
             Opponent::Ai => {
@@ -366,12 +397,11 @@ impl Play {
         }
     }
 
-    /// Two models play each other, White's and Black's as the setup chose
-    /// them; the game is stepped by hand.
+    /// Resolve each custom seat independently before creating the game.
     fn watch(self) {
         let (white, black) = (
-            self.setup.watch_white.get_untracked(),
-            self.setup.ai.get_untracked(),
+            untrack(|| self.setup.custom_key(Side::White)),
+            untrack(|| self.setup.custom_key(Side::Black)),
         );
         let watch = self.setup.watch_settings();
         let default_model = self.ctx.settings.settings_model.get_untracked();
@@ -380,8 +410,29 @@ impl Play {
         self.message.set(String::new());
         self.tasks.spawn(async move {
             let seats = async {
-                let white = self.models.seat_for(&white, &default_model, &lang).await?;
-                let black = self.models.seat_for(&black, &default_model, &lang).await?;
+                let missing_engine = |engine: &str| {
+                    if engine.is_empty() {
+                        self.ctx
+                            .settings
+                            .settings_engine
+                            .with_untracked(|path| path.trim().is_empty())
+                    } else {
+                        !self.ctx.settings.engines.with_untracked(|list| {
+                            crate::views::profiles::choices(list)
+                                .iter()
+                                .any(|(key, _)| key == engine)
+                        })
+                    }
+                };
+                let resolve = async |key: &str, side| match custom_player(key, side) {
+                    Some(Player::Engine { ref engine, .. }) if missing_engine(engine) => {
+                        Err(i18n::t(&lang, "settings.no_engine").to_owned())
+                    }
+                    Some(player) => Ok(player),
+                    None => self.models.seat_for(key, &default_model, &lang).await,
+                };
+                let white = resolve(&white, Side::White).await?;
+                let black = resolve(&black, Side::Black).await?;
                 Ok::<_, String>((white, black))
             }
             .await;
@@ -430,6 +481,45 @@ impl Play {
         });
     }
 
+    /// The watch endpoint is specific to two language models. For a match
+    /// with a UCI engine, advance from each committed reply, one ply at a time.
+    async fn step_engines(self, id: String, mut game: MatchView, count: u32) {
+        for _ in 0..count {
+            let next = match machine_route(&game) {
+                Some("engine-move") => ai_api::engine_match_move(&id).await,
+                Some(_) => ai_api::model_match_move(
+                    &id,
+                    &rbc_wire::ModelMoveOptions {
+                        chat: Some(false),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map(|reply| reply.view),
+                None => break,
+            };
+            if !self.alive.current() {
+                return;
+            }
+            if !self.on_board(&id) {
+                break;
+            }
+            match next {
+                Ok(next) => {
+                    game = next;
+                    self.show(&id, game.clone());
+                }
+                Err(error) => {
+                    self.fail(&error);
+                    self.load_detail(id.clone());
+                    break;
+                }
+            }
+        }
+        self.busy.set(false);
+        self.reload_list();
+    }
+
     /// An action that changes the game: resign, draw, watch steps.
     pub(super) fn act(self, action: MatchAction) {
         let Some(id) = self.id() else { return };
@@ -438,6 +528,22 @@ impl Play {
         }
         self.busy.set(true);
         self.message.set(String::new());
+        if let MatchAction::Step(count) = action
+            && let Some(game) = self.detail.get_untracked()
+            && game.id == id
+            && [&game.white, &game.black]
+                .iter()
+                .any(|seat| matches!(seat, Player::Engine { .. }))
+        {
+            if game.state == rbc_wire::MatchState::Paused {
+                self.busy.set(false);
+                self.message
+                    .set(i18n::t(&self.language.get_untracked(), "play.paused").into());
+            } else {
+                spawn_detached(self.step_engines(id, game, count));
+            }
+            return;
+        }
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
             let reply = ai_api::match_action(&id, action).await;
@@ -534,6 +640,8 @@ impl Play {
     }
 
     pub(super) fn new_game(self) {
+        self.origin.set(None);
+        self.detail_request.cancel();
         self.set_selected.set(None);
         self.set_detail.set(None);
         self.last_config.set(None);
@@ -543,6 +651,7 @@ impl Play {
     /// Put a game from the recent list on the board. A rematch of it uses the
     /// setup stored with it, not the last game's.
     pub(super) fn open(self, id: String) {
+        self.origin.set(None);
         self.clear_game_state();
         self.last_config.set(None);
         self.set_selected.set(Some(id.clone()));
@@ -614,6 +723,7 @@ impl Play {
                     }
                 }
             };
+            ctx.assistant.coach.link_game(&payload.id, id);
             self.set_saved.set(true);
             self.saved_id.set(Some(id));
             if then == Then::Stay {

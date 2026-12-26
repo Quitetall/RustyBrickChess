@@ -28,7 +28,11 @@ fn ending_key(termination: &str) -> Option<&'static str> {
 }
 
 /// Each entrant's name, by the id pairings and standings use.
-fn names(detail: &TournamentDetail, providers: &[rbc_wire::Provider]) -> HashMap<String, String> {
+fn names(
+    detail: &TournamentDetail,
+    providers: &[rbc_wire::Provider],
+    engines: &[rbc_wire::EngineEntry],
+) -> HashMap<String, String> {
     detail
         .tournament
         .schedule
@@ -37,7 +41,16 @@ fn names(detail: &TournamentDetail, providers: &[rbc_wire::Provider]) -> HashMap
         .map(|entrant| {
             let name = entrant.seat.as_ref().map_or_else(
                 || competitor_name(&entrant.id, providers),
-                |seat| seat_name(seat, providers),
+                |seat| {
+                    if seat.provider == "uci" {
+                        crate::views::profiles::profiles(engines)
+                            .into_iter()
+                            .find(|(k, _)| k == &seat.model)
+                            .map_or_else(|| seat_name(seat, providers), |(_, name)| name)
+                    } else {
+                        seat_name(seat, providers)
+                    }
+                },
             );
             (entrant.id.clone(), name)
         })
@@ -291,7 +304,7 @@ pub(super) fn rounds(page: Page) -> impl IntoView {
     move || {
         page.detail.get().map(|detail| {
             let lang = page.language.get();
-            let names = names(&detail, &page.providers.get());
+            let names = names(&detail, &page.providers.get(),&page.ctx.settings.engines.get());
             let name = |id: &str| names.get(id).cloned().unwrap_or_else(|| id.to_owned());
             let open_hint = i18n::t(&lang, "tour.open_game");
             detail
@@ -387,7 +400,11 @@ pub(super) fn standings(page: Page) -> impl IntoView {
     let t = move |key: &'static str| page.tr(key);
     move || {
         page.detail.get().map(|detail| {
-            let names = names(&detail, &page.providers.get());
+            let names = names(
+                &detail,
+                &page.providers.get(),
+                &page.ctx.settings.engines.get(),
+            );
             view! {
                 <table class="standings-table">
                     <thead>

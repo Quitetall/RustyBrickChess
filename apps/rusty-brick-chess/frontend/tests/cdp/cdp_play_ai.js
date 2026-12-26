@@ -69,6 +69,7 @@ server(false, good => server(true, bad => withBrowser(async (ctx) => {
   assert.ok(await evaluate('!!document.querySelector(".play-board .board")'), "the board is not shown");
   assert.ok((await opponent()).includes("Test bot") && (await text(".player-bar.top .player-detail") || "").includes("Random"), "the bot is not named as a test bot");
   await waitFor(() => assistantSaid(["test bot", "random"]), "the bot did not say it is a test bot that plays random moves");
+  await click('[data-game-tab="chat"]');
   await setField(".chat-input", "Are you strong?");
   await click(".chat-send");
   await waitFor(() => assistantSaid(["Are you strong?"]), "the chat reply did not echo the question");
@@ -110,10 +111,7 @@ server(false, good => server(true, bad => withBrowser(async (ctx) => {
   await click(".playai-get");
   await waitFor(() => evaluate('document.querySelector(".playai-model")?.textContent.includes("checksum")'), "a corrupt download was not reported");
   await waitFor(() => evaluate('!!document.querySelector(".playai-get")'), "a corrupt download cannot be retried");
-  // In the error state Start stays enabled (a crashed runtime can be retried); it must not
-  // start a game on the corrupt model, and must say so in words and offer the test bot.
-  await waitFor(() => evaluate('!document.querySelector(".play-start").disabled'), "Start stayed disabled after the error");
-  await click(".play-start");
+  assert.ok(await evaluate('document.querySelector(".play-start").disabled'), "corrupt weights enabled Start");
   await waitFor(() => evaluate('!!document.querySelector(".playai-use-bot")'), "starting on the corrupt model did not offer the test bot");
   assert.ok(!await evaluate('!!document.querySelector(".play-game")'), "a game started on the corrupt model");
   await noRawJson("raw JSON is in the error");

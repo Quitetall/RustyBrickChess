@@ -118,7 +118,9 @@ impl Runtime {
     fn make_venv(&self, base: &Path) -> Result<()> {
         let venv = self.venv_dir();
         let _ = std::fs::remove_dir_all(&venv);
-        let (status, stderr) = run_within(
+        self.check_install()?;
+        let (status, stderr) = run_cancellable(
+            || self.inner().cancel_install,
             Command::new(base).args(["-m", "venv"]).arg(&venv),
             VENV_LIMIT,
             |_| {},
@@ -131,7 +133,8 @@ impl Runtime {
     /// `pip install -r requirements.txt` into the venv, reporting the package being fetched.
     fn run_pip(&self, python: &Path, requirements: &Path) -> Result<()> {
         let cache = self.root().join("pip-cache");
-        let finished = run_within(
+        let finished = run_cancellable(
+            || self.inner().cancel_install,
             Command::new(python)
                 .args([
                     "-m",
@@ -256,7 +259,17 @@ impl Runtime {
 /// Run `command` to its end, handing each line it prints to `on_line`, and return its exit
 /// status and what it wrote to stderr. Once `limit` has passed it is killed, with every process
 /// it started, and that is an error.
+#[cfg(test)]
 fn run_within(
+    command: &mut Command,
+    limit: Duration,
+    on_line: impl FnMut(&str),
+) -> Result<(ExitStatus, Vec<u8>)> {
+    run_cancellable(|| false, command, limit, on_line)
+}
+
+fn run_cancellable(
+    cancelled: impl Fn() -> bool,
     command: &mut Command,
     limit: Duration,
     mut on_line: impl FnMut(&str),
@@ -299,6 +312,10 @@ fn run_within(
         }
         if let Some(status) = child.try_wait()? {
             break status;
+        }
+        if cancelled() {
+            kill_all(&mut child);
+            bail!("Installation cancelled");
         }
         if Instant::now() >= deadline {
             kill_all(&mut child);

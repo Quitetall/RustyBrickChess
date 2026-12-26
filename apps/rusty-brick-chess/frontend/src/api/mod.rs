@@ -112,6 +112,36 @@ pub(crate) fn post_empty(url: &str) -> Call {
     Call(ours(Request::post(url)).build())
 }
 
+pub(crate) async fn engine_post<T: DeserializeOwned>(
+    body: &impl Serialize,
+    play: bool,
+    refresh: bool,
+) -> Result<T, String> {
+    limited_post(body, play, refresh, None).await
+}
+pub(crate) async fn limited_post<T: DeserializeOwned>(
+    body: &impl Serialize,
+    play: bool,
+    refresh: bool,
+    limit: Option<&str>,
+) -> Result<T, String> {
+    let mut abort = AbortOnDrop(web_sys::AbortController::new().ok());
+    let signal = abort.0.as_ref().map(web_sys::AbortController::signal);
+    let mut request = ours(Request::post("/api/analyze")).abort_signal(signal.as_ref());
+    if let Some(value) = limit {
+        request = request.header("x-rbc-limit", value);
+    }
+    if refresh {
+        request = request.header("x-rbc-cache", "refresh");
+    }
+    if play {
+        request = request.header("x-rbc-engine", "play");
+    }
+    let result = Call(request.json(body)).json().await;
+    abort.0 = None;
+    result
+}
+
 pub(crate) fn post(url: &str, body: &impl Serialize) -> Call {
     Call(ours(Request::post(url)).json(body))
 }

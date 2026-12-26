@@ -149,7 +149,13 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await waitFor(() => evaluate(`!document.querySelector(".keys")`), "Escape did not close the shortcut sheet");
 
   // "/" typed into a text field is text, not the command bar.
-  await evaluate(`(() => { const i = document.querySelector("input[type=text], input:not([type])"); i.focus(); })()`);
+  assert.ok(await evaluate(`(() => {
+    const field = [...document.querySelectorAll(".settings-card input[type=text], .settings-card input:not([type]), .settings-card textarea")]
+      .find(input => input.offsetWidth && !input.disabled);
+    if (!field) return false;
+    field.focus();
+    return document.activeElement === field;
+  })()`), "no visible Settings field received focus");
   await key("/");
   assert.equal(await evaluate(`!!document.querySelector(".palette")`), false, "/ in a text field opened the command bar");
 

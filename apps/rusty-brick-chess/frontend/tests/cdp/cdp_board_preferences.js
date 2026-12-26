@@ -70,7 +70,9 @@ withBrowser(async ({ base, command, evaluate, click, clickText, setField, destin
   await waitFor(async () => (await fen())?.includes(" b ") && (await fen())?.includes("/4P3/"), "move-list click did not select e4");
   await waitFor(() => evaluate(`[...document.querySelectorAll("${board} .board [data-square].last")].map(square => square.dataset.square).sort().join(",") === "e2,e4"`), "recorded move highlight did not follow e4");
   const selectedMove = await fen();
+  await click(board+" .position-menu > summary");
   await evaluate(`document.querySelector("${board} .load input").focus()`);
+  if (!await evaluate('document.activeElement.matches(".position-menu .load input")')) throw Error("FEN field did not take focus");
   await command("Input.dispatchKeyEvent", {type:"keyDown", key:"g", text:"g"});
   await command("Input.dispatchKeyEvent", {type:"keyUp", key:"g"});
   if (await fen() !== selectedMove) throw new Error("typing in FEN input moved the board");

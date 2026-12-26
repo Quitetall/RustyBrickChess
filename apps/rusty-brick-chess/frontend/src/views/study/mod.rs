@@ -14,6 +14,7 @@ mod moves;
 mod notes;
 mod position;
 mod practice;
+mod workspace;
 
 use crate::latest::{Latest, Tasks, spawn_detached};
 use leptos::prelude::*;
@@ -26,6 +27,10 @@ use moves::Notes;
 /// The page's state, which its parts share.
 #[derive(Clone, Copy)]
 struct Page {
+    narrow: RwSignal<bool>,
+    split: super::layouts::Split,
+    inspector: RwSignal<&'static str>,
+    filter: RwSignal<String>,
     ctx: AppState,
     tasks: Tasks,
     /// Every study as the server last listed it: the one copy of each study's
@@ -55,11 +60,13 @@ struct Page {
     board: RwSignal<Option<api::Board>>,
     board_moves: RwSignal<Vec<String>>,
     board_arrows: RwSignal<Vec<brick_chess::Shape>>,
+    board_fen: RwSignal<String>,
     board_ply: RwSignal<usize>,
     goto_ply: RwSignal<Option<usize>>,
     /// The selected board's content and revision, for comments, marks and shapes.
     move_notes: Notes,
     practising: RwSignal<bool>,
+    resume: StoredValue<Option<(String, i64)>>,
     /// Bumped when a chapter is chosen. The board effect watches it as well as
     /// the selection, so choosing a chapter again brings a new revision of a
     /// board whose id has not changed.
@@ -77,7 +84,36 @@ pub fn study(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let studies = RwSignal::new(Vec::new());
     let study_id = ctx.shell.study_id;
+    let split = super::layouts::Split::new("rbc.study.split");
+    // A narrow workspace opens its index as a drawer, initially closed.
+    // Only reset on crossing the threshold, never during a pane drag.
+    let narrow = RwSignal::new(false);
+    let measure = move || {
+        let width = window()
+            .inner_width()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1280.);
+        let chrome = match ctx.nav.state(ctx).as_str() {
+            _ if width <= 1000. => 26.,
+            "expanded" => 258.,
+            "compact" => 88.,
+            _ => 66.,
+        };
+        let small = width - chrome <= 990.;
+        if small != narrow.get_untracked() {
+            narrow.set(small);
+            split.left.set(!small);
+        }
+    };
+    Effect::new(move |_| measure());
+    let listen = window_event_listener(leptos::ev::resize, move |_| measure());
+    on_cleanup(move || listen.remove());
     let page = Page {
+        narrow,
+        split,
+        inspector: RwSignal::new("lesson"),
+        filter: RwSignal::new(String::new()),
         ctx,
         tasks,
         studies,
@@ -92,28 +128,36 @@ pub fn study(ctx: AppState) -> impl IntoView {
         active_chapter: RwSignal::new(None),
         active_board: RwSignal::new(None),
         typed_notes: RwSignal::new(None),
-        preview: RwSignal::new(false),
+        preview: RwSignal::new(ctx.training.read_study.get_untracked()),
         new_chapter: RwSignal::new(String::new()),
         new_chapter_fen: RwSignal::new(String::new()),
         new_board_fen: RwSignal::new(String::new()),
         board: RwSignal::new(None),
         board_moves: RwSignal::new(Vec::new()),
         board_arrows: RwSignal::new(Vec::new()),
+        board_fen: RwSignal::new(String::new()),
         board_ply: RwSignal::new(0),
         goto_ply: RwSignal::new(None),
         move_notes: Notes::new(ctx.shell.status),
         practising: RwSignal::new(false),
+        resume: StoredValue::new(ctx.training.resume_board.get_untracked()),
         board_tick: RwSignal::new(0),
         progress: RwSignal::new(Vec::new()),
         studies_load: Latest::new(),
         chapters_load: Latest::new(),
     };
+    ctx.training.resume_board.set(None);
+    ctx.training.read_study.set(false);
     page.reload_studies();
     // The chapters and progress shown belong to the study open: another one
     // starts from nothing, the same one again reloads.
     Effect::new(move |before: Option<Option<String>>| {
         let id = study_id.get();
         if before.is_some_and(|before| before != id) {
+            page.filter.set(String::new());
+            if narrow.get_untracked() {
+                split.left.set(false);
+            }
             page.chapters.set(Vec::new());
             page.progress.set(Vec::new());
             page.active_chapter.set(None);
@@ -124,11 +168,23 @@ pub fn study(ctx: AppState) -> impl IntoView {
     });
 
     view! {
-        <div class="study-view">
-            {rail(page)}
-            {chapters::column(page)}
+        <div class="study-view split-workspace" data-layout="advanced-board"
+            style=move ||split.style()
+            class:without-left=move ||!split.left.get() && page.shown.with(Option::is_some)
+            class:without-right=move ||!split.right.get() && !page.practising.get()
+            class:has-study=move ||page.shown.with(Option::is_some)
+            data-inspector=move ||page.inspector.get() data-study-mode=move || if page.practising.get() {"practice"} else if page.preview.get() {"read"} else {"edit"}>
+            {workspace::toolbar(page)}
+            <div class="study-index">
+                <details class="study-picker" prop:open=move ||page.study_id.get().is_none()>
+                    <summary>{move || page.studies.with(|list|list.iter().find(|s|Some(&s.id)==page.study_id.get().as_ref()).map(|s|s.title.clone())).unwrap_or_else(||page.t("study.studies").to_string())}</summary>
+                    {rail(page)}
+                </details>
+                {chapters::column(page)}
+            </div>
+            {split.grip(0,move ||page.t("study.resize_left"))}
             {board::column(page)}
-            {notes::column(page)}
+            {split.grip(1,move ||page.t("study.resize_right"))}
         </div>
     }
 }
@@ -219,13 +275,23 @@ impl Page {
                 return;
             }
             match answer {
-                Ok(list) => take_chapters(
-                    list,
-                    api::last_chapter(&study_id).as_deref(),
-                    chapters,
-                    active_chapter,
-                    active_board,
-                ),
+                Ok(list) => {
+                    let remembered = api::last_chapter(&study_id);
+                    if let Some((id, _)) = self.resume.get_value()
+                        && let Some(ch) = list.iter().find(|c| Some(&c.id) == remembered.as_ref())
+                        && (ch.primary_board_id == id || ch.board_ids().contains(&id))
+                    {
+                        active_chapter.set(Some(ch.id.clone()));
+                        active_board.set(Some(id));
+                    }
+                    take_chapters(
+                        list,
+                        remembered.as_deref(),
+                        chapters,
+                        active_chapter,
+                        active_board,
+                    );
+                }
                 Err(error) => message.set(error),
             }
         });
@@ -285,7 +351,10 @@ fn rail(page: Page) -> impl IntoView {
     let t = move |key: &'static str| page.t(key);
     view! {
         <aside class="study-list">
-            <h3>{move || t("study.studies")}</h3>
+            <div class="section-heading">
+                <h3>{move || t("study.studies")}</h3>
+                {super::layouts::link(page.ctx,crate::model::Tab::Compare,"nav.compare")}
+            </div>
             <div class="study-create">
                 <button
                     class="study-new"
@@ -318,11 +387,15 @@ fn rail(page: Page) -> impl IntoView {
                     let selected = move || study_id.get().as_deref() == Some(id.as_str());
                     view! {
                         <li
-                            class="study-row"
+                            class="study-row" tabindex="0"
+                            on:keydown=move |e|{use wasm_bindgen::JsCast;if e.key()=="Enter" && let Some(el)=e.current_target().and_then(|v|v.dyn_into::<web_sys::HtmlElement>().ok()){el.click()}}
                             class:selected=selected
                             on:click={
                                 let id = study.id.clone();
-                                move |_| study_id.set(Some(id.clone()))
+                                move |_| {
+                                    study_id.set(Some(id.clone()));
+                                    if let Ok(Some(menu))=document().query_selector(".study-picker"){let _=menu.remove_attribute("open");}
+                                }
                             }
                         >
                             <span class="study-row-title">{title.clone()}</span>
@@ -459,7 +532,7 @@ fn notes_for(
 }
 
 /// The board a chapter opens on: its first listed board, else its primary.
-fn first_board(chapter: &Chapter) -> String {
+pub(super) fn first_board(chapter: &Chapter) -> String {
     chapter
         .board_ids()
         .into_iter()
@@ -534,7 +607,7 @@ fn record_progress(
 }
 
 /// Whether `chapter` is done: any of its boards is.
-fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
+pub(super) fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
     progress
         .iter()
         .any(|row| row.chapter_id == chapter && row.completed)
@@ -542,7 +615,7 @@ fn chapter_done(progress: &[StudyProgress], chapter: &str) -> bool {
 
 /// How many of `chapters` are ticked done. Progress rows of chapters no longer
 /// in the study, or a chapter ticked on two boards, count once at most.
-fn chapters_done(chapters: &[Chapter], progress: &[StudyProgress]) -> usize {
+pub(super) fn chapters_done(chapters: &[Chapter], progress: &[StudyProgress]) -> usize {
     chapters
         .iter()
         .filter(|chapter| chapter_done(progress, &chapter.id))

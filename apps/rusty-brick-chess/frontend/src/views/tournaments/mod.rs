@@ -166,6 +166,7 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
         providers: RwSignal::new(Vec::new()),
     };
     let board = leaderboard::Board::new(page);
+    let leaderboard_open = RwSignal::new(false);
     Effect::new(move |_| page.reload_list());
     // A finished game can close a rating period: read the leaderboard again.
     Effect::new(move |decided: Option<Option<usize>>| {
@@ -194,32 +195,49 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
         }
     });
 
-    view! {
-        <section class="panel competition-view">
-            <div class="panel-head">
-                <h2>{page.tr("play.tournaments")}</h2>
-                <button class="tournament-refresh" on:click=move |_| {
-                    board.reload();
-                    page.reload_list();
-                    if let Some(id) = page.selected.get_untracked() {
-                        page.follow(id);
-                    }
-                }>{page.tr("approvals.refresh")}</button>
-            </div>
-            <div class="match-panel">
-                {leaderboard::leaderboard(page, board)}
-                <section class="tournaments">
-                    <h3>{page.tr("play.tournaments")}</h3>
-                    {entry::form(page)}
-                    {detail::controls(page)}
-                    {detail::list(page)}
-                    {detail::rounds(page)}
-                    {detail::log(page)}
-                    {detail::standings(page)}
-                </section>
-            </div>
-        </section>
-    }
+    crate::views::layouts::browser(
+        "panel competition-view",
+        view! {
+                <div class="panel-head">
+                    <h2>{page.tr("screen.competition")}</h2>
+                    <div class="section-links">
+                        <button type="button" data-competition="tournaments" aria-pressed=move || (!leaderboard_open.get()).to_string()
+                            on:click=move |_| leaderboard_open.set(false)>{page.tr("play.tournaments")}</button>
+                        <button type="button" data-competition="leaderboard" aria-pressed=move || leaderboard_open.get().to_string()
+                            on:click=move |_| leaderboard_open.set(true)>{page.tr("play.leaderboard")}</button>
+                        <button type="button" data-competition="matches" on:click=move |_| {
+                            ctx.practice.practice_mode.set(crate::model::PracticeMode::Engine);
+                            crate::handlers::switch_tab(ctx)(crate::model::Tab::Practice);
+                        }>{page.tr("practice.match")}</button>
+                        {super::layouts::link(ctx,crate::model::Tab::Engines,"settings.engines")}
+                    </div>
+                    <button class="tournament-refresh" on:click=move |_| {
+                        board.reload();
+                        page.reload_list();
+                        if let Some(id) = page.selected.get_untracked() {
+                            page.follow(id);
+                        }
+                    }>{page.tr("approvals.refresh")}</button>
+                </div>
+                <div class="match-panel">
+                    <div hidden=move || !leaderboard_open.get()>{leaderboard::leaderboard(page, board)}</div>
+                    <section class="tournaments" hidden=move || leaderboard_open.get()>
+                        <section class="competition-setup">
+                            <h3>{page.tr("tour.create")}</h3>
+                            {entry::form(page)}
+                        </section>
+                        <section class="competition-event">
+                        <h3>{page.tr("play.tournaments")}</h3>
+                        {detail::list(page)}
+                        {detail::controls(page)}
+                        {detail::rounds(page)}
+                        {detail::log(page)}
+                        {detail::standings(page)}
+                        </section>
+                    </section>
+                </div>
+        },
+    )
 }
 
 #[cfg(test)]

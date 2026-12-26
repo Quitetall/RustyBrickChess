@@ -107,6 +107,8 @@ pub struct EngineAnalysis {
 /// One line an engine found.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EngineLine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::backlog::Provenance>,
     pub engine: String,
     pub version: String,
     pub depth: u32,

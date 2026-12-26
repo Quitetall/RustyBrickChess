@@ -277,3 +277,38 @@ downloading; they are still hash-checked), `RBC_KNIGHTLM_PYTHON`.
 - `apps/rusty-brick-chess/frontend/tests/cdp/cdp_coach_board.js`: the same fake behind
   the real app in headless Chrome; arrows, pointer, chat line and the toggle.
 - `board::coach_tests` (frontend crate): mark and pointer decoding.
+
+## Shared LAMU gateway
+
+In Settings, choose **Connect LAMU**. The preset uses the local service on
+`RBC_LAMU_PORT` (default 8020) and asks for its models. For an authenticated
+installation, configure `RBC_LAMU_API_KEY` for the loopback gateway before
+launching RBC, or edit the provider's key reference and refresh the model list.
+The dedicated variable is restricted to the configured local gateway.
+Select the registered model in Play. A shared gateway can expose general
+chat models and KnightLM checkpoints together.
+
+The proposed per-model field on each entry in `GET /v1/models` is
+`capabilities.knightlm_contract` (integer 1). For that entry RBC sends the
+existing KnightLM play and coach contract through the gateway's
+`/v1/chat/completions`. Ordinary entries use generic prompts. A different
+advertised version refuses the move. This integration needs support on the
+running gateway. The older **KnightLM on LAMU** choice remains available
+for the local GGUF pilot. It asks the gateway for structured JSON with
+the legal moves as an enum. RBC checks each move again before committing it.
+Load and unload use the service's model lifecycle endpoints. No private
+engine port is needed. This path requires a gateway with structured output.
+
+## Installation recovery
+
+The downloadable web package includes the serving modules in
+`model-runtime/`. Keep that folder next to the server. An incomplete runtime
+is reported before the weights download. Use **Try again** after a connection
+error. **Cancel** stops setup at a safe boundary and keeps partial downloads.
+
+Verified weights are stored under the data folder's `knightlm/versions/`.
+Activation replaces `installed.json` after verification. The previous compatible
+marker is retained in `previous.json`. Startup verifies file hashes and can
+use a verified previous copy of the same pinned checkpoint. Older flat
+installations remain readable. Different checkpoint revisions require the
+matching app manifest. The Python environment remains shared across copies.

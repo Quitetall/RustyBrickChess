@@ -102,7 +102,7 @@ withBrowser(async ({ base, evaluate, click, view, open }) => {
       await waitFor(() => evaluate(`document.querySelectorAll(".tournament-round").length === ${detail.tournament.schedule.rounds.length}`
         + ` && document.querySelectorAll(".pairing").length === ${total}`), "not every round is listed");
       await waitFor(() => evaluate('document.querySelector(".pairings")?.textContent.includes("0-1 · By checkmate")'), "result missing from pairing");
-      assert.ok(await evaluate('document.querySelector(".tournament-status")?.textContent.includes("Finished")'), "status line");
+      await waitFor(() => evaluate('document.querySelector(".tournament-status")?.textContent.includes("Finished")'), "status line", 6000);
       assert.ok(await evaluate('document.querySelector(".tournament-resume").disabled && document.querySelector(".tournament-step").disabled'),
         "a finished tournament offers neither Run nor Step");
     }

@@ -50,6 +50,14 @@ pub fn settings(ctx: AppState) -> impl IntoView {
     let persist_settings = crate::handlers::persist_settings(ctx);
     let upload_piece_set = crate::handlers::upload_piece_set(ctx);
     let upload_sound = crate::handlers::upload_sound(ctx);
+    let SettingsState {
+        settings_model,
+        vision,
+        vision_busy,
+        vision_msg,
+        ..
+    } = ctx.settings;
+    let download_vision = crate::handlers::download_vision(ctx);
     // --- providers ------------------------------------------------------
     // A provider row names where an endpoint is and which secret it needs. The
     // secret is never typed here: `key_ref` is the *name* of an environment
@@ -153,15 +161,14 @@ pub fn settings(ctx: AppState) -> impl IntoView {
         });
     };
 
-    view! {
-        <section class="panel">
+    super::layouts::settings(ctx,false,view! {
             <div class="panel-head">
                 <h2>{move || i18n::t(&language.get(), "settings.title")}</h2>
                 <span class="muted">{move || i18n::tf(&language.get(), "settings.puzzle_rating", &[("rating", puzzle_rating.get().to_string())])}</span>
             </div>
             <div class="settings-form">
-                <section class="settings-card general">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_general")}</h3>
+                <details open class="settings-card general">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_general")}</h3></summary>
                     <label>
                         {move || i18n::t(&language.get(), "settings.language")}
                         <select
@@ -179,9 +186,10 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                                 .collect_view()}
                         </select>
                     </label>
-                </section>
-                <section class="settings-card look">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3>
+                    {super::layouts::preferences(ctx)}
+                </details>
+                <details open class="settings-card look">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3></summary>
                     <div class="settings-row">
                         <label>
                             {move || i18n::t(&language.get(), "settings.look")}
@@ -342,9 +350,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                             }
                         })
                     }}
-                </section>
-                <section class="settings-card feel">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_feel")}</h3>
+                </details>
+                <details open class="settings-card feel">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_feel")}</h3></summary>
                     <label class="checkline">
                         <input
                             type="checkbox"
@@ -407,9 +415,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         />
                     </label>
                     <div class="muted">{move || sound_msg.get()}</div>
-                </section>
-                <section class="settings-card access">
-                    <h3>{move || i18n::t(&language.get(), "settings.group_access")}</h3>
+                </details>
+                <details open class="settings-card access">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.group_access")}</h3></summary>
                     <label class="checkline text-mode-toggle">
                         <input
                             type="checkbox"
@@ -447,18 +455,81 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         }>{move || i18n::t(&language.get(), "settings.reset_keybinds")}</button>
                         <span class="status">{move || settings_status.get()}</span>
                     </div>
-                </section>
+                </details>
                 {engine_card(ctx)}
             </div>
 
-                <div class="settings-providers">
-                    <h3>{move || i18n::t(&language.get(), "settings.providers")}</h3>
+                <details open class="settings-providers">
+                    <summary><h3>{move || i18n::t(&language.get(), "settings.providers")}</h3></summary>
+                    <div class="row-btns">
+                        <label><input type="checkbox" class="coach-enabled" prop:checked=move ||ctx.show_coach()
+                            on:change=move |ev|{
+                                let enabled=event_target_checked(&ev);
+                                ctx.assistant.visible.set(Some(enabled));
+                                crate::store::set_json("rbc.coach.visible",&enabled);
+                                if !enabled && ctx.assistant.drawer.get_untracked()=="chats"{ctx.assistant.drawer.set("");}
+                            }/>{move ||i18n::t(&language.get(),"coach.visible")}</label>
+                        {super::layouts::link(ctx,crate::model::Tab::Assistant,"nav.assistant")}
+                    </div>
                     <div class="muted">
                         {move || i18n::t(&language.get(), "settings.providers_hint")}
                     </div>
                     <div class="muted">
                         {move || i18n::t(&language.get(), "settings.knightlm_hint")}
                     </div>
+            <details class="optional-models">
+                <summary>{move || i18n::t(&language.get(), "coach.models")}</summary>
+            <label>
+                {move || i18n::t(&language.get(), "settings.model_url")}
+                <input
+                    type="text"
+                    placeholder="http://127.0.0.1:8000/v1/chat"
+                    prop:value=move || settings_model.get()
+                    on:input=move |ev| settings_model.set(event_target_value(&ev))
+                />
+            </label>
+            <div class="panel-sub vision-settings">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
+            {move || {
+                vision
+                    .get()
+                    .map(|v| {
+                        let size = v.size as f64 / 1_048_576.0;
+                        view! {
+                            <div class="engine-body">
+                                <div class="muted">
+                                    {format!("{} · {} · {:.0} MB", v.name, v.license, size)}
+                                </div>
+                                <div class="muted">{v.sha256.clone()}</div>
+                                <div class="row-btns">
+                                    <button
+                                        on:click=download_vision
+                                        disabled=move || vision_busy.get()
+                                    >
+                                        {move || {
+                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
+                                                i18n::t(&language.get(), "settings.redownload_model")
+                                            } else {
+                                                i18n::t(&language.get(), "settings.download_model")
+                                            }
+                                        }}
+                                    </button>
+                                    <span class="status">
+                                        {move || {
+                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
+                                                i18n::t(&language.get(), "settings.installed")
+                                            } else {
+                                                i18n::t(&language.get(), "settings.not_installed")
+                                            }
+                                        }}
+                                    </span>
+                                </div>
+                                <div class="muted">{move || vision_msg.get()}</div>
+                            </div>
+                        }
+                    })
+            }}
+            <button class="save-models" on:click=move |_|persist_settings()>{move ||i18n::t(&language.get(),"common.save")}</button>
+            </details>
                     <ul class="provider-list">
                         {move || providers.get().into_iter().map(|provider| {
                             let language_now = language.get_untracked();
@@ -563,7 +634,8 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                                     <div class="provider-model-list muted">
                                         {provider.models.iter().map(|model| {
                                             let caps = format!(
-                                                "{}{}",
+                                                "{}{}{}",
+                                                model.knightlm_contract.map(|v| format!(" KnightLM v{v}")).unwrap_or_default(),
                                                 if model.vision { " vision" } else { "" },
                                                 model.context.map(|c| format!(" {c} ctx")).unwrap_or_default(),
                                             );
@@ -607,6 +679,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                             };
                             provider_write(add, provider_status, load_providers);
                         }>{move || i18n::t(&language.get(), "settings.add_provider")}</button>
+                        <button class="provider-preset-lamu" on:click=move |_| {
+                            provider_write(api::add_provider_preset("lamu"), provider_status, load_providers);
+                        }>{move || i18n::t(&language.get(), "settings.add_lamu")}</button>
                         <button class="provider-preset-knightlm" on:click=move |_| {
                             provider_write(api::add_provider_preset("knightlm"), provider_status, load_providers);
                         }>{move || i18n::t(&language.get(), "settings.add_knightlm")}</button>
@@ -637,10 +712,10 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                     </ul>
                     <div class="status">{move || provider_status.get()}</div>
                     <div class="status">{move || if provider_busy.get() > 0 { i18n::t(&language.get(), "settings.testing") } else { "" }}</div>
-                </div>
+                </details>
+                {super::home::profile_panel(ctx,tasks)}
                 {mcp_settings(language, tasks)}
-        </section>
-    }
+    })
     .into_any()
 }
 
@@ -774,8 +849,8 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
         })
     };
     view! {
-        <div class="settings-mcp">
-            <h3>{move || tr("settings.mcp")}</h3>
+        <details open class="settings-mcp">
+            <summary><h3>{move || tr("settings.mcp")}</h3></summary>
             <div class="muted">{move || tr("settings.mcp_hint")}</div>
             <label>
                 {move || tr("settings.mcp_http")}
@@ -822,14 +897,49 @@ fn mcp_settings(language: RwSignal<String>, tasks: Tasks) -> impl IntoView {
                     .collect_view()}
             </fieldset>
             <div class="status mcp-status" role="status">{move || status.get()}</div>
-        </div>
+        </details>
     }
 }
 
-/// The engine card: the analysis engine and its limits, the engine list with
-/// its dialog, test and Add row, and the vision model. Settings shows it among
-/// the other cards and the Engines page shows it alone.
+pub(crate) fn open_providers(ctx: AppState) {
+    open_section(ctx, ".settings-providers");
+}
+
+pub(crate) fn open_section(ctx: AppState, selector: &'static str) {
+    if ctx.shell.tab.get_untracked() != crate::model::Tab::Settings {
+        crate::handlers::switch_tab(ctx)(crate::model::Tab::Settings);
+    }
+    request_animation_frame(move || {
+        if let Ok(Some(list)) = document().query_selector(&format!(".preferences {selector}")) {
+            // Deep links can point at a control nested in multiple disclosures.
+            let mut ancestor = Some(list.clone());
+            while let Some(node) = ancestor {
+                if node.tag_name() == "DETAILS" {
+                    let _ = node.set_attribute("open", "");
+                }
+                ancestor = node.parent_element();
+            }
+            if let Ok(Some(summary)) = list.query_selector("summary") {
+                use wasm_bindgen::JsCast;
+                if let Some(el) = summary.dyn_ref::<web_sys::HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
+            if selector == ".vision-settings" {
+                use wasm_bindgen::JsCast;
+                let _ = list.set_attribute("tabindex", "-1");
+                if let Some(el) = list.dyn_ref::<web_sys::HtmlElement>() {
+                    let _ = el.focus();
+                }
+            }
+            list.scroll_into_view();
+        }
+    });
+}
+
+/// Share defaults between Settings and the dedicated UCI engine manager.
 pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
+    let manager = ctx.shell.tab.get_untracked() == crate::model::Tab::Engines;
     let SettingsState {
         engine_dialog,
         engine_test,
@@ -842,19 +952,15 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         settings_depth,
         settings_engine,
         settings_hash,
-        settings_model,
         settings_status,
         settings_syzygy,
         settings_threads,
         settings_variant_engine,
-        vision,
-        vision_busy,
-        vision_msg,
         ..
     } = ctx.settings;
     let engine_dialog_ref = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
-        if engine_dialog.get().is_some() {
+        if manager && engine_dialog.get().is_some() {
             focus_soon(move || {
                 engine_dialog_ref
                     .try_get_untracked()
@@ -887,14 +993,129 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         }
     };
     let add_engine = crate::handlers::add_engine(ctx);
-    let download_vision = crate::handlers::download_vision(ctx);
+
     let persist_settings = crate::handlers::persist_settings(ctx);
     let run_engine_test = crate::handlers::run_engine_test(ctx);
     let set_engine_option = crate::handlers::set_engine_option(ctx);
 
     view! {
-        <section class="settings-card engine">
-            <h3>{move || i18n::t(&language.get(), "settings.group_engine")}</h3>
+        <details open class="settings-card engine" class:manager=manager>
+            <summary><h3>{move || i18n::t(&language.get(), "settings.engines")}</h3></summary>
+            {if manager {view!{<div class="engine-registry">
+            {super::scheduler::panel(ctx)}<div class="registry-heading"><strong>{move ||i18n::t(&language.get(),"uci.installed")}</strong>
+                <span class="muted">{move ||engines.with(Vec::len)}</span>
+            </div>
+            <div class="engine-list">
+                {move || {
+                    engines
+                        .get()
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, e)| {
+                            let active = settings_engine.get() == e.path;
+                            let profile=e.active().map(|p|p.name.clone());
+                            let ids=e.profiles.iter().map(|p|p.key()).collect::<Vec<_>>();
+                            let path = e.path.clone();
+                            view! {
+                                <div class="engine-row" data-engine-index=i>
+                                    <span class=if active { "engine-name active" } else { "engine-name" }>
+                                        <strong>{e.name}</strong>
+                                        {profile.map(|name|view!{<span class="active-profile">{name}</span>})}
+                                        <small>{e.path}</small>
+                                    </span>
+                                    <button
+                                        on:click=move |_| {
+                                            end_engine_test();
+                                            if let Some(entry)=engines.with_untracked(|v|v.get(i).cloned()){
+                                                ctx.settings.profile_draft.set(super::profiles::draft(&entry,settings_depth.get_untracked()));
+                                            }
+                                            engine_dialog.set(Some(i));
+                                        }
+                                    >
+                                        {move || i18n::t(&language.get(), "settings.configure")}
+                                    </button>
+                                    <button
+                                        on:click=move |_| {
+                                            ctx.settings.analysis_profile.set(String::new());
+                                            settings_engine.set(path.clone());
+                                            persist_settings();
+                                        }
+                                    >
+                                        {if active {
+                                            i18n::t(&language.get(), "common.active")
+                                        } else {
+                                            i18n::t(&language.get(), "common.use")
+                                        }}
+                                    </button>
+                                    <button disabled=move ||ctx.practice.match_running.get()
+                                        on:click=move |_| {
+                                            let old_path=engines.with_untracked(|es|es.get(i).map(|e|e.path.clone()));
+                                            let removed = engines
+                                                .try_update(|v| (i < v.len()).then(|| v.remove(i)).is_some())
+                                                .unwrap_or(false);
+                                            // The dialog is keyed by row: follow its engine, or
+                                            // close it with the engine it was open on.
+                                            if removed {
+                                                for id in &ids{super::profiles::clear_selection(ctx,id);}
+                                                if let Some(path)=old_path{
+                                                    super::profiles::clear_selection(ctx,&path);
+                                                    if settings_engine.get_untracked()==path{
+                                                        settings_engine.set(engines.with_untracked(|es|es.first().map(|e|e.path.clone()).unwrap_or_default()));
+                                                    }
+                                                }
+
+                                                let open = engine_dialog.get_untracked();
+                                                let after = dialog_after_removal(open, i);
+                                                if after != open {
+                                                    engine_dialog.set(after);
+                                                }
+                                                if after.is_none() {
+                                                    end_engine_test();
+                                                }
+                                            }
+                                            persist_settings();
+                                        }
+                                    >
+                                        {move || i18n::t(&language.get(), "settings.remove")}
+                                    </button>
+                                </div>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </div>
+            <div class="row-btns engine-add">
+                <input
+                    type="text"
+                    placeholder={move || i18n::t(&language.get(), "settings.engine_name")}
+                    style="max-width:9rem"
+                    prop:value=move || new_engine_name.get()
+                    on:input=move |ev| new_engine_name.set(event_target_value(&ev))
+                />
+                <input
+                    type="text"
+                    placeholder="/path/to/engine"
+                    prop:value=move || new_engine_path.get()
+                    on:input=move |ev| new_engine_path.set(event_target_value(&ev))
+                />
+                <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
+            </div>
+            <div class="row-btns engine-manager-links">
+                <button class="engine-analyze" on:click=move |_|crate::handlers::switch_tab(ctx)(crate::model::Tab::Analysis)>{move ||i18n::t(&language.get(),"nav.analysis")}</button>
+                <button class="engine-watch" on:click=move |_| {
+                    ctx.shell.custom_setup.set(true);
+                    crate::handlers::switch_tab(ctx)(crate::model::Tab::Play);
+                }>{move || i18n::t(&language.get(), "settings.custom_game")}</button>
+                <button class="engine-match" on:click=move |_| {
+                    ctx.practice.practice_mode.set(crate::model::PracticeMode::Engine);
+                    crate::handlers::switch_tab(ctx)(crate::model::Tab::Practice);
+                }>{move || i18n::t(&language.get(), "practice.match")}</button>
+                <button class="manage-models" on:click=move |_| open_providers(ctx)>{move || i18n::t(&language.get(), "settings.manage_models")}</button>
+            </div>
+            </div>}.into_any()}else{view!{
+                <button class="manage-engines" on:click=move |_|crate::handlers::switch_tab(ctx)(crate::model::Tab::Engines)>{move ||i18n::t(&language.get(),"settings.manage")}</button>
+            }.into_any()}}
+            <div class="panel-sub registry-defaults">{move || i18n::t(&language.get(), "settings.defaults")}</div>
             <label>
                 {move || i18n::t(&language.get(), "settings.engine_binary")}
                 <input
@@ -909,15 +1130,6 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     {i18n::t(&language.get(), "settings.no_engine")}
                 </p>
             })}
-            <label>
-                {move || i18n::t(&language.get(), "settings.model_url")}
-                <input
-                    type="text"
-                    placeholder="http://127.0.0.1:8000/v1/chat"
-                    prop:value=move || settings_model.get()
-                    on:input=move |ev| settings_model.set(event_target_value(&ev))
-                />
-            </label>
             <label>
                 {move || i18n::t(&language.get(), "settings.depth")}
                 <input
@@ -963,6 +1175,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 />
             </label>
             {move || {
+                if !manager{return None;}
                 let index = engine_dialog.get()?;
                 let entry = engines.get().get(index).cloned()?;
                 let option = |key: &'static str, label: &'static str, numeric: bool| {
@@ -1026,9 +1239,15 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     prop:value=entry.path.clone()
                                     on:change=move |ev| {
                                         let value = event_target_value(&ev);
+                                        if value.trim().is_empty() || engines.with_untracked(|es|es.iter().enumerate().any(|(i,e)|i!=index && e.path==value.trim())){
+                                            event_target::<web_sys::HtmlInputElement>(&ev).set_value(&engines.with_untracked(|es|es[index].path.clone()));
+                                            settings_status.set(i18n::t(&language.get_untracked(),"uci.path_error").into());
+                                            return;
+                                        }
                                         engines.update(|list| {
                                             if let Some(item) = list.get_mut(index) {
-                                                item.path = value;
+                                                if settings_engine.get_untracked()==item.path {settings_engine.set(value.trim().to_owned());}
+                                                item.path = value.trim().to_owned();
                                             }
                                         });
                                         // A test of the old path says nothing about the new one.
@@ -1059,6 +1278,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                             <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                             <span class="status">{move || settings_status.get()}</span>
                         </div>
+
                         {test.map(|info| view! {
                             <div class="engine-test">
                                 <div class=if info.ok { "best" } else { "error" }>
@@ -1069,10 +1289,18 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     }}
                                 </div>
                                 <div class="muted">
-                                    {i18n::tn(&language.get_untracked(), info.options.len(), "settings.uci_options_one", "settings.uci_options_many", &[])}
+                                    <details class="uci-capabilities">
+                                    <summary>{i18n::tn(&language.get_untracked(), info.options.len(), "settings.uci_options_one", "settings.uci_options_many", &[])}</summary>
+                                    {info.options.into_iter().map(|opt|view!{
+                                        <div><strong>{opt.name}</strong>" · "{opt.kind}" "{opt.default}
+                                            {opt.min.zip(opt.max).map(|(min,max)|format!(" ({min}–{max})"))}
+                                        </div>
+                                    }).collect_view()}
+                                </details>
                                 </div>
                             </div>
                         })}
+                        {super::profiles::editor(ctx,index,&entry)}
                     </div>
                 })
             }}
@@ -1085,130 +1313,12 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                     on:input=move |ev| settings_variant_engine.set(event_target_value(&ev))
                 />
             </label>
-            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.vision_model")}</div>
-            {move || {
-                vision
-                    .get()
-                    .map(|v| {
-                        let size = v.size as f64 / 1_048_576.0;
-                        view! {
-                            <div class="engine-body">
-                                <div class="muted">
-                                    {format!("{} · {} · {:.0} MB", v.name, v.license, size)}
-                                </div>
-                                <div class="muted">{v.sha256.clone()}</div>
-                                <div class="row-btns">
-                                    <button
-                                        on:click=download_vision
-                                        disabled=move || vision_busy.get()
-                                    >
-                                        {move || {
-                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
-                                                i18n::t(&language.get(), "settings.redownload_model")
-                                            } else {
-                                                i18n::t(&language.get(), "settings.download_model")
-                                            }
-                                        }}
-                                    </button>
-                                    <span class="status">
-                                        {move || {
-                                            if vision.get().map(|v| v.installed).unwrap_or(false) {
-                                                i18n::t(&language.get(), "settings.installed")
-                                            } else {
-                                                i18n::t(&language.get(), "settings.not_installed")
-                                            }
-                                        }}
-                                    </span>
-                                </div>
-                                <div class="muted">{move || vision_msg.get()}</div>
-                            </div>
-                        }
-                    })
-            }}
-            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.engines")}</div>
-            <div class="engine-list">
-                {move || {
-                    engines
-                        .get()
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, e)| {
-                            let active = settings_engine.get() == e.path;
-                            let path = e.path.clone();
-                            view! {
-                                <div class="engine-row" data-engine-index=i>
-                                    <span class=if active { "engine-name active" } else { "engine-name" }>
-                                        {format!("{} — {}", e.name, e.path)}
-                                    </span>
-                                    <button
-                                        on:click=move |_| {
-                                            end_engine_test();
-                                            engine_dialog.set(Some(i));
-                                        }
-                                    >
-                                        {move || i18n::t(&language.get(), "settings.configure")}
-                                    </button>
-                                    <button
-                                        on:click=move |_| {
-                                            settings_engine.set(path.clone());
-                                            persist_settings();
-                                        }
-                                    >
-                                        {if active {
-                                            i18n::t(&language.get(), "common.active")
-                                        } else {
-                                            i18n::t(&language.get(), "common.use")
-                                        }}
-                                    </button>
-                                    <button
-                                        on:click=move |_| {
-                                            let removed = engines
-                                                .try_update(|v| (i < v.len()).then(|| v.remove(i)).is_some())
-                                                .unwrap_or(false);
-                                            // The dialog is keyed by row: follow its engine, or
-                                            // close it with the engine it was open on.
-                                            if removed {
-                                                let open = engine_dialog.get_untracked();
-                                                let after = dialog_after_removal(open, i);
-                                                if after != open {
-                                                    engine_dialog.set(after);
-                                                }
-                                                if after.is_none() {
-                                                    end_engine_test();
-                                                }
-                                            }
-                                            persist_settings();
-                                        }
-                                    >
-                                        {move || i18n::t(&language.get(), "settings.remove")}
-                                    </button>
-                                </div>
-                            }
-                        })
-                        .collect_view()
-                }}
-            </div>
-            <div class="row-btns">
-                <input
-                    type="text"
-                    placeholder={move || i18n::t(&language.get(), "settings.engine_name")}
-                    style="max-width:9rem"
-                    prop:value=move || new_engine_name.get()
-                    on:input=move |ev| new_engine_name.set(event_target_value(&ev))
-                />
-                <input
-                    type="text"
-                    placeholder="/path/to/engine"
-                    prop:value=move || new_engine_path.get()
-                    on:input=move |ev| new_engine_path.set(event_target_value(&ev))
-                />
-                <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
-            </div>
+
             <div class="row-btns">
                 <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                 <span class="status">{move || settings_status.get()}</span>
             </div>
-        </section>
+        </details>
     }
 }
 
@@ -1236,7 +1346,10 @@ fn provider_write<T: 'static>(
                 provider_status.set(String::new());
                 load_providers();
             }
-            Err(error) => provider_status.set(error),
+            Err(error) => {
+                load_providers();
+                provider_status.set(error);
+            }
         }
     });
 }

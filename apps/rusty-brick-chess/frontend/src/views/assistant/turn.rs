@@ -27,7 +27,7 @@ pub(super) struct Turn {
     /// Bumped when a streamed turn finishes, to reload the stored transcript.
     pub(super) finished: RwSignal<u32>,
     /// The composer's draft, which outlives this view.
-    draft: RwSignal<String>,
+    pub(super) draft: RwSignal<String>,
     source: StoredValue<Option<web_sys::EventSource>>,
 }
 
@@ -196,7 +196,7 @@ impl Turn {
                 give_back(draft, &unread);
                 return;
             }
-            in_flight.set(None);
+
             // The turn may have queued a write while the panel stayed open.
             approvals.refresh();
             // What it spent counts toward the conversation's ceiling.
@@ -205,6 +205,13 @@ impl Turn {
             {
                 chat.update_session(session);
             }
+            // A session refresh can overlap both TurnDone and the POST reply.
+            // Do not enable another send while this turn still owns the stream.
+            if !alive.current() {
+                give_back(draft, &unread);
+                return;
+            }
+            in_flight.set(None);
             source.with_value(|held| {
                 if let Some(stream) = held {
                     stream.close();
@@ -229,9 +236,13 @@ impl Turn {
             match result {
                 Ok(response) => {
                     turns.update(|list| {
-                        list.push(response.user_turn);
-                        list.extend(response.steered);
-                        list.push(response.assistant_turn);
+                        // The event stream can already have fetched these rows.
+                        merge_turns(
+                            list,
+                            std::iter::once(response.user_turn)
+                                .chain(response.steered)
+                                .chain(std::iter::once(response.assistant_turn)),
+                        );
                     });
                     if let Some(context) = response.context {
                         inspector.show_sent(context);
@@ -249,6 +260,17 @@ impl Turn {
     pub(super) fn queue(self, message: String) {
         self.steers.update(|list| list.push((message, false)));
     }
+}
+
+/// Each session has one stored row per sequence number. Two deliveries
+/// of that row must not count as two replies.
+pub(super) fn merge_turns(
+    list: &mut Vec<rbc_wire::AiTurn>,
+    rows: impl IntoIterator<Item = rbc_wire::AiTurn>,
+) {
+    list.extend(rows);
+    list.sort_by_key(|row| row.seq);
+    list.dedup_by_key(|row| row.seq);
 }
 
 /// Puts `text` back in the draft, after whatever the person has typed since.
@@ -277,6 +299,18 @@ fn wrote_a_board(tool_results_json: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{with_given_back, wrote_a_board};
+
+    #[test]
+    fn a_turn_delivered_by_both_stream_refresh_and_post_appears_once() {
+        let row = |seq| rbc_wire::AiTurn {
+            seq,
+            ..Default::default()
+        };
+        let mut list = vec![row(1), row(2), row(3)];
+        super::merge_turns(&mut list, [row(2), row(3), row(4)]);
+        super::merge_turns(&mut list, [row(1), row(2)]);
+        assert_eq!(list.iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3, 4]);
+    }
 
     #[test]
     fn a_message_given_back_follows_what_the_person_typed_since() {

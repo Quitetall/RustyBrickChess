@@ -14,6 +14,84 @@ pub struct EngineEntry {
     /// MultiPV, SyzygyPath, Skill Level, UCI_Elo, ...).
     #[serde(default)]
     pub options: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<EngineProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_profile: Option<String>,
+}
+
+/// Profiles own a snapshot of the UCI overrides. The executable belongs to
+/// the parent registration, so relocating a binary preserves every profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EngineProfile {
+    pub id: String,
+    pub name: String,
+    pub depth: u32,
+    #[serde(default)]
+    pub options: BTreeMap<String, String>,
+}
+
+impl EngineProfile {
+    pub fn key(&self) -> String {
+        format!("profile:{}", self.id)
+    }
+    pub fn valid(&self) -> bool {
+        !self.id.is_empty()
+            && self.id.len() <= 80
+            && self
+                .id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            && !self.name.trim().is_empty()
+            && self.name.len() <= 120
+            && !self.name.contains(['\r', '\n'])
+            && (1..=30).contains(&self.depth)
+            && self.options.iter().all(|(name, value)| {
+                if name.is_empty() || name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+                    return false;
+                }
+                let number =
+                    |min, max| value.parse::<u32>().is_ok_and(|v| (min..=max).contains(&v));
+                match name.as_str() {
+                    "Hash" => number(1, 65536),
+                    "Threads" => number(1, 256),
+                    "MultiPV" => number(1, 8),
+                    "Skill Level" => number(0, 20),
+                    "UCI_Elo" => number(1, 10000),
+                    "UCI_LimitStrength" => matches!(value.as_str(), "true" | "false"),
+                    "SyzygyPath" => !value.trim().is_empty(),
+                    _ => false,
+                }
+            })
+    }
+}
+
+impl EngineEntry {
+    pub fn active(&self) -> Option<&EngineProfile> {
+        let id = self.active_profile.as_ref()?;
+        self.profiles.iter().find(|p| &p.id == id)
+    }
+    /// A named request is resolved to an ephemeral engine. Never rewrite
+    /// the registry or promote this override to the default.
+    pub fn configured(&self, profile: &EngineProfile) -> Self {
+        Self {
+            name: format!("{} · {}", self.name, profile.name),
+            path: self.path.clone(),
+            options: profile.options.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+pub fn valid_registry(entries: &[EngineEntry]) -> bool {
+    let mut ids = std::collections::HashSet::new();
+    entries.iter().all(|e| {
+        let mut names = std::collections::HashSet::new();
+        (e.active_profile.is_none() || e.active().is_some())
+            && e.profiles.iter().all(|p| {
+                p.valid() && ids.insert(&p.id) && names.insert(p.name.trim().to_lowercase())
+            })
+    })
 }
 
 /// The settings in force, as `GET /api/settings` answers.
@@ -182,4 +260,31 @@ pub struct StoredSession {
 pub struct SessionNotice {
     pub reset: bool,
     pub legacy_sessions: i64,
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use super::*;
+    #[test]
+    fn legacy_and_named_profiles_have_independent_options() {
+        let mut e: EngineEntry =
+            serde_json::from_str(r#"{"name":"Old","path":"/bin/uci","options":{"Threads":"1"}}"#)
+                .unwrap();
+        assert!(e.active().is_none());
+        let p = EngineProfile {
+            id: "stable-1".into(),
+            name: "Deep".into(),
+            depth: 20,
+            options: BTreeMap::from([("Threads".into(), "2".into())]),
+        };
+        e.active_profile = Some(p.id.clone());
+        assert!(!valid_registry(&[e.clone()]));
+        e.profiles.push(p.clone());
+        assert!(valid_registry(&[e.clone()]));
+        assert_eq!(e.configured(&p).options["Threads"], "2");
+        assert_eq!(e.options["Threads"], "1");
+        assert!(!valid_registry(&[e.clone(), e.clone()]));
+        e.profiles[0].options.insert("Hash".into(), "0".into());
+        assert!(!valid_registry(&[e]));
+    }
 }

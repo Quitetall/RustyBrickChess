@@ -35,7 +35,11 @@ pub async fn add_provider_preset(preset: &str) -> Result<Provider, String> {
         ..NewProvider::default()
     };
     let row: Provider = post("/api/providers", &body).json().await?;
-    let _ = refresh_provider_models(&row.id).await;
+    if let Err(error) = refresh_provider_models(&row.id).await
+        && preset == "lamu"
+    {
+        return Err(format!("LAMU: {error}"));
+    }
     Ok(row)
 }
 

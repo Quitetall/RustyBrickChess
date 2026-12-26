@@ -14,7 +14,18 @@ use crate::views::ShellState;
 use crate::{api, i18n};
 use leptos::ev::MouseEvent;
 
+pub(crate) fn stop_analysis(s: AppState) {
+    s.analysis.search_origin.set_value(None);
+    s.analysis.search.cancel();
+    s.analysis.analyzing.set(false);
+}
 pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
+    search_position(s, false)
+}
+pub(crate) fn analyze_fresh(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
+    search_position(s, true)
+}
+fn search_position(s: AppState, refresh: bool) -> impl Fn(MouseEvent) + Copy + 'static {
     let AnalysisState {
         analysis_position,
         analysis,
@@ -23,16 +34,33 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
         ..
     } = s.analysis;
     let ShellState { status, .. } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |_| {
         let position = analysis_position.get_untracked();
         if position.fen.is_empty() || analyzing.get_untracked() {
             return;
         }
         analyzing.set(true);
-        spawn_detached(async move {
-            let depth = settings_depth.get_untracked();
-            match api::analyze(&position.fen, depth, &position.variant).await {
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
+        s.analysis.search.start(async move {
+            let choice = selected.get_untracked();
+            let result = crate::views::profiles::analyze(
+                false,
+                refresh,
+                s,
+                &position.fen,
+                &position.variant,
+                &choice,
+            )
+            .await;
+            if selected.get_untracked() != choice {
+                analyzing.set(false);
+                return;
+            }
+            match result {
                 Ok(a) if analysis_position.get_untracked() == position => {
                     let ply = position.ply as i64;
                     let row = api::EvalRow {
@@ -323,21 +351,33 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
         ..
     } = s.analysis;
     let ShellState { status, .. } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |_| {
         let position = analysis_position.get_untracked();
         if position.fen.is_empty() {
             return;
         }
-        spawn_detached(async move {
+        s.analysis.analyzing.set(true);
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
+        s.analysis.search.start(async move {
+            let choice = selected.get_untracked();
+            let (engines, depth, line_count) =
+                crate::views::profiles::search(s, &position.variant, &choice, 3);
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
                 variant: Some(position.variant.clone()),
-                depth: Some(settings_depth.get_untracked()),
-                lines: Some(3),
-                engines: api::Engines::Default,
+                depth: Some(depth),
+                lines: Some(line_count),
+                engines,
             };
             let reply = api::ask_engines(&body).await;
+            s.analysis.analyzing.set(false);
+            if choice != selected.get_untracked() {
+                return;
+            }
             match reply.and_then(api::AnalyzeReply::lines) {
                 Ok(l) if analysis_position.get_untracked() == position => lines.set(l),
                 Err(e) if analysis_position.get_untracked() == position => status.set(e),
@@ -361,7 +401,12 @@ pub(crate) fn fetch_engine_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 's
             return;
         }
         engine_results.set(Vec::new());
-        spawn_detached(async move {
+        s.analysis.analyzing.set(true);
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
+        s.analysis.search.start(async move {
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
                 variant: Some(position.variant.clone()),
@@ -370,6 +415,7 @@ pub(crate) fn fetch_engine_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 's
                 engines: api::Engines::All,
             };
             let reply = api::ask_engines(&body).await;
+            s.analysis.analyzing.set(false);
             match reply.and_then(api::AnalyzeReply::answers) {
                 Ok(list) if analysis_position.get_untracked() == position => {
                     engine_results.set(list)

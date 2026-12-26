@@ -35,6 +35,7 @@ pub mod openai;
 mod sse;
 pub mod test_bot;
 
+pub use knightlm_contract::CONTRACT_VERSION as KNIGHTLM_CONTRACT_VERSION;
 pub use knightlm_serve::{KnightLmServeProvider, SERVE_MODEL, SERVE_PROVIDER};
 pub use openai::OpenAiProvider;
 use rbc_wire::{LAMU_KNIGHTLM_MODEL, LAMU_PROVIDER};
@@ -269,6 +270,9 @@ pub struct CompletionRequest {
     /// Optional llama.cpp grammar for constrained completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grammar: Option<String>,
+    /// Gateway structured output, used for a legal move enum on LAMU.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_format: Option<serde_json::Value>,
     /// Ask for a streamed response. A provider may still answer in one piece.
     #[serde(default)]
     pub stream: bool,
@@ -288,6 +292,7 @@ impl CompletionRequest {
             temperature: 0.2,
             max_tokens: None,
             grammar: None,
+            response_format: None,
             stream: true,
             knightlm: None,
         }

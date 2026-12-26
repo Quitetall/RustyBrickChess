@@ -16,7 +16,6 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     let ShellState { status, .. } = ctx.shell;
     let OpeningState {
         opening_fen,
-        opening,
         opening_mode,
         opening_source,
         rep_board,
@@ -32,28 +31,8 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     } = ctx.openings;
     let SettingsState { language, .. } = ctx.settings;
     let tasks = Tasks::new();
-    let opening_request = Latest::new();
-    // Any request, even for an emptied box, drops the answer on its way and
-    // the table it would replace.
-    let request_opening = move |f: String| {
-        let request = opening_request.ticket();
-        opening.set(None);
-        if f.trim().is_empty() {
-            return;
-        }
-        let src = opening_source.get_untracked();
-        let source = (src != "local").then_some(src);
-        tasks.spawn(async move {
-            let result = api::explore(&f, source.as_deref()).await;
-            if !request.current() {
-                return;
-            }
-            match result {
-                Ok(e) => opening.set(Some(e)),
-                Err(e) => status.set(e),
-            }
-        });
-    };
+    let query = super::analysis::explorer::Explorer::new(ctx, tasks, opening_source);
+    let request_opening = move |fen: String| query.request(fen, true);
     // The explorer's own board: playing a move on it (or clicking one in the
     // table) explores the new position; exploring a typed FEN sets it up there.
     let explore_pgn = RwSignal::new(String::new());
@@ -94,8 +73,11 @@ pub fn opening(ctx: AppState) -> impl IntoView {
     };
     let explorer = move || {
         view! {
-            <div class="load">
+            <details class="opening-position">
+                <summary>{move ||i18n::t(&language.get(),"board.position")}</summary>
+                <div class="load opening-query">
                 <input
+                    aria-label=move ||i18n::t(&language.get(),"board.position")
                     type="text"
                     placeholder=move || i18n::t(&language.get(), "openings.fen_ph")
                     prop:value=move || opening_fen.get()
@@ -116,57 +98,8 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "analysis.current_board")}
                 </button>
             </div>
-            {move || {
-                opening
-                    .get()
-                    .map(|o| {
-                        let title = format!(
-                            "{} {}",
-                            o.eco.clone().unwrap_or_default(),
-                            o.name.clone().unwrap_or_default(),
-                        );
-                        view! {
-                            <div class="opening">
-                                <div class="opening-name">{title}</div>
-                                {o.continuations.is_empty().then(|| view! {
-                                    <p class="explorer-empty">{move || i18n::t(&language.get(), "openings.empty")}</p>
-                                })}
-                                <div class="table open">
-                                    <div class="row head">
-                                        <span>{move || i18n::t(&language.get(), "db.move")}</span><span>{move || i18n::t(&language.get(), "db.games")}</span>
-                                        <span>{move || i18n::side(&language.get(), true)}</span><span>{move || i18n::t(&language.get(), "db.draw")}</span><span>{move || i18n::side(&language.get(), false)}</span>
-                                    </div>
-                                    {o
-                                        .continuations
-                                        .into_iter()
-                                        .map(|c| {
-                                            // The result bar is drawn behind the row, so the
-                                            // cells stay the plain counts.
-                                            let total = (c.white + c.draw + c.black).max(1) as f64;
-                                            let pct = |x: i64| x as f64 * 100.0 / total;
-                                            let bar = format!("--w:{:.1}%;--d:{:.1}%", pct(c.white), pct(c.draw));
-                                            let uci = c.uci.clone();
-                                            let label = format!(
-                                                "{}: {:.0}% / {:.0}% / {:.0}%",
-                                                c.san, pct(c.white), pct(c.draw), pct(c.black),
-                                            );
-                                            view! {
-                                                <div class="row" style=bar data-explorer-move=c.uci.clone()>
-                                                    <span><button type="button" class="explorer-move" title=label
-                                                        on:click=move |_| play_continuation(uci.clone())>{c.san}</button></span>
-                                                    <span>{c.games.to_string()}</span>
-                                                    <span>{c.white.to_string()}</span>
-                                                    <span>{c.draw.to_string()}</span>
-                                                    <span>{c.black.to_string()}</span>
-                                                </div>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </div>
-                            </div>
-                        }
-                    })
-            }}
+            </details>
+            {query.panel(play_continuation)}
         }
         .into_any()
     };
@@ -192,6 +125,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
             card_loading.set(false);
             match result {
                 Ok(Some(card)) => {
+                    ctx.training.touch(super::trainer::Exercise::Recall);
                     rep_feedback.set(String::new());
                     rep_board.set(line_pgn(&card.fen, &[], "standard"));
                     rep_card.set(Some(card));
@@ -205,6 +139,10 @@ pub fn opening(ctx: AppState) -> impl IntoView {
         });
     };
 
+    if let Some(id) = ctx.training.review.get_untracked() {
+        ctx.training.review.set(None);
+        load_card(id);
+    }
     let next_card = move |_| load_card(rep_id.get_untracked());
 
     let create_rep = move |_: leptos::ev::MouseEvent| {
@@ -289,6 +227,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
         let correct = uci == card.uci;
         let expected = card.san.clone();
         let card_id = card.id;
+        let epoch = ctx.settings.database_epoch.get_untracked();
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
             let result = api::review_repertoire_card(card_id, correct).await;
@@ -297,6 +236,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     *r = None;
                 }
             });
+            if epoch != ctx.settings.database_epoch.get_untracked() {
+                return;
+            }
             // The answer is shown only on the card it grades.
             let still_open = rep_card.with_untracked(|c| c.as_ref().map(|c| c.id)) == Some(card_id);
             match result {
@@ -328,8 +270,19 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                     .get()
                     .map(|card| {
                         view! {
-                            <section class="analysis">
-                                <div class="board-pane">
+                            <section class="analysis" data-layout="board">
+                                {super::trainer::session(ctx,|| Some(super::trainer::Exercise::Recall),"engine-pane",view!{
+                                    <h2>{move ||i18n::t(&language.get(),"openings.repertoires")}</h2>
+                                    {move ||reps.get().into_iter().map(|r|{
+                                        let id=r.id;
+                                        view!{<button class="recall-source" aria-pressed=move ||(rep_id.get()==id).to_string()
+                                            disabled=move ||card_loading.get() || rep_id.get()==id
+                                            on:click=move |_|load_card(id)>
+                                            <strong>{r.name}</strong>
+                                            <small>{i18n::side(&language.get(),r.color=="white")}" · "{super::train::due_count(&language.get(),r.due)}</small>
+                                        </button>}
+                                    }).collect_view()}
+                                },view!{
                                     <Board
                                         pgn=rep_board
                                         title=Signal::derive(move || i18n::t(&language.get(), "openings.rep_training").to_string())
@@ -344,47 +297,56 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                         on_move=Callback::new(on_rep_move)
                                         interaction_disabled=Signal::derive(move || card_loading.get() || !rep_feedback.get().is_empty())
                                     />
-                                </div>
-                                <aside class="engine-pane">
-                                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "openings.repertoire")}</h2></div>
+                                },view!{
+                                    <div class="panel-head"><h2>{move || reps.with(|list|list.iter().find(|r|r.id==rep_id.get()).map(|r|r.name.clone()).unwrap_or_else(||i18n::t(&language.get(),"openings.repertoire").into()))}</h2></div>
                                     <div class="best">
                                         {move || i18n::t(
                                             &language.get(),
                                             if white_to_move(&card.fen) { "openings.play_white" } else { "openings.play_black" },
                                         )}
                                     </div>
-                                    <div class="muted">{move || rep_feedback.get()}</div>
+                                    <h3 class="exercise-question">{move ||i18n::t(&language.get(),"trainer.recall")}</h3>
+                                    <div class="muted recall-answer" role="status">{move || rep_feedback.get()}</div>
+                                    <details class="schedule-details"><summary>{move ||i18n::t(&language.get(),"trainer.schedule")}</summary><p class="exercise-record">{move ||i18n::tf(&language.get(),"openings.card_stats",&[
+                                        ("ease",format!("{:.2}",card.ease)),("reviews",card.reviews.to_string()),("lapses",card.lapses.to_string())
+                                    ])}</p></details>
                                     <div class="row-btns">
+                                        <button class="recall-finish" on:click=move |_| {
+                                            card_load.cancel();
+                                            card_loading.set(false);
+                                            rep_card.set(None);
+                                        }>{move || i18n::t(&language.get(),"openings.repertoires")}</button>
                                         <button on:click=next_card>{move || i18n::t(&language.get(), "practice.next_card")}</button>
                                     </div>
-                                </aside>
+                                })}
                             </section>
                         }
                     })
             }}
-            <div class="opening-layout" data-mode=move || opening_mode.get().as_str()>
-            <div class="opening-board" hidden=move || opening_mode.get() != OpeningMode::Explorer || rep_card.with(Option::is_some)>
+            <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
+            <div class="opening-board" hidden=move || rep_card.with(Option::is_some)>
                 <Board
+                    orientation=Signal::derive(move ||if ctx.shell.explorer_origin.with(|d|d.as_ref().is_some_and(|d|d.flipped)){"black".to_string()}else{"white".to_string()})
                     pgn=explore_pgn
-                    title=Signal::derive(move || i18n::t(&language.get(), "openings.explorer").to_string())
                     on_position=Callback::new(on_explore_position)
                     load_fen=Signal::derive(move || explore_load.get())
                     play=Signal::derive(move || explore_play.get())
                     resize_key="openings"
-                />
-            </div>
-            <section class="panel">
+                >
+            <div class="opening-inspector">
                 <div class="panel-head">
                     <h2>{move || i18n::t(&language.get(), "nav.openings")}</h2>
                     <div class="row-btns">
                         <button
                             class=move || if opening_mode.get() == OpeningMode::Explorer { "chip active" } else { "chip" }
+                            aria-pressed=move ||(opening_mode.get()==OpeningMode::Explorer).to_string()
                             on:click=move |_| opening_mode.set(OpeningMode::Explorer)
                         >
                             {move || i18n::t(&language.get(), "openings.explorer")}
                         </button>
                         <button
                             class=move || if opening_mode.get() == OpeningMode::Repertoire { "chip active" } else { "chip" }
+                            aria-pressed=move ||(opening_mode.get()==OpeningMode::Repertoire).to_string()
                             on:click=move |_| opening_mode.set(OpeningMode::Repertoire)
                         >
                             {move || i18n::t(&language.get(), "openings.repertoires")}
@@ -394,19 +356,6 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                 {move || {
                     if opening_mode.get() == OpeningMode::Explorer {
                         view! {
-                            <div class="load">
-                                <select
-                                    prop:value=move || opening_source.get()
-                                    on:change=move |ev| {
-                                        opening_source.set(event_target_value(&ev));
-                                        request_opening(opening_fen.get_untracked());
-                                    }
-                                >
-                                    <option value="local">{move || i18n::t(&language.get(), "openings.local")}</option>
-                                    <option value="lichess">{move || i18n::t(&language.get(), "openings.lichess")}</option>
-                                    <option value="masters">{move || i18n::t(&language.get(), "openings.masters")}</option>
-                                </select>
-                            </div>
                             {explorer()}
                         }
                         .into_any()
@@ -510,7 +459,9 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                         .into_any()
                     }
                 }}
-            </section>
+            </div>
+                </Board>
+            </div>
             </div>
         </div>
     }

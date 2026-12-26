@@ -37,6 +37,7 @@ pub fn capabilities_of(id: &str) -> ModelCard {
     };
     ModelCard {
         id: id.to_string(),
+        knightlm_contract: None,
         context,
         vision,
         reasoning,
@@ -216,6 +217,15 @@ fn presets() -> Vec<ProviderPreset> {
 }
 
 pub fn preset(id: &str) -> Option<ProviderPreset> {
+    if id == "lamu" {
+        return Some(ProviderPreset {
+            id: "lamu",
+            kind: "lamu",
+            label: "LAMU".into(),
+            base_url: crate::lamu_runtime::base_url().ok()?,
+            key_ref: None,
+        });
+    }
     presets().into_iter().find(|preset| preset.id == id)
 }
 
@@ -328,6 +338,13 @@ pub fn provider_key(
 ) -> Result<Option<(String, SecretSource)>, ProbeError> {
     let unusable = |message| ProbeError::new(probe_code::KEY_UNUSABLE, message);
     validate_provider_key_ref(key_ref).map_err(unusable)?;
+    if key_ref.trim() == "RBC_LAMU_API_KEY"
+        && crate::lamu_runtime::base_url().as_deref().ok() != Some(base_url.trim_end_matches('/'))
+    {
+        return Err(unusable(
+            "The LAMU credential is restricted to this computer’s configured gateway.".into(),
+        ));
+    }
     let confirmed = crate::app_config::load(data_dir)
         .is_ok_and(|config| config.trusts(key_ref.trim(), &origin(base_url)));
     if !confirmed {
@@ -403,6 +420,7 @@ pub mod probe_code {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Probed {
     pub ids: Vec<String>,
+    pub contracts: std::collections::HashMap<String, u32>,
     pub knightlm: bool,
 }
 
@@ -431,9 +449,13 @@ pub fn probe_endpoint_models(
                 "the key reference names nothing set on this machine",
             ));
         }
+        None if crate::lamu_runtime::base_url().as_deref().ok() == Some(base_url) => {
+            crate::lamu_runtime::gateway_key()
+        }
         None => None,
     };
     let agent: ureq::Agent = crate::net::config(std::time::Duration::from_secs(4))
+        .max_redirects(0)
         .http_status_as_error(false)
         .build()
         .into();
@@ -490,9 +512,10 @@ pub fn probe_endpoint_models(
                 "the answer has no model list (expected data[] or models[])",
             )
         })?;
-    let knightlm = entries.iter().any(|entry| {
-        entry.get("owned_by").and_then(|owner| owner.as_str()) == Some(KNIGHTLM_OWNER)
-    });
+    let knightlm = !entries.is_empty()
+        && entries.iter().all(|entry| {
+            entry.get("owned_by").and_then(|owner| owner.as_str()) == Some(KNIGHTLM_OWNER)
+        });
     let ids: Vec<String> = entries
         .iter()
         .filter_map(|entry| {
@@ -513,7 +536,23 @@ pub fn probe_endpoint_models(
             format!("the endpoint answered but does not list the model `{model}`"),
         ));
     }
-    Ok(Probed { ids, knightlm })
+    let contracts = entries
+        .iter()
+        .filter_map(|entry| {
+            let version = entry.pointer("/capabilities/knightlm_contract")?;
+            // A malformed advertised version must never select the generic prompt.
+            let version = version
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(0);
+            Some((entry["id"].as_str()?.to_owned(), version))
+        })
+        .collect();
+    Ok(Probed {
+        ids,
+        contracts,
+        knightlm,
+    })
 }
 
 #[cfg(test)]

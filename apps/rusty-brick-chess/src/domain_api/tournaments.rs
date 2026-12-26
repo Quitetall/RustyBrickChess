@@ -193,6 +193,17 @@ pub async fn create_tournament(
         ));
     }
     let format = parse_format(&body.format, body.rounds, count)?;
+    if seats.iter().any(|seat| seat.provider == "uci") {
+        let settings = crate::api::effective(&state).await?;
+        for seat in seats.iter().filter(|seat| seat.provider == "uci") {
+            if !seat.model.starts_with("profile:") {
+                return Err(ApiError::BadRequest(
+                    "Choose a registered UCI profile".into(),
+                ));
+            }
+            crate::api::configured(&settings, &seat.model)?;
+        }
+    }
     let registered: Vec<String> = seats
         .iter()
         .filter_map(|seat| {
@@ -216,7 +227,16 @@ pub async fn create_tournament(
     let entrants: Vec<Entrant> = seats
         .into_iter()
         .zip(1..)
-        .map(|(seat, seed)| Entrant::seat(seat, seed))
+        .map(|(seat, seed)| {
+            let engine = seat.provider == "uci";
+            let mut entrant = Entrant::seat(seat, seed);
+            if engine {
+                // Engine games can score in the event but never in the model pool.
+                entrant.id = entrant.id.replacen("llm:uci:", "engine:", 1);
+                entrant.competitor = None;
+            }
+            entrant
+        })
         .collect();
     let name: String = body
         .name
@@ -355,6 +375,10 @@ fn seat_of(running: &Running, id: &str) -> Player {
         .find(|entrant| entrant.id == id)
         .and_then(|entrant| entrant.seat.clone());
     match seat {
+        Some(SeatRef { provider, model }) if provider == "uci" => Player::Engine {
+            engine: model,
+            elo: None,
+        },
         Some(SeatRef { provider, model }) => Player::Model { provider, model },
         None => legacy_seat(id),
     }
@@ -378,10 +402,13 @@ async fn open_match(
     if stored.is_some() {
         return Ok(stored);
     }
+    let white = seat_of(running, &pairing.white);
+    let black = seat_of(running, &pairing.black);
+    let rated = matches!(white, Player::Model { .. }) && matches!(black, Player::Model { .. });
     let game = Match::new(MatchConfig {
-        white: seat_of(running, &pairing.white),
-        black: seat_of(running, &pairing.black),
-        rated: true,
+        white,
+        black,
+        rated,
         ..MatchConfig::default()
     })?;
     let config = game.config().clone();
@@ -416,45 +443,102 @@ fn batch_games(running: &Running, batch: &[Pairing]) -> Vec<(Pairing, String)> {
         .collect()
 }
 
-/// Where each seat of a game between two models is asked for its moves.
+/// Resolve model connections once per game. Engine seats never connect to a provider.
+/// A stored tournament may reference an installed profile, never an executable.
 struct Seats {
     seats: WatchSeats,
-    white: (String, Option<String>),
-    black: (String, Option<String>),
-    white_served: bool,
-    black_served: bool,
+    white: Option<Connection>,
+    black: Option<Connection>,
+}
+
+struct Connection {
+    url: String,
+    key: Option<String>,
+    served: bool,
 }
 
 async fn seats_of(state: &AppState, game: &Match) -> Result<Seats, ApiError> {
+    use rbc_ai::protocol::ModelRef;
     let settings = crate::api::effective(state).await?;
-    let seats = rbc_ai::play::watch_seats(game.config())
-        .ok_or_else(|| ApiError::BadRequest("this match is not two models".into()))?;
-    let default = settings.model_url.as_deref();
+    let resolve = async |player: &Player| -> Result<(ModelRef, Option<Connection>), ApiError> {
+        match player {
+            Player::Engine { engine, .. } if engine.starts_with("profile:") => {
+                crate::api::configured(&settings, engine)?;
+                Ok((ModelRef::new("uci", engine.clone()), None))
+            }
+            Player::Model { provider, model } => {
+                let seat = ModelRef::new(provider.clone(), model.clone());
+                let (url, key) = seat_target(state, settings.model_url.as_deref(), &seat).await?;
+                let served = is_knightlm_provider(state, &seat).await;
+                Ok((seat, Some(Connection { url, key, served })))
+            }
+            _ => Err(ApiError::BadRequest("Unsupported tournament seat".into())),
+        }
+    };
+    let (white, w) = resolve(&game.config().white).await?;
+    let (black, b) = resolve(&game.config().black).await?;
     Ok(Seats {
-        white: seat_target(state, default, &seats.white).await?,
-        black: seat_target(state, default, &seats.black).await?,
-        white_served: is_knightlm_provider(state, &seats.white).await,
-        black_served: is_knightlm_provider(state, &seats.black).await,
-        seats,
+        seats: WatchSeats { white, black },
+        white: w,
+        black: b,
     })
 }
 
-/// One ply of `game`, which ends it when the side to move cannot move.
 async fn play_ply(
+    state: &AppState,
     seats: Arc<Seats>,
     mut game: Match,
     cancel: Cancellation,
 ) -> Result<(Match, ModelPly), ApiError> {
-    blocking(move || {
-        let ((url, key), seat, served) = if game.turn() == shakmaty::Color::White {
-            (&seats.white, &seats.seats.white, seats.white_served)
-        } else {
-            (&seats.black, &seats.seats.black, seats.black_served)
+    let white = game.turn() == shakmaty::Color::White;
+    let player = if white {
+        &game.config().white
+    } else {
+        &game.config().black
+    };
+    if let Player::Engine { engine, .. } = player {
+        if cancel.is_cancelled() {
+            return Err(ApiError::Conflict("Tournament paused".into()));
+        }
+        let fen = game.fen();
+        let mv = tokio::select! {
+        result=crate::api::engine_seat_move(crate::api::scheduler::Kind::Tournament,state,&fen,engine,None)=>result?,
+        _=async{while !cancel.is_cancelled(){tokio::time::sleep(std::time::Duration::from_millis(50)).await;}}=>return Err(ApiError::Conflict("Tournament paused".into())),
         };
-        let provider =
-            provider_for(url, seat, true, false, key.as_deref()).map_err(ApiError::BadRequest)?;
-        let ply = rbc_ai::play::model_ply(&mut game, &*provider, &seats.seats, served, &cancel)
-            .map_err(|failure| ApiError::BadRequest(failure.message))?;
+        if cancel.is_cancelled() {
+            return Err(ApiError::Conflict("Tournament paused".into()));
+        }
+        let played = game
+            .apply(&mv)
+            .map_err(|e| ApiError::Upstream(format!("engine move {mv}: {e}")))?;
+        return Ok((
+            game,
+            ModelPly {
+                step: Some(rbc_wire::WatchStep {
+                    mv: played,
+                    reasoning: None,
+                    attempts: 1,
+                    annotated: false,
+                }),
+                failure: None,
+                tokens: 0,
+            },
+        ));
+    }
+    blocking(move || {
+        let (connection, seat) = if white {
+            (&seats.white, &seats.seats.white)
+        } else {
+            (&seats.black, &seats.seats.black)
+        };
+        let conn = connection
+            .as_ref()
+            .ok_or_else(|| ApiError::BadRequest("Missing model connection".into()))?;
+        let provider = provider_for(&conn.url, seat, true, false, conn.key.as_deref())
+            .map_err(ApiError::BadRequest)?;
+        let ply =
+            rbc_ai::play::model_ply(&mut game, &*provider, &seats.seats, conn.served, &cancel)
+                .map_err(|failure| ApiError::BadRequest(failure.message))?;
         Ok((game, ply))
     })
     .await?
@@ -585,7 +669,7 @@ async fn step(
         let (state, cancel) = (state.clone(), cancel.clone());
         playing.spawn(async move {
             let ply = match seats_of(&state, &game).await {
-                Ok(seats) => play_ply(Arc::new(seats), game, cancel).await,
+                Ok(seats) => play_ply(&state, Arc::new(seats), game, cancel).await,
                 Err(error) => Err(error),
             };
             (index, ply)
@@ -876,7 +960,7 @@ async fn play_to_end(
         if cancel.is_cancelled() {
             return Ok(None);
         }
-        let (next, ply) = match play_ply(seats.clone(), game.clone(), cancel.clone()).await {
+        let (next, ply) = match play_ply(state, seats.clone(), game.clone(), cancel.clone()).await {
             Ok(played) => played,
             Err(_) if cancel.is_cancelled() => return Ok(None),
             Err(error) => return Err(error),

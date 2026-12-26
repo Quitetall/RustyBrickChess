@@ -16,7 +16,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "apps/rusty-brick-chess"
@@ -70,28 +70,18 @@ def serve_ready(proc, base):
 
 
 def cleanup_live_model(server_pid, port, receipt):
-    from urllib.request import Request
-
-    children = set()
-    for task in Path(f"/proc/{server_pid}/task").glob("*/children"):
-        try:
-            children.update(task.read_text().split())
-        except OSError:
-            continue
-    owned = False
-    for child in children:
-        try:
-            args = Path(f"/proc/{child}/cmdline").read_bytes().split(b"\0")
-            owned |= b"serve" in args and str(port).encode() in args
-        except OSError:
-            continue
+    try:
+        args = Path(f"/proc/{server_pid}/cmdline").read_bytes().split(b"\0")
+        owned = b"serve" in args and f"serve.url=http://127.0.0.1:{port}".encode() in args
+    except OSError:
+        owned = False
     result = {"owned_runtime": owned, "model_unloaded": None}
     if owned:
         base = f"http://127.0.0.1:{port}/v1"
         try:
             request = Request(
-                base + "/admin/models/unload",
-                data=json.dumps({"model": "knightlm-smolvlm-500m"}).encode(),
+                base + "/models/knightlm-smolvlm-500m/unload",
+                data=b"{}",
                 headers={"content-type": "application/json"},
             )
             try:
@@ -100,11 +90,11 @@ def cleanup_live_model(server_pid, port, receipt):
             except OSError:
                 # Already unloaded is acceptable; verify residency below.
                 pass
-            with urlopen(base + "/admin/vram", timeout=5) as response:
+            with urlopen(base + "/system", timeout=5) as response:
                 state = json.load(response)
             result["model_unloaded"] = not any(
                 row.get("model") == "knightlm-smolvlm-500m" and row.get("state") == "loaded"
-                for row in state.get("loaded", [])
+                for row in state["gpu"]["residents"]
             )
         except OSError as error:
             result["error"] = type(error).__name__
@@ -114,8 +104,7 @@ def cleanup_live_model(server_pid, port, receipt):
 def check_suite(suite, args, scratch, expected_assets):
     logs = args.evidence / suite.stem
     logs.mkdir()
-    app_port, provider_port, cdp_port, lamu_port = free_ports(4)
-    base = f"http://127.0.0.1:{app_port}/"
+    provider_port, cdp_port, lamu_port = free_ports(3)
     database = scratch / "check.db"
     env = dict(
         os.environ,
@@ -123,11 +112,10 @@ def check_suite(suite, args, scratch, expected_assets):
         RBC_DATA=str(scratch / "data"),
         RBC_DB=str(database),
         RBC_STATIC=str(args.static),
-        RBC_ADDR=f"127.0.0.1:{app_port}",
+        RBC_ADDR="127.0.0.1:0",
         RBC_LAMU_BIN="/usr/bin/false",
         RBC_LAMU_PORT=str(lamu_port),
         MODEL_URL=f"http://127.0.0.1:{provider_port}/v1/chat",
-        RBC_CDP_URL=base,
         RBC_CDP_PORT=str(cdp_port),
         RBC_CDP_PROVIDER_PORT=str(provider_port),
         RBC_CDP_EVIDENCE=str(logs),
@@ -136,9 +124,14 @@ def check_suite(suite, args, scratch, expected_assets):
         RBC_REPO=str(ROOT),
         MOCK_REASONING="controls the centre",
     )
+    env.pop("RBC_LAMU_API_KEY", None)
+    if args.runtime:
+        env["RBC_MODEL_CODE"] = str(args.runtime)
+        env["RBC_REPO"] = str(args.runtime)
     if (
         suite.stem
         in {
+            "cdp_chess_core",
             "cdp_engine_preview",
             "cdp_game_report",
             "cdp_home_you",
@@ -146,8 +139,11 @@ def check_suite(suite, args, scratch, expected_assets):
             "cdp_puzzles_v2",
             "cdp_review_ai",
             "cdp_review",
+            "cdp_screens",
+            "cdp_study_layout",
             "cdp_sparring",
             "cdp_engine_match",
+            "cdp_custom_game",
             "cdp_analysis_engine_play",
             "cdp_engine_settings",
         }
@@ -169,7 +165,10 @@ def check_suite(suite, args, scratch, expected_assets):
         if not runtime:
             raise RuntimeError("LAMU is not installed")
         env["RBC_LAMU_BIN"] = runtime
-    no_provider = suite.stem == "cdp_ai_i18n_a11y"
+        env.pop("LAMU_NO_PRELOAD", None)
+        env.pop("LAMU_API_TOKEN", None)
+        env.pop("RBC_LAMU_API_KEY", None)
+    no_provider = suite.stem in {"cdp_ai_i18n_a11y", "cdp_chess_core"} or os.environ.get("RBC_CDP_NO_AI") == "1"
     if no_provider:
         env.pop("MODEL_URL", None)
     with ExitStack() as stack:
@@ -181,17 +180,86 @@ def check_suite(suite, args, scratch, expected_assets):
                 env,
             )
         server = start(stack, [args.server], logs / "server.log", env)
+        # Port zero lets the kernel reserve the listener until this server exits.
+        deadline = time.monotonic() + float(env.get("RBC_CDP_HEALTH_TIMEOUT", "120"))
+        while True:
+            banner = (logs / "server.log").read_text(errors="replace")
+            bound = re.search(r"^RustyBrickChess on (http://127\.0\.0\.1:\d+) ", banner, re.MULTILINE)
+            if bound:
+                break
+            if server.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("server did not announce its owned listener")
+            time.sleep(0.05)
+        base = bound.group(1) + "/"
+        env["RBC_CDP_URL"] = base
         serve_ready(server, base)
         if suite.stem == "live_model_controls":
-            stack.callback(cleanup_live_model, server.pid, lamu_port, logs / "runtime-cleanup.json")
+            # Start a private gateway before the UI scans for responsive providers.
+            # Keep all runtime state in this fixture and use the installed model registry read-only.
+            registry = Path(os.environ.get("RBC_TEST_LAMU_REGISTRY", Path.home() / ".local/share/lamu/models.yaml"))
+            if not registry.is_file():
+                raise RuntimeError("Set RBC_TEST_LAMU_REGISTRY to a registry containing KnightLM")
+            private_registry = scratch / "models.yaml"
+            shutil.copyfile(registry, private_registry)
+            private = dict(
+                env,
+                XDG_DATA_HOME=str(scratch / "local"),
+                XDG_CONFIG_HOME=str(scratch / "config"),
+                XDG_CACHE_HOME=str(scratch / "cache"),
+                XDG_STATE_HOME=str(scratch / "state"),
+            )
+            gateway = start(
+                stack,
+                [
+                    runtime,
+                    "serve",
+                    "start",
+                    "--set",
+                    f"serve.url=http://127.0.0.1:{lamu_port}",
+                    "--set",
+                    f"paths.registry={private_registry}",
+                    "--set",
+                    "serve.preload_default=false",
+                ],
+                logs / "lamu.log",
+                private,
+            )
+            deadline = time.monotonic() + 30
+            while True:
+                if gateway.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("private LAMU gateway failed to start")
+                try:
+                    with urlopen(f"http://127.0.0.1:{lamu_port}/v1/models", timeout=2) as response:
+                        catalog = json.load(response)
+                    if not any(m.get("id") == "knightlm-smolvlm-500m" for m in catalog["data"]):
+                        raise RuntimeError("KnightLM missing from the private LAMU catalog")
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            stack.callback(cleanup_live_model, gateway.pid, lamu_port, logs / "runtime-cleanup.json")
         receipt = {}
-        for asset in ASSETS:
+        for asset in expected_assets:
             with urlopen(base + ("" if asset == "index.html" else asset), timeout=5) as response:
                 served = response.read()
             receipt[asset] = hashlib.sha256(served).hexdigest()
             if receipt[asset] != expected_assets[asset]:
                 raise RuntimeError(f"served asset differs from run build: {asset}")
         (logs / "assets.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        if suite.stem == "mcp":
+            seed = Request(
+                base + "api/workspaces",
+                data=b'{"title":"MCP scratch","kind":"analysis"}',
+                headers={"Content-Type": "application/json"},
+            )
+            with urlopen(seed, timeout=10) as response:
+                json.load(response)["id"]
+            env["RBC_URL"] = base.rstrip("/")
+            for transport in ("stdio", "http"):
+                client = APP / f"tests/mcp/mcp_{transport}_client.js"
+                if start(stack, ["node", client], logs / f"{transport}.log", env).wait(timeout=120):
+                    raise RuntimeError(f"MCP {transport} client failed")
+            print("PASS mcp: MCP_SUITE_PASS", flush=True)
+            return
         if suite.stem in {"cdp_session", "cdp_workspace_restore"}:
             with sqlite3.connect(database) as db:
                 db.execute("INSERT INTO legacy_sessions (client, payload, updated) VALUES ('check-legacy','{}',1)")
@@ -226,7 +294,7 @@ def check_suite(suite, args, scratch, expected_assets):
                 )
         test = start(stack, ["node", suite], logs / "test.log", env)
         status = test.wait(
-            timeout=240 if suite.stem in {"cdp_vision_editor", "live_model_controls", "live_online_accounts"} else 120
+            timeout=240 if suite.stem in {"live_vision_editor", "live_model_controls", "live_online_accounts"} else 120
         )
         output = (logs / "test.log").read_text(errors="replace")
         markers = re.findall(r"\b[A-Z0-9_]+_(?:PASS|FAIL)\b", output)
@@ -238,24 +306,50 @@ def check_suite(suite, args, scratch, expected_assets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--runtime", type=Path, help="test the packaged model runtime without source fallback")
     parser.add_argument("--static", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True, help="new evidence directory")
     parser.add_argument("suites", nargs="*", help="CDP filename stems, defaults to all")
     args = parser.parse_args()
+
+    # Let ExitStack reap each owned group on timeout or termination.
+    def terminate(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, terminate)
     args.server = args.server.resolve()
     args.static = args.static.resolve()
     args.evidence = args.evidence.resolve()
     available = {p.stem: p for p in sorted(CDP.glob("cdp_*.js"))}
     available.update({p.stem: p for p in sorted(CDP.glob("live_*.js"))})
+    available["mcp"] = Path("mcp")
     names = args.suites or [name for name in available if name.startswith("cdp_")]
     if len(names) != len(set(names)) or set(names) - available.keys():
-        parser.error("suite names must be unique existing cdp_* filename stems")
+        parser.error("choose unique cdp_* or live_* suite stems, or mcp")
     args.evidence.mkdir(parents=True)
     failures = 0
-    with TemporaryDirectory(prefix="knightlm-cdp-run-", dir="/mnt/4tb/tmp") as scratch:
+    with TemporaryDirectory(prefix="rbc-") as scratch:
         run = Path(scratch)
+        if args.runtime:
+            runtime = args.runtime.resolve()
+            for entry in (
+                "model/serve/server.py",
+                "model/serve/fake_server.py",
+                "model/serve/requirements.txt",
+                "crates/contract/schemas/model_tools.json",
+            ):
+                if not (runtime / entry).is_file():
+                    parser.error(f"missing packaged runtime resource: {entry}")
+            args.runtime = run / "model-runtime"
+            shutil.copytree(runtime, args.runtime)
         scripts = run / "cdp"
         shutil.copytree(CDP, scripts)
+        if "cdp_play_ai" in names:
+            subprocess.run(
+                [os.environ.get("RBC_KNIGHTLM_PYTHON", "python3"), "-c", "import fastapi, uvicorn"],
+                check=True,
+                timeout=15,
+            )
         static = run / "public"
         shutil.copytree(args.static, static)
         args.static = static
@@ -264,12 +358,27 @@ def main():
         args.server = server
         with server.open("rb") as binary:
             server_sha256 = hashlib.file_digest(binary, "sha256").hexdigest()
-        assets = {asset: hashlib.sha256((static / asset).read_bytes()).hexdigest() for asset in ASSETS}
+        assets = {
+            asset: hashlib.sha256((static / asset).read_bytes()).hexdigest()
+            for asset in (() if names == ["mcp"] else ASSETS)
+        }
         (args.evidence / "run.json").write_text(
             json.dumps(
                 {
                     "server_sha256": server_sha256,
+                    "runtime": {
+                        str(p.relative_to(args.runtime)): hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in sorted(args.runtime.rglob("*"))
+                        if p.is_file()
+                    }
+                    if args.runtime
+                    else None,
                     "assets": assets,
+                    "resources": {
+                        str(path.relative_to(static)): hashlib.sha256(path.read_bytes()).hexdigest()
+                        for path in sorted(static.rglob("*"))
+                        if path.is_file()
+                    },
                     "suites": names,
                     "scripts": {
                         path.name: hashlib.sha256(path.read_bytes()).hexdigest()

@@ -7,8 +7,15 @@ withBrowser(async (ctx) => {
   const { evaluate, click, clickText, destination, view, open } = ctx;
   const { text, status, game, openSetup, chooseWatch, start } = playHelpers(ctx);
   // "Two models" seats a model on each side; each side's reasoning has its own toggle.
-  const openWatch = async (white, black, { blackReasoning = true } = {}) => {
-    await openSetup();
+  const openWatch = async (white, black, { blackReasoning = true, viaEngines = false } = {}) => {
+    if (viaEngines) {
+      await open("workbench", "engines");
+      await click(".engine-watch");
+      await view("play");
+      await waitFor(() => evaluate('!!document.querySelector("[data-opponent=watch][aria-checked=true]")'), "Workbench did not open Custom");
+    } else {
+      await openSetup();
+    }
     await chooseWatch(white, black);
     if (await evaluate('document.querySelector(".play-reasoning-black").checked') !== blackReasoning) {
       await click(".play-reasoning-black");
@@ -49,12 +56,13 @@ withBrowser(async (ctx) => {
   await waitFor(async () => (await reasoning())?.includes("controls the centre"), "Black's reasoning for ply 2 is not shown");
   if (!await evaluate('document.querySelector(\'[data-match-ply="2"]\').classList.contains("noted")')) throw new Error("a ply with reasoning is not marked");
   await click(".match-reset");
+  await click(".confirm-action");
   await waitFor(async () => await count() === 0, "reset did not return to the start");
 
   // The other route in, with Black's reasoning off: only White's plies are annotated.
   await destination("home");
   await view("home");
-  const second = await openWatch("default", "default", { blackReasoning: false });
+  const second = await openWatch("default", "default", { blackReasoning: false, viaEngines: true });
   if (first === second) throw new Error("second route did not create a new watch match");
   await click(".match-step");
   await waitFor(async () => await count() === 1, "first ply missing");

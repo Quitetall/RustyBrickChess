@@ -107,6 +107,8 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                 }}
                             </span>
                         </div>
+                        <details class="chapter-manage">
+                            <summary>{move ||t("study.details")}</summary>
                         {super::lifecycle::bar(page, study_id.clone(), published)}
                         <div class="chapter-actions">
                             <input
@@ -150,6 +152,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             </button>
                         </div>
                         {position::field(page, new_chapter_fen, frozen)}
+                        </details>
+                        <input class="chapter-filter" type="search" placeholder=move ||t("study.filter") aria-label=move ||t("study.filter")
+                            prop:value=move ||page.filter.get() on:input=move |e|page.filter.set(event_target_value(&e)) />
                         <ul class="chapter-rows">
                             {move || {
                                 let list = chapters.get();
@@ -158,16 +163,24 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     let id = chapter.id.clone();
                                     let id_dup = chapter.id.clone();
                                     let id_del = chapter.id.clone();
+                                    let search=chapter.title.to_lowercase();
                                     let title = chapter.title.clone();
                                     let study_for_actions = study_id.clone();
                                     let selected = move || active_chapter.get().as_deref() == Some(id.as_str());
                                     view! {
                                         <li
                                             class="chapter-row"
+                                            hidden=move ||!search.contains(&page.filter.get().trim().to_lowercase())
+                                            tabindex="0" on:keydown=move |event|{
+                                                use wasm_bindgen::JsCast;
+                                                if event.key()=="Enter" && event.target()==event.current_target()
+                                                    && let Some(el)=event.current_target().and_then(|v|v.dyn_into::<web_sys::HtmlElement>().ok()){el.click()}
+                                            }
                                             class:selected=selected
                                             on:click={
                                                 let id = chapter.id.clone();
                                                 move |_| {
+                                                    if page.narrow.get_untracked(){page.split.left.set(false);}
                                                     active_chapter.set(Some(id.clone()));
                                                     let found = chapters
                                                         .with_untracked(|list| list.iter().find(|c| c.id == id).cloned());

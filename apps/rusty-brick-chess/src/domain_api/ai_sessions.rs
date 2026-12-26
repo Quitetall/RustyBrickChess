@@ -350,6 +350,7 @@ async fn run_ai_turn(
     let cancel_for_turn = cancel.clone();
     let steering_for_turn = steering.clone();
     let steer_stored = stored.clone();
+    let scheduler = state.scheduler.clone();
     let outcome = tokio::task::spawn_blocking(
         move || -> Result<(rbc_ai::agent::AgentOutcome, Vec<rbc_db::AiTurn>), String> {
             // Read with the turn, off the async workers: it loads the transcript.
@@ -373,7 +374,7 @@ async fn run_ai_turn(
             };
             // Started only when a tool analyses, in an engine slot, with the
             // person's engine options: a turn that never asks holds none.
-            let engine = crate::ai_host::SlotEngine::new(Ok(settings));
+            let engine = crate::ai_host::SlotEngine::new(Ok(settings), scheduler);
             let mut host = crate::ai_host::SessionHost::new(
                 &db_for_turn,
                 "assistant",

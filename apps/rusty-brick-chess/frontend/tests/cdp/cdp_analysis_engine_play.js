@@ -12,6 +12,7 @@ withBrowser(async ({ command, evaluate, click, setField, view, clickSquare, watc
   const newAnalysis = async () => {
     await setField(".ws-new", "analysis", "change");
     await view("analysis");
+    await waitFor(() => evaluate('!!document.querySelector(\'[data-analysis-view="detailed"]\')'), "analysis controls did not mount");
     await click('[data-analysis-view="detailed"]');
   };
   const board = ".recorded-board";

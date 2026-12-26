@@ -41,10 +41,13 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(() => evaluate('document.activeElement.dataset.square === "e4"'), "move lost keyboard focus");
   const tree = await command("Accessibility.getFullAXTree");
   assert.ok(tree.nodes.some(node => node.role?.value === "button" && node.name?.value?.includes("e4") && node.name.value.includes("pawn")), "board square missing from accessibility tree");
+  await click(".recorded-board .position-menu > summary");
   await setField(".recorded-board .load input", "7k/P7/8/8/8/8/8/7K w - - 0 1");
   await click(".recorded-board .load button");
+  await waitFor(() => evaluate('document.querySelector(".recorded-board .fen-line code")?.textContent.startsWith("7k/P7")'), "promotion fixture not loaded");
   await focus("a7");
   await key("Enter");
+  await waitFor(() => evaluate('document.activeElement.matches(".recorded-board [data-square=a7].selected")'), "promotion pawn did not receive selection and focus");
   await focus("a8");
   await key("Enter");
   await waitFor(() => evaluate('document.activeElement.classList.contains("promo-btn")'), "promotion did not receive focus");
@@ -72,6 +75,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(()=>evaluate('document.activeElement.classList.contains("ws-name") && document.activeElement.textContent === "Keyboard workspace"'),"workspace rename did not restore focus");
   await destination("settings");
   await view("settings");
+  await activate(".manage-engines"); await view("engines");
   await setField('input[placeholder="Engine name"]',"Keyboard fixture");
   await setField('input[placeholder="/path/to/engine"]',"/fixture-missing-engine");
   await clickText(".settings-form button","Add engine");
@@ -82,6 +86,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(()=>evaluate('!document.querySelector(".engine-dialog") && !!document.activeElement.closest(".engine-row")'),"engine dialog did not close and restore focus");
 
   // Keys rebound in Settings hold on every board, not only Analysis.
+  await destination("settings");await view("settings");
   const flipKey = ".keybinds label:nth-child(5) input";
   await setField(flipKey, "x", "change");
   await open("train", "openings");

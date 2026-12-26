@@ -5,6 +5,7 @@ use rbc_ai::reads::{Engine, EngineLine};
 /// slot and quits it before the slot goes back, so no slot is held while the
 /// model writes its next reply.
 struct SlotEngine {
+    scheduler: crate::api::scheduler::Scheduler,
     /// The engine and its options, or why there is none for this position.
     setup: Result<(String, knightlm_engine::EngineOptions), String>,
     name: std::cell::RefCell<String>,
@@ -14,11 +15,15 @@ impl Engine for SlotEngine {
     fn analyse(&self, fen: &str, depth: u32) -> Result<EngineLine, String> {
         let (path, options) = self.setup.as_ref().map_err(Clone::clone)?;
         // A dock turn runs on a blocking thread, where waiting for a slot is allowed.
-        let _slot = tokio::runtime::Handle::current()
-            .block_on(ENGINES.acquire())
+        let mut options = options.clone();
+        let slot = tokio::runtime::Handle::current()
+            .block_on(
+                self.scheduler
+                    .admit(crate::api::scheduler::Kind::Tool, &mut options),
+            )
             .map_err(|e| e.to_string())?;
         // Started after the slot is taken, so it has quit before the slot is free.
-        let engine = crate::ai_host::LocalEngine::spawn(path, options.clone())
+        let engine = crate::ai_host::LocalEngine::spawn(path, options, slot.cancel.clone())
             .map_err(|e| format!("the engine could not start: {e:#}"))?;
         *self.name.borrow_mut() = engine.fingerprint();
         engine.analyse(fen, depth)
@@ -45,6 +50,7 @@ pub async fn chat(
         .unwrap_or_else(|| knightlm_core::state::START_FEN.to_owned());
     let depth = body.depth.unwrap_or(settings.depth).clamp(1, 30);
     let engine = SlotEngine {
+        scheduler: state.scheduler.clone(),
         setup: engine_for(&settings, &fen, "standard", None).map_err(|error| match error {
             ApiError::BadRequest(message) => message,
             ApiError::Unavailable(message) => message.to_owned(),

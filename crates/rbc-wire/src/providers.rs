@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ModelCard {
     pub id: String,
+    /// Explicitly advertised by this model on a multi-model gateway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knightlm_contract: Option<u32>,
     #[serde(default)]
     pub context: Option<u32>,
     /// Whether the model accepts images. Derived from the id when the endpoint

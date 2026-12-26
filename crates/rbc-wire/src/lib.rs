@@ -14,6 +14,7 @@ mod accounts;
 mod ai;
 mod analysis;
 mod assets;
+pub mod backlog;
 mod boards;
 mod compare;
 mod context;
@@ -23,6 +24,7 @@ mod play;
 mod providers;
 mod review;
 mod runtime;
+pub mod scheduler;
 mod settings;
 mod studies;
 mod tournaments;
@@ -57,10 +59,10 @@ pub use compare::{
 pub use context::{ContextDiff, ContextSection, ContextSummary, SectionChange};
 pub use dock::{Arrow, Circle, ClientAction, DEFAULT_COLOR, DockChat, DockReply};
 pub use games::{
-    AddTreeMove, Annotation, Collection, Continuation, DatabaseInfo, EvalRow, EventRow, Explorer,
-    Game, GameQuery, GameTags, GamesImported, Named, NewAnnotation, OnlineImport, OnlineImported,
-    OpeningQuery, PgnText, PlayerRow, PositionQuery, Profile, ProfileQuery, QueryResponse, Stats,
-    TreeMoveAdded, TreePath, TruncateMoves,
+    AddEngineLine, AddTreeMove, Annotation, Collection, Continuation, DatabaseInfo, EvalRow,
+    EventRow, Explorer, Game, GameQuery, GameTags, GamesImported, Named, NewAnnotation,
+    OnlineImport, OnlineImported, OpeningQuery, PgnText, PlayerRow, PositionQuery, Profile,
+    ProfileQuery, QueryResponse, Stats, TreeMoveAdded, TreePath, TruncateMoves,
 };
 pub use play::{
     CHESS960_RULESET, ChatEntry, ClockState, CoachTools, CreateMatch, ENGINE_ELO_MAX,
@@ -79,8 +81,8 @@ pub use providers::{
 pub use review::{AnalyzedMove, GameReport, LabelCounts, MoveLabel, ReportQuery, ReportReply};
 pub use runtime::{BaseModel, Code, Phase, PythonInfo, RuntimeMode, RuntimeStatus};
 pub use settings::{
-    EngineEntry, SaveSession, SessionNotice, SessionQuery, Settings, SettingsInput, StoredSession,
-    UI_LOOKS,
+    EngineEntry, EngineProfile, SaveSession, SessionNotice, SessionQuery, Settings, SettingsInput,
+    StoredSession, UI_LOOKS, valid_registry,
 };
 pub use studies::{
     BranchStudy, Chapter, CreateChapter, CreateStudy, DEFAULT_READER, ImportStudyPgn, LockStudy,

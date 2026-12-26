@@ -30,7 +30,7 @@ pub fn new_tab(ctx: AppState) -> impl IntoView {
         (WorkspaceKind::Puzzles, "nav.puzzles", "newtab.puzzles_sub"),
     ];
     view! {
-        <section class="newtab" aria-labelledby="newtab-h">
+        <section class="newtab" data-layout="hub" aria-labelledby="newtab-h">
             <h1 id="newtab-h">{move || tr("ws.new_tab")}</h1>
             <p class="newtab-lede">{move || tr("newtab.lede")}</p>
             <div class="newtab-cards">

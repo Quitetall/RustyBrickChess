@@ -161,8 +161,12 @@ pub(crate) struct LocalEngine {
 
 impl LocalEngine {
     /// Start an engine at `path`.
-    pub fn spawn(path: &str, options: knightlm_engine::EngineOptions) -> anyhow::Result<Self> {
-        let engine = knightlm_engine::Engine::spawn_with(path, 60, options)?;
+    pub fn spawn(
+        path: &str,
+        options: knightlm_engine::EngineOptions,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> anyhow::Result<Self> {
+        let engine = knightlm_engine::Engine::spawn_cancellable(path, 60, options, cancel)?;
         let label = engine.name().trim().to_string();
         Ok(Self {
             engine: std::sync::Mutex::new(engine),
@@ -198,15 +202,20 @@ impl Engine for LocalEngine {
 /// engine slots and quit before the slot is given back, so an agent that
 /// analyses now and then holds no engine in between.
 pub(crate) struct SlotEngine {
+    scheduler: crate::api::scheduler::Scheduler,
     /// The settings in force, or why they could not be read.
     settings: Result<rbc_wire::Settings, String>,
     name: std::cell::RefCell<String>,
 }
 
 impl SlotEngine {
-    pub fn new(settings: Result<rbc_wire::Settings, String>) -> Self {
+    pub fn new(
+        settings: Result<rbc_wire::Settings, String>,
+        scheduler: crate::api::scheduler::Scheduler,
+    ) -> Self {
         Self {
             settings,
+            scheduler,
             name: Default::default(),
         }
     }
@@ -223,10 +232,14 @@ impl Engine for SlotEngine {
             },
         )?;
         // Called on a blocking thread, where waiting for a slot is allowed.
-        let _slot = tokio::runtime::Handle::current()
-            .block_on(crate::api::ENGINES.acquire())
+        let mut options = options;
+        let slot = tokio::runtime::Handle::current()
+            .block_on(
+                self.scheduler
+                    .admit(crate::api::scheduler::Kind::Tool, &mut options),
+            )
             .map_err(|error| error.to_string())?;
-        let engine = LocalEngine::spawn(&path, options)
+        let engine = LocalEngine::spawn(&path, options, slot.cancel.clone())
             .map_err(|error| format!("the engine could not start: {error:#}"))?;
         *self.name.borrow_mut() = engine.fingerprint();
         engine.analyse(fen, depth)

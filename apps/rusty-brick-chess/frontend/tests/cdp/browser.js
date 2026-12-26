@@ -56,7 +56,7 @@ async function withServer(env, test) {
 async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "rbc-cdp-"));
   const browser = spawn("google-chrome", [
-    "--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=0",
+    "--headless=new", "--mute-audio", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=0",
     "--remote-allow-origins=*", `--window-size=${width},${height}`, "--user-data-dir=" + profile, url,
   ], { stdio: "ignore" });
   let ws;
@@ -132,12 +132,21 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       () => evaluate(`document.querySelector("main")?.dataset.view === ${JSON.stringify(name)}`),
       "view did not open: " + name,
     );
-    const destination = name => click(`[data-destination="${name}"]`);
+    const destination = async name => {
+      // A restored workspace can replace the initial view. Drive the same
+      // interactive shell a user can click, including after a navigation.
+      await waitFor(() => evaluate('!!document.querySelector(".app:not([inert]) main")'), "workspace restoration did not settle");
+      await click(`[data-destination="${name}"]`);
+    };
     // A view through its hub, the way a person gets there.
     const open = async (group, name) => {
       await destination(group);
       await waitFor(() => evaluate(`!!document.querySelector('[data-open-view="${name}"]')`), "no way to open " + name);
-      await click(`[data-open-view="${name}"]`);
+      if(name==="assistant" && await evaluate('document.querySelector("[data-open-view=assistant]").hidden')){
+        await destination("settings");
+        await view("settings");
+        await click('[data-screen-link="assistant"]');
+      } else await click(`[data-open-view="${name}"]`);
       await view(name);
     };
     const squareCenter = async (scope, name) => {
@@ -251,7 +260,8 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       const exited = once(browser, "exit");
       if (browser.kill()) await exited;
     }
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome helpers may finish a profile write after the parent exits.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 

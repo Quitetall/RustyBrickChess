@@ -40,14 +40,27 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     // The board back at the puzzle's start, for a new try.
     let restart = move |fen: &str, sans: &[String], has_setup: bool| {
         let start = usize::from(has_setup);
+        ctx.training.touch(super::trainer::Exercise::Puzzle);
         puzzle_step.set(start);
         puzzle_state.set(PuzzleState::Waiting);
         puzzle_recorded.set(false);
         puzzle_delta.set(None);
         puzzle_pgn.set(line_pgn(fen, &sans[..start.min(sans.len())], "standard"));
     };
+    let begin = move |p: api::Puzzle| {
+        let ucis: Vec<String> = p.moves.split_whitespace().map(str::to_owned).collect();
+        let sans: Vec<String> = p.moves_san.split_whitespace().map(str::to_owned).collect();
+        // With a setup move first, you answer it, so you play the other side.
+        let has_setup = ucis.len() > 1;
+        puzzle_orientation.set(side(white_to_move(&p.fen) != has_setup).into());
+        puzzle_solution.set(ucis);
+        puzzle_san.set(sans.clone());
+        restart(&p.fen, &sans, has_setup);
+        show_solution.set(false);
+        puzzle.set(Some(p));
+    };
     let puzzle_load = Latest::new();
-    let load = move |_| {
+    let load = move || {
         let theme = puzzle_theme.get_untracked();
         let theme = if theme.is_empty() { None } else { Some(theme) };
         let rating = puzzle_rating.get_untracked();
@@ -58,19 +71,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 return;
             }
             match result {
-                Ok(Some(p)) => {
-                    let ucis: Vec<String> = p.moves.split_whitespace().map(str::to_owned).collect();
-                    let sans: Vec<String> =
-                        p.moves_san.split_whitespace().map(str::to_owned).collect();
-                    // With a setup move first, you answer it, so you play the other side.
-                    let has_setup = ucis.len() > 1;
-                    puzzle_orientation.set(side(white_to_move(&p.fen) != has_setup).into());
-                    puzzle_solution.set(ucis);
-                    puzzle_san.set(sans.clone());
-                    restart(&p.fen, &sans, has_setup);
-                    show_solution.set(false);
-                    puzzle.set(Some(p));
-                }
+                Ok(Some(p)) => begin(p),
                 Ok(None) => status.set(i18n::t(&language.get(), "status.m15").into()),
                 Err(e) => status.set(e),
             }
@@ -91,9 +92,14 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
             return;
         }
         puzzle_recorded.set(true);
+        let epoch = ctx.settings.database_epoch.get_untracked();
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
-            match api::puzzle_attempt(&id, solved).await {
+            let answer = api::puzzle_attempt(&id, solved).await;
+            if epoch != ctx.settings.database_epoch.get_untracked() {
+                return;
+            }
+            match answer {
                 Ok((before, after)) => {
                     // The before/after line belongs to this try only; the
                     // rating is yours and always moves.
@@ -103,7 +109,9 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                         puzzle_delta.set(Some((before, after)));
                     }
                     puzzle_rating.set(after);
-                    if let Ok(list) = api::puzzle_attempts(8).await {
+                    if let Ok(list) = api::puzzle_attempts(8).await
+                        && epoch == ctx.settings.database_epoch.get_untracked()
+                    {
                         attempts.set(list);
                     }
                 }
@@ -116,6 +124,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
         let Some(p) = puzzle.get_untracked() else {
             return;
         };
+        ctx.training.touch(super::trainer::Exercise::Puzzle);
         let solution = puzzle_solution.get_untracked();
         let step = puzzle_step.get_untracked();
         if step >= solution.len() {
@@ -187,7 +196,12 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     // Solved in a row, from the newest attempt back.
     let streak = move || attempts.with(|list| list.iter().take_while(|a| a.solved).count());
     let mine = Mine::new(ctx, tasks);
-    let source = RwSignal::new(None::<&'static str>);
+    let source = RwSignal::new(ctx.training.puzzle_source.get_untracked());
+    ctx.training.puzzle_source.set(None);
+    if let Some(p) = ctx.training.start_puzzle.get_untracked() {
+        ctx.training.start_puzzle.set(None);
+        begin(p);
+    }
     // Open on your own mistakes when there are any left, else the library;
     // chosen once, so solving the last one does not move you.
     Effect::new(move |_| {
@@ -200,11 +214,35 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
             source.set(Some(start));
         }
     });
+    let import_csv = ctx.training.import_csv.get_untracked();
+    ctx.training.import_csv.set(false);
     let shown = move || source.get().unwrap_or("library");
+    let exercise_index = view! {
+        {move || if shown()=="mine"{
+            view!{
+                <h2>{i18n::t(&language.get(),"train.mine")}</h2>
+                <p>{i18n::tf(&language.get(),"puzzles.mine_left",&[("n",mine.left.with(Vec::len).to_string())])}</p>
+                {mine.left.get().into_iter().map(|m|{
+                    let label=format!("{} · {}",m.opponent,played(&m));
+                    view!{<button on:click=move |_|mine.start(m.clone())>{label}</button>}
+                }).collect_view()}
+            }.into_any()
+        }else{
+            view!{
+                <h2>{i18n::t(&language.get(),"puzzles.recent")}</h2>
+                {attempts.get().into_iter().map(|a|view!{
+                    <div class="attempt-row" data-solved=a.solved.to_string()>
+                        <b>{if a.solved{"✓"}else{"×"}}</b>{a.puzzle_id}<span>{format!("{:+}",a.rating_after-a.rating_before)}</span>
+                    </div>
+                }).collect_view()}
+                <p>{i18n::t(&language.get(),"puzzles.start")}</p>
+            }.into_any()
+        }}
+    };
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
     view! {
-        <section class="analysis puzzles-page" data-puzzle-source=shown>
-            <div class="board-pane">
+        <section class="analysis puzzles-page" data-layout="board" data-puzzle-source=shown>
+            {super::trainer::session(ctx,move || Some(if shown()=="mine" { super::trainer::Exercise::Mistake } else { super::trainer::Exercise::Puzzle }), "engine-pane puzzle-pane",exercise_index,view!{
                 <div class="puzzle-board" hidden=move || shown() != "library">
                 <Board
                     pgn=puzzle_pgn
@@ -228,8 +266,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 <div class="puzzle-board" hidden=move || shown() != "mine">
                     {mine.board()}
                 </div>
-            </div>
-            <aside class="engine-pane puzzle-pane">
+            },view!{
                 <div class="an-tabs" role="tablist" aria-label=move || tr("nav.puzzles")>
                     <button type="button" role="tab" class="an-tab" data-puzzle-tab="mine"
                         aria-selected=move || if shown() == "mine" { "true" } else { "false" }
@@ -272,7 +309,9 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                                         ("id", p.id.clone()),
                                         ("rating", p.rating.to_string()),
                                     ])}</div>
-                                    <div class="muted puzzle-themes">{themes}</div>
+                                    <h3 class="exercise-question">{move ||tr("train.tactics")}</h3>
+                                    <progress class="exercise-progress" max=move ||puzzle_solution.with(Vec::len).max(1) value=move ||puzzle_step.get()></progress>
+                                    <div class="muted puzzle-themes" hidden=move ||!show_solution.get() && matches!(puzzle_state.get(),PuzzleState::Waiting|PuzzleState::Correct)>{themes}</div>
                                     {move || {
                                         let msg = feedback();
                                         (!msg.is_empty()).then(|| view! {
@@ -336,7 +375,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                         on:input=on_number_input(puzzle_rating)
                         on:change=on_number_commit(puzzle_rating, 400, 3000)
                     />
-                    <button class="primary" on:click=load>{move || tr("puzzles.next")}</button>
+                    <button class="primary" on:click=move |_| load()>{move || tr("puzzles.next")}</button>
                 </div>
                 <div class="puzzle-stats">
                     <div><b>{move || puzzle_rating.get()}</b><span>{move || tr("puzzles.your_rating")}</span></div>
@@ -365,7 +404,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                         .collect_view()
                 }}
                 </ul>
-                <details class="puzzle-import">
+                <details class="puzzle-import" open=import_csv>
                 <summary>{move || tr("puzzles.import")}</summary>
                 <textarea
                     class="import-csv"
@@ -394,7 +433,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                 }>{move || tr("puzzles.import_csv")}</button>
                 </details>
                 </div>
-            </aside>
+            })}
         </section>
     }
     .into_any()
@@ -425,10 +464,22 @@ impl Mine {
             hint: RwSignal::new(false),
         };
         fetch_you(ctx, tasks, you);
-        // The first unsolved one, once they arrive.
+        // A review drill may be from either side of an unlinked library game.
+        if let Some((exercise, variant)) = ctx.training.review_drill.get_untracked() {
+            ctx.training.review_drill.set(None);
+            mine.solver.start_variant(exercise, variant);
+        }
+        // Resolve the Home selection against the current player's unsolved list.
+        let requested = ctx.training.mistake.get_untracked();
+        ctx.training.mistake.set(None);
         Effect::new(move |_| {
             if mine.solver.current.with_untracked(Option::is_none)
-                && let Some(first) = left.with(|l| l.first().cloned())
+                && let Some(first) = left.with(|l| {
+                    l.iter()
+                        .find(|m| Some((m.game_id, m.ply)) == requested)
+                        .or_else(|| l.first())
+                        .cloned()
+                })
             {
                 mine.start(first);
             }
@@ -476,12 +527,12 @@ impl Mine {
                 resize_key="puzzles"
                 load_fen=Signal::derive(move || {
                     let fen = solver.load.get();
-                    (!fen.is_empty()).then(|| (fen, "standard".to_owned()))
+                    (!fen.is_empty()).then(|| (fen,solver.variant.get()))
                 })
                 orientation=Signal::derive(move || {
                     solver.current.with(|m| side(m.as_ref().is_none_or(|m| m.as_white)).to_owned())
                 })
-                interaction_disabled=Signal::derive(move || solver.done() || solver.current.with(Option::is_none))
+                interaction_disabled=Signal::derive(move || solver.state.get()==super::mistakes::Try::Checking || solver.done() || solver.current.with(Option::is_none))
                 shapes=Signal::derive(move || solver.shapes(self.hint.get()))
                 on_move=Callback::new(move |(_, san, after): (String, String, String)| solver.on_move(san, after))
             />
@@ -522,6 +573,7 @@ impl Mine {
                             self.tf("play.side_turn", &[("side", side.to_string())])
                         }}</h2>
                         <div class="muted">{move || self.tf("you.puzzle_from", &[("name", name.clone())])}</div>
+                        <h3 class="exercise-question">{move ||self.tr("trainer.improve")}</h3>
                         <p role="status" class="mine-said">{move || solver.said(&shown)}</p>
                         <div class="row-btns">
                             <Show when=move || !solver.done()>

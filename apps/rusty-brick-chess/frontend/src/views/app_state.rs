@@ -16,6 +16,8 @@ use brick_chess::Shape;
 
 #[derive(Clone, Copy)]
 pub struct AppState {
+    pub nav: super::layouts::Navigation,
+    pub training: super::train::Training,
     pub shell: ShellState,
     pub settings: SettingsState,
     pub analysis: AnalysisState,
@@ -31,9 +33,18 @@ pub struct AppState {
 }
 
 impl AppState {
+    pub fn show_coach(self) -> bool {
+        self.assistant
+            .visible
+            .get()
+            .unwrap_or_else(|| self.settings.chat_model_configured())
+    }
+
     pub fn new() -> Self {
         let shell = ShellState::new();
         Self {
+            nav: super::layouts::Navigation::new(),
+            training: super::train::Training::new(),
             shell,
             settings: SettingsState::new(crate::look::current()),
             analysis: AnalysisState::new(shell),
@@ -57,6 +68,16 @@ pub struct ShellState {
     pub tab: RwSignal<Tab>,
     /// The match the Play page shows: You opens one there.
     pub play_match_id: RwSignal<Option<String>>,
+    /// One-shot entry into Custom, even when Play has a match to resume.
+    pub custom_setup: RwSignal<bool>,
+    pub ask_on_open: RwSignal<bool>,
+    pub bookmark_revision: RwSignal<u32>,
+    pub comparison: RwSignal<Vec<crate::handoff::Document>>,
+    pub play_origin: RwSignal<Option<crate::handoff::Document>>,
+    pub explorer_origin: RwSignal<Option<crate::handoff::Document>>,
+    /// Shared Study retains the destination from which it was opened.
+    pub study_hub: RwSignal<Tab>,
+    pub opening_hub: RwSignal<Tab>,
     /// The study the Study page shows: You opens one there.
     pub study_id: RwSignal<Option<String>>,
     pub workspaces: RwSignal<Vec<Workspace>>,
@@ -95,6 +116,26 @@ impl ShellState {
         Self {
             tab: RwSignal::new(Tab::Home),
             play_match_id: RwSignal::new(None::<String>),
+            custom_setup: RwSignal::new(false),
+            ask_on_open: RwSignal::new(false),
+            bookmark_revision: RwSignal::new(0),
+            comparison: RwSignal::new(Vec::new()),
+            play_origin: RwSignal::new(None),
+            explorer_origin: RwSignal::new(None),
+            opening_hub: RwSignal::new(
+                if crate::store::get(crate::store::OPENING_HUB).as_deref() == Some("workbench") {
+                    Tab::Workbench
+                } else {
+                    Tab::Train
+                },
+            ),
+            study_hub: RwSignal::new(
+                if crate::store::get(crate::store::STUDY_HUB).as_deref() == Some("workbench") {
+                    Tab::Workbench
+                } else {
+                    Tab::Train
+                },
+            ),
             study_id: RwSignal::new(None),
             palette_open: RwSignal::new(false),
             keys_open: RwSignal::new(false),
@@ -146,6 +187,10 @@ pub struct SettingsState {
     pub profile_name: RwSignal<String>,
     pub profile_player: RwSignal<String>,
     pub keybinds: RwSignal<Keybinds>,
+    pub profile_draft: RwSignal<rbc_wire::EngineProfile>,
+    pub analysis_profile: RwSignal<String>,
+    pub spar_profile: RwSignal<String>,
+    pub play_profile: RwSignal<String>,
     pub engines: RwSignal<Vec<EngineEntry>>,
     pub settings_status: RwSignal<String>,
     pub pending_settings: RwSignal<Option<api::Settings>>,
@@ -153,6 +198,8 @@ pub struct SettingsState {
     /// Settings came from the server. Until they do, the signals hold
     /// defaults, and saving them would overwrite the saved settings.
     pub settings_loaded: RwSignal<bool>,
+    pub database_epoch: RwSignal<u64>,
+    pub load_request: crate::latest::Latest,
     pub custom_sets: RwSignal<Vec<api::PieceSet>>,
     pub piece_set_name: RwSignal<String>,
     pub piece_set_msg: RwSignal<String>,
@@ -198,11 +245,17 @@ impl SettingsState {
             profile_name: RwSignal::new("Player".to_string()),
             profile_player: RwSignal::new(String::new()),
             keybinds: RwSignal::new(Keybinds::default()),
+            profile_draft: RwSignal::new(super::profiles::draft(&EngineEntry::default(), 15)),
+            analysis_profile: RwSignal::new(String::new()),
+            spar_profile: RwSignal::new(String::new()),
+            play_profile: RwSignal::new(String::new()),
             engines: RwSignal::new(Vec::<api::EngineEntry>::new()),
             settings_status: RwSignal::new(String::new()),
             pending_settings: RwSignal::new(None::<api::Settings>),
             saving_settings: RwSignal::new(false),
             settings_loaded: RwSignal::new(false),
+            database_epoch: RwSignal::new(0),
+            load_request: crate::latest::Latest::new(),
             custom_sets: RwSignal::new(Vec::<api::PieceSet>::new()),
             piece_set_name: RwSignal::new(String::new()),
             piece_set_msg: RwSignal::new(String::new()),
@@ -275,6 +328,15 @@ impl SettingsState {
         if let Ok(binds) = serde_json::from_str::<Keybinds>(&keybinds) {
             self.keybinds.set(binds);
         }
+        for selected in [self.analysis_profile, self.spar_profile, self.play_profile] {
+            if !engines
+                .iter()
+                .flat_map(|e| &e.profiles)
+                .any(|p| p.key() == selected.get_untracked())
+            {
+                selected.set(String::new());
+            }
+        }
         self.engines.set(engines);
         self.settings_loaded.set(true);
     }
@@ -327,6 +389,7 @@ impl SettingsState {
 pub struct AnalysisState {
     pub selected_pgn: RwSignal<String>,
     pub game_detail: RwSignal<Option<Game>>,
+    pub flipped: RwSignal<bool>,
     pub tree_current: RwSignal<String>,
     pub ann_ply: RwSignal<i64>,
     pub evals: RwSignal<Vec<EvalRow>>,
@@ -362,6 +425,8 @@ pub struct AnalysisState {
     pub moves_text: RwSignal<String>,
     pub fen: RwSignal<String>,
     pub analysis: RwSignal<Option<EngineLine>>,
+    pub search: crate::latest::Search,
+    pub search_origin: StoredValue<Option<(AnalysisPosition, String)>>,
     pub analyzing: RwSignal<bool>,
     pub selected_game_id: RwSignal<Option<i64>>,
     pub report: RwSignal<Option<GameReport>>,
@@ -379,11 +444,13 @@ pub struct AnalysisState {
     pub game_load: crate::latest::Latest,
     /// The engine's reply move in a game against it: a newer position or a
     /// stopped game makes an older reply stale.
+    pub reply_search: crate::latest::Search,
     pub engine_reply: crate::latest::Latest,
     /// The position the engine panes answer for: an answer for another one is
     /// stale.
     pub analysis_position: Memo<AnalysisPosition>,
     /// The workspaces that show the detailed analysis layout.
+    pub tool_request: RwSignal<(u32, bool)>,
     pub detailed_workspaces: RwSignal<std::collections::BTreeSet<u32>>,
 }
 
@@ -419,6 +486,7 @@ impl AnalysisState {
         Self {
             selected_pgn: RwSignal::new(String::new()),
             game_detail: RwSignal::new(None::<api::Game>),
+            flipped: RwSignal::new(false),
             tree_current,
             ann_ply: RwSignal::new(0i64),
             evals: RwSignal::new(Vec::<api::EvalRow>::new()),
@@ -452,6 +520,8 @@ impl AnalysisState {
             moves_text: RwSignal::new(String::new()),
             fen,
             analysis: RwSignal::new(None::<api::EngineLine>),
+            search: crate::latest::Search::new(),
+            search_origin: StoredValue::new(None),
             analyzing: RwSignal::new(false),
             selected_game_id: RwSignal::new(None::<i64>),
             report: RwSignal::new(None::<api::GameReport>),
@@ -465,8 +535,10 @@ impl AnalysisState {
             ann_nag: RwSignal::new(0i64),
             lines: RwSignal::new(Vec::<api::EngineLine>::new()),
             game_load: crate::latest::Latest::new(),
+            reply_search: crate::latest::Search::new(),
             engine_reply: crate::latest::Latest::new(),
             analysis_position,
+            tool_request: RwSignal::new((0, false)),
             detailed_workspaces: RwSignal::new(std::collections::BTreeSet::new()),
         }
     }
@@ -694,13 +766,15 @@ pub struct PracticeState {
     pub practice_goto: RwSignal<Option<usize>>,
     pub practice_pick: RwSignal<i64>,
     pub practice_query: RwSignal<String>,
-    pub match_white: RwSignal<usize>,
-    pub match_black: RwSignal<usize>,
+    pub match_white: RwSignal<String>,
+    pub match_black: RwSignal<String>,
     pub match_depth: RwSignal<u32>,
+    pub match_position: RwSignal<String>,
     pub match_start_fen: RwSignal<String>,
     pub match_pgn: RwSignal<String>,
     pub match_play: RwSignal<Option<String>>,
     pub match_running: RwSignal<bool>,
+    pub match_search: crate::latest::Search,
     pub match_epoch: RwSignal<u32>,
     pub match_status: RwSignal<String>,
     pub match_moves: RwSignal<Vec<String>>,
@@ -710,6 +784,7 @@ pub struct PracticeState {
     pub spar_fen: RwSignal<String>,
     pub spar_color: RwSignal<String>,
     pub spar_play: RwSignal<Option<String>>,
+    pub spar_search: crate::latest::Search,
     pub spar_epoch: RwSignal<u32>,
     pub spar_player: RwSignal<String>,
     pub spar_finished: RwSignal<bool>,
@@ -733,13 +808,15 @@ impl PracticeState {
             practice_goto: RwSignal::new(None::<usize>),
             practice_pick: RwSignal::new(0i64),
             practice_query: RwSignal::new(String::new()),
-            match_white: RwSignal::new(0usize),
-            match_black: RwSignal::new(1usize),
+            match_white: RwSignal::new(String::new()),
+            match_black: RwSignal::new(String::new()),
             match_depth: RwSignal::new(10u32),
+            match_position: RwSignal::new(String::new()),
             match_start_fen: RwSignal::new(String::new()),
             match_pgn: RwSignal::new(String::new()),
             match_play: RwSignal::new(None::<String>),
             match_running: RwSignal::new(false),
+            match_search: crate::latest::Search::new(),
             match_epoch: RwSignal::new(0u32),
             match_status: RwSignal::new(String::new()),
             match_moves: RwSignal::new(Vec::<String>::new()),
@@ -749,6 +826,7 @@ impl PracticeState {
             spar_fen: RwSignal::new(String::new()),
             spar_color: RwSignal::new("white".to_string()),
             spar_play: RwSignal::new(None::<String>),
+            spar_search: crate::latest::Search::new(),
             spar_epoch: RwSignal::new(0u32),
             spar_player: RwSignal::new("white".to_string()),
             spar_finished: RwSignal::new(false),
@@ -813,7 +891,6 @@ pub struct OpeningState {
     pub rep_card: RwSignal<Option<RepertoireCard>>,
     pub rep_board: RwSignal<String>,
     pub rep_feedback: RwSignal<String>,
-    pub opening: RwSignal<Option<Explorer>>,
     pub opening_fen: RwSignal<String>,
 }
 
@@ -831,7 +908,6 @@ impl OpeningState {
             rep_card: RwSignal::new(None::<api::RepertoireCard>),
             rep_board: RwSignal::new(String::new()),
             rep_feedback: RwSignal::new(String::new()),
-            opening: RwSignal::new(None::<api::Explorer>),
             opening_fen: RwSignal::new(START_FEN.to_string()),
         }
     }
@@ -841,6 +917,9 @@ impl OpeningState {
 /// strip marks, and the writes waiting for a person.
 #[derive(Clone, Copy)]
 pub struct AssistantState {
+    pub visible: RwSignal<Option<bool>>,
+    pub drawer: RwSignal<&'static str>,
+    pub coach: super::assistant::Memory,
     /// The assistant composer draft, shared so another view can prefill it.
     pub assistant_draft: RwSignal<String>,
     /// The assistant session whose target the board strip marks.
@@ -863,6 +942,9 @@ const APPROVALS_POLL_MS: u32 = 15_000;
 impl AssistantState {
     fn new() -> Self {
         Self {
+            visible: RwSignal::new(crate::store::get_json("rbc.coach.visible")),
+            drawer: RwSignal::new(""),
+            coach: super::assistant::Memory::new(),
             assistant_draft: RwSignal::new(String::new()),
             ai_session_id: RwSignal::new(read_active_ai_session()),
             ai_target_board: RwSignal::new(None::<String>),

@@ -39,7 +39,14 @@ pub(crate) fn persist_settings(s: AppState) -> impl Fn() + Copy + 'static {
         spawn_detached(async move {
             while let Some(settings) = pending_settings.get_untracked() {
                 pending_settings.set(None);
+                let database = s.settings.database_epoch.get_untracked();
                 let result = api::save_settings(&settings).await;
+                if database != s.settings.database_epoch.get_untracked() {
+                    continue;
+                }
+                if result.is_ok() {
+                    api::remember_settings(&settings);
+                }
                 if pending_settings.with_untracked(Option::is_some) {
                     continue;
                 }
@@ -161,7 +168,7 @@ pub(crate) fn console_send(s: AppState) -> impl Fn() + Copy + 'static {
         console_cmd.set(String::new());
         console_push(console_log, [format!("> {}", command.trim())]);
         console_busy.set(true);
-        let wait = if command.trim().starts_with("go") {
+        let wait = if command.trim().starts_with("go") || command.trim() == "isready" {
             8000
         } else {
             800
@@ -383,14 +390,19 @@ pub(crate) fn add_engine(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             return;
         }
         let path = path.trim().to_owned();
+        if engines.with_untracked(|v| v.iter().any(|e| e.path == path)) {
+            s.settings
+                .settings_status
+                .set(i18n::t(&s.settings.language.get_untracked(), "uci.exists").into());
+            return;
+        }
         engines.update(|v| {
-            if !v.iter().any(|e| e.path == path) {
-                v.push(api::EngineEntry {
-                    name: name.trim().to_owned(),
-                    path: path.clone(),
-                    options: Default::default(),
-                });
-            }
+            v.push(api::EngineEntry {
+                name: name.trim().to_owned(),
+                path: path.clone(),
+                options: Default::default(),
+                ..Default::default()
+            });
         });
         new_engine_name.set(String::new());
         new_engine_path.set(String::new());
