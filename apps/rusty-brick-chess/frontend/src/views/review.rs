@@ -502,6 +502,7 @@ fn side(rv: Review) -> impl IntoView {
                 })}
             </div>
             <div class="review-pane" role="tabpanel" id=overview_id aria-labelledby=overview_by hidden=overview_hidden>
+                {guide::lesson(rv)}
                 {guide::alternatives(rv)}
                 <div class="guide-summary" hidden=move||rv.guide.active.get().is_some()||rv.guide.cursor.get().is_some()>
                 {coach(rv)}

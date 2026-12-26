@@ -238,29 +238,67 @@ pub(super) fn consequence(rv: Review, ply: usize, lang: &str) -> Option<String> 
 
 pub(super) fn feedback(rv: Review) -> impl IntoView {
     move || {
-        rv.guide.active.get().map(|a|{
-        let lang=rv.lang();
-        let key=match a.grade{
-            Grade::Waiting=>"guide.solve",Grade::Checking=>"puzzles.checking",Grade::Found=>"guide.found",
-            Grade::Close=>"guide.close",Grade::Other=>"guide.other",Grade::Played=>"guide.played",
-            Grade::Unknown=>"guide.unavailable",Grade::Shown=>"guide.shown",
+        let a = rv.guide.active.get()?;
+        let lang = rv.lang();
+        let (key, result) = match a.grade {
+            Grade::Waiting => ("guide.solve", "waiting"),
+            Grade::Checking => ("puzzles.checking", "checking"),
+            Grade::Found => ("guide.found", "correct"),
+            Grade::Close => ("guide.close", "correct"),
+            Grade::Other => ("guide.other", "retry"),
+            Grade::Played => ("guide.played", "retry"),
+            Grade::Unknown => ("guide.unavailable", "unknown"),
+            Grade::Shown => ("guide.shown", "shown"),
         };
-        let played=rv.line.with(|l|l.first().map(|(san,_)|san.clone()).unwrap_or_default());
-        let result=match a.grade{Grade::Found|Grade::Close=>"correct",Grade::Checking=>"checking",Grade::Waiting=>"waiting",Grade::Shown=>"shown",Grade::Unknown=>"unknown",_=>"retry"};
-        let again=a.clone();let show=a.clone();
-        let turn=i18n::side(&lang,a.drill.as_white);
-        view!{
+        let played = rv
+            .line
+            .with(|l| l.first().map(|(san, _)| san.clone()).unwrap_or_default());
+        let turn = i18n::side(&lang, a.drill.as_white);
+        let number = review::numbered(0, &a.drill.fen).0.to_string();
+        Some(view! {
             <div class="guided-attempt" data-grade=result>
-                <strong>{i18n::tf(&lang,"guide.turn",&[("side",turn.to_string()),("number",review::move_number(a.drill.ply,&rv.with_game(|g|g.start_fen.clone()).unwrap_or_default()))])}</strong>
-                <p>{i18n::tf(&lang,key,&[("san",a.best_san.clone()),("move",played)])}</p>
+                <strong>{i18n::tf(&lang,"guide.turn",&[("side",turn.to_string()),("number",number)])}</strong>
+                <p>{i18n::tf(&lang,key,&[("san",a.best_san),("move",played)])}</p>
+            </div>
+        })
+    }
+}
+
+/// Give the recorded move's cost without leaking the solution during a retry.
+pub(super) fn lesson(rv: Review) -> impl IntoView {
+    move || {
+        let a = rv.guide.active.get()?;
+        let lang = rv.lang();
+        let ply = a.drill.ply;
+        let name = rv.with_game(|g| g.named(ply))?;
+        let verdict = rv.with_report(|(r, _)| r.moves.get(ply).cloned())??;
+        let again = a.clone();
+        let show = a.clone();
+        let solved = matches!(a.grade, Grade::Found | Grade::Close | Grade::Shown);
+        let error = verdict.lichess.is_error();
+        let compare = a.clone();
+        Some(view! {
+            <section class="guide-lesson panel">
+                {(!a.waiting()&&a.grade!=Grade::Checking).then(||view!{
+                    <p class="review-move"><b>{name}</b>
+                        <span class=format!("review-badge {}",verdict.lichess)>{i18n::t(&lang,review::label_key(verdict.lichess))}</span>
+                    </p>
+                    {error.then(||view!{
+                        <p>{i18n::tf(&lang,"guide.cost",&[("from",review::pct(verdict.win_before)),("to",review::pct(verdict.win_after))])}{consequence(rv,ply,&lang)}</p>
+                    })}
+                })}
+                {a.waiting().then(||view!{<p class="muted">{i18n::t(&lang,"guide.rules")}</p>})}
                 <div class="guide-row">
                     {(!a.waiting()).then(||view!{<button class="guide-again" on:click=move |_|rv.guide.begin(rv,again.clone(),false)>{i18n::t(&lang,"review.retry")}</button>})}
-                    {(!matches!(a.grade,Grade::Found|Grade::Shown)).then(||view!{<button class="guide-reveal" on:click=move |_|rv.guide.begin(rv,show.clone(),true)>{i18n::t(&lang,"guide.reveal")}</button>})}
+                    {(!solved).then(||view!{<button class="guide-reveal" on:click=move |_|rv.guide.begin(rv,show.clone(),true)>{i18n::t(&lang,"guide.reveal")}</button>})}
+                    {solved.then(||view!{<button class="guide-review-lines" on:click=move |_|{
+                        rv.go(ply+1);
+                        rv.guide.compare(rv,compare.clone());
+                    }>{i18n::t(&lang,"guide.compare")}</button>})}
                     <button class="guide-back" on:click=move |_|rv.guide.back(rv)>{i18n::t(&lang,"review.back")}</button>
                 </div>
-            </div>
-        }
-    })
+            </section>
+        })
     }
 }
 
@@ -311,7 +349,7 @@ pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoVie
             <div class="moment-actions">
                 {(!at_start && ordinary).then(||view!{
                     <button class="retry-move" on:click=move |_|{
-                        if let Some(a)=retry.clone(){guide.begin(rv,a,false)}else{rv.go(pos-1)}
+                        if let Some(a)=retry.clone(){pane.set("overview");guide.begin(rv,a,false)}else{rv.go(pos-1)}
                     }>{i18n::t(&lang,"position.retry")}</button>
                 })}
                 {next.map(|ply|view!{
@@ -320,7 +358,7 @@ pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoVie
             </div>
             <div class="guide-row">
                 {(ordinary && !at_start).then(||show.map(|a|view!{
-                    <button class="guide-best" on:click=move |_|guide.begin(rv,a.clone(),true)>{i18n::t(&lang,"guide.reveal")}</button>
+                    <button class="guide-best" on:click=move |_|{pane.set("overview");guide.begin(rv,a.clone(),true)}>{i18n::t(&lang,"guide.reveal")}</button>
                 }))}
                 {exercise.filter(|_|ordinary).map(|a|view!{<button class="guide-train" on:click=move |_|train(rv,a.clone())>{i18n::t(&lang,"guide.train")}</button>})}
                 {(total>0).then(||view!{<small class="guide-progress">{i18n::tf(&lang,"guide.progress",&[("done",done.to_string()),("total",total.to_string())])}</small>})}
@@ -349,6 +387,14 @@ pub(super) fn alternatives(rv: Review) -> impl IntoView {
         let a = drill(rv, ply)?;
         let loading = guide.loading.get();
         let choices = guide.choices.get();
+        let heading = i18n::tf(
+            &lang,
+            "guide.lines",
+            &[
+                ("side", i18n::side(&lang, a.drill.as_white).to_owned()),
+                ("depth", guide.depth.get().to_string()),
+            ],
+        );
         let selected = cursor.and_then(|(index, n)| {
             Some((
                 index,
@@ -358,6 +404,7 @@ pub(super) fn alternatives(rv: Review) -> impl IntoView {
         });
         Some(view! {
             <section class="guide-lines">
+            {choices.is_some().then(||view!{<small class="muted">{heading}</small>})}
             {if let Some((index,n,len))=selected{
                 view!{<div class="guide-row">
                 <button class="guide-prev" disabled=n==0 on:click=move |_|guide.show_line(rv,index,n.saturating_sub(1))>{i18n::t(&lang,"guide.prev")}</button>
@@ -372,6 +419,7 @@ pub(super) fn alternatives(rv: Review) -> impl IntoView {
             }}
             {choices.map(|answer|match answer{
                 Err(e)=>view!{<p role="alert">{e}</p>}.into_any(),
+                Ok(lines) if lines.is_empty()=>view!{<p>{i18n::t(&lang,"api.no_line")}</p>}.into_any(),
                 Ok(lines)=>view!{{lines.into_iter().enumerate().map(|(i,v)|{
                     let text=v.moves.iter().take(6).map(|(san,_)|san.as_str()).collect::<Vec<_>>().join(" ");
                     view!{<button class="guide-pv" aria-pressed=cursor.is_some_and(|(k,_)|k==i).to_string() on:click=move |_|guide.show_line(rv,i,1)><strong>{v.score}</strong><span>{text}</span></button>}

@@ -53,7 +53,16 @@ withBrowser(async ({evaluate,click,view,open,command,screenshot,clickSquare,watc
   await play(best);
   await grade("correct");
   assert.match(await text(".guide-progress"),/^1\//);
+  await waitFor(async()=>/checkmate with Qh4#/.test(await text(".guide-lesson")),"missing verified response");
   await screenshot("solved");
+  await click(".next-moment");
+  await waitFor(async()=>await at()===0,"finish review did not return to summary");
+  await click('[data-moment="2"]');
+  await click(".retry-move");
+  await grade("waiting");
+  await play(best==="e2e3"?"b1c3":"e2e3");
+  await waitFor(async()=>await has('.guided-attempt[data-grade="correct"]') || await has('.guided-attempt[data-grade="retry"]'),"alternative was not evaluated");
+  assert.ok((await fetched("/api/analyze")).some(x=>x.request.depth===12),"no engine check for an alternative");
   await click(".guide-back");
   await click(".guide-best");
   await grade("shown");

@@ -2114,7 +2114,8 @@ kbd {
 .guide-lines .guide-pv {display:grid;grid-template-columns:4rem 1fr;gap:.4rem;text-align:left;align-items:baseline}
 .guide-pv strong,.guide-sequence {font-family:var(--num)}
 .review-side .guide-pv[aria-pressed=true] {border-color:var(--live)}
-.guided-attempt .guide-row {margin-top:.65rem}
+.guide-lesson .guide-row {margin-top:.65rem}
+.review-side .guide-lesson .guide-row button:first-child {color:var(--live);border-color:var(--live)}
 .guided-attempt[data-grade=correct] strong {color:var(--live)}
 .guided-attempt[data-grade=retry] strong {color:var(--act)}
 .guide-sequence {max-height:5em;overflow:auto}

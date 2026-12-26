@@ -296,6 +296,21 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Consola y herramientas de chat",
     ),
     ("position.summary", "Game summary", "Resumen de la partida"),
+    (
+        "guide.cost",
+        "Winning chances fell from {from} to {to}.",
+        "Las opciones de ganar bajaron de {from} a {to}.",
+    ),
+    (
+        "guide.rules",
+        "Play a move on the board. The engine also accepts alternatives within five percentage points of its best move.",
+        "Juega en el tablero. El motor también acepta alternativas a cinco puntos porcentuales o menos de su mejor jugada.",
+    ),
+    (
+        "guide.lines",
+        "Scores for {side} · Depth {depth}",
+        "Evaluaciones para {side} · Profundidad {depth}",
+    ),
     ("guide.finished", "Finish review", "Finalizar revisión"),
     ("guide.start", "Review key moves", "Revisar jugadas clave"),
     (
@@ -310,8 +325,8 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     (
         "guide.turn",
-        "{number} · {side} to move",
-        "{number} · Juegan las {side}",
+        "Move {number} · {side} to move",
+        "Jugada {number} · Juegan las {side}",
     ),
     (
         "guide.solve",
