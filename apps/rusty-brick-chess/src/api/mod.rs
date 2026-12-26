@@ -421,8 +421,19 @@ mod tests {
         // Built here so this file does not match itself.
         let call = format!("{}.db.", "state");
         let mut direct = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
+        let mut pending = vec![std::path::PathBuf::from(dir)];
+        while let Some(path) = pending.pop() {
+            if path.is_dir() {
+                pending.extend(
+                    std::fs::read_dir(path)
+                        .unwrap()
+                        .map(|entry| entry.unwrap().path()),
+                );
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
             // Without whitespace, so a call split over lines is seen too.
             let text: String = std::fs::read_to_string(&path)
                 .unwrap()
