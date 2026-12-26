@@ -519,18 +519,29 @@ pub fn App() -> impl IntoView {
         on_drop.forget();
     }
 
-    Effect::new(move |_| {
-        state.shell.tab.track();
-        state.shell.active_ws.track();
-        handlers::stop_analysis(state);
-        handlers::cancel_engine_reply(state)();
+    Effect::new(move |previous| {
+        let here = (state.shell.tab.get(), state.shell.active_ws.get());
+        if previous.is_some_and(|last| last != here) {
+            if here.0 != Tab::Analysis {
+                handlers::stop_analysis(state);
+            }
+            handlers::cancel_engine_reply(state)();
+        }
+        here
     });
-
-    // The displayed score and lines belong to the position used in the request.
+    // Reading a lazy memo can flush a pending board change after the
+    // click that started the search. Cancel only work on a different input.
     Effect::new(move |_| {
-        analysis_position.track();
-        handlers::stop_analysis(state);
-        state.settings.analysis_profile.track();
+        let position = analysis_position.get();
+        let profile = state.settings.analysis_profile.get();
+        let searching_here = state.analysis.search_origin.with_value(|origin| {
+            origin
+                .as_ref()
+                .is_some_and(|(p, c)| *p == position && *c == profile)
+        });
+        if !searching_here {
+            handlers::stop_analysis(state);
+        }
         analysis.set(None);
         lines.set(Vec::new());
         engine_results.set(Vec::new());

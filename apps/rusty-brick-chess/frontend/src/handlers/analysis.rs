@@ -15,6 +15,7 @@ use crate::{api, i18n};
 use leptos::ev::MouseEvent;
 
 pub(crate) fn stop_analysis(s: AppState) {
+    s.analysis.search_origin.set_value(None);
     s.analysis.search.cancel();
     s.analysis.analyzing.set(false);
 }
@@ -34,6 +35,10 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
             return;
         }
         analyzing.set(true);
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
         s.analysis.search.start(async move {
             let choice = selected.get_untracked();
             let result = crate::views::profiles::analyze(
@@ -346,6 +351,10 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             return;
         }
         s.analysis.analyzing.set(true);
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
         s.analysis.search.start(async move {
             let choice = selected.get_untracked();
             let (engines, depth, line_count) =
@@ -386,6 +395,10 @@ pub(crate) fn fetch_engine_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 's
         }
         engine_results.set(Vec::new());
         s.analysis.analyzing.set(true);
+        s.analysis.search_origin.set_value(Some((
+            position.clone(),
+            s.settings.analysis_profile.get_untracked(),
+        )));
         s.analysis.search.start(async move {
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
