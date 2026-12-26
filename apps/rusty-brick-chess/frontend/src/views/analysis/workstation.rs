@@ -64,7 +64,7 @@ struct Query {
 
 fn drive(ctx: AppState, tasks: Tasks, panel: Panel, visible: Signal<bool>) -> Memo<Query> {
     let search = Search::new();
-    let query = Memo::new(move || Query {
+    let query = Memo::new(move |_| Query {
         position: panel
             .pinned
             .get()
@@ -259,11 +259,11 @@ fn controls(
     {lines.into_iter().map(|line|{
     let pos=position.clone();let moves=line.pv;
     let legal=crate::review::play_line(&pos.fen,&moves,&pos.variant).is_some()&&!moves.is_empty()&&moves.len()<=128;
-    let caption=crate::review::line_text(&pos.fen,&moves,&pos.variant).unwrap_or_else(||moves.join(" "));
+    let disabled=!here||!legal;let caption=crate::review::line_text(&pos.fen,&moves,&pos.variant).unwrap_or_else(||moves.join(" "));
     view!{<div class="lab-line">
     <strong>{model::score_text(line.score_cp,line.mate)}</strong>
     {if here{preview.button(moves.clone()).into_any()}else{view!{<span>{caption}</span>}.into_any()}}
-    <button class="lab-insert" disabled=(!here||!legal) title=move||tr(if !here{"lab.away"}else if saved.is_some(){"lab.insert"}else{"lab.copy"}) on:click=move |_|insert(ctx,&pos,&moves,saved)>
+    <button class="lab-insert" disabled=disabled title=move||tr(if !here{"lab.away"}else if saved.is_some(){"lab.insert"}else{"lab.copy"}) on:click=move |_|insert(ctx,&pos,&moves,saved)>
     {move||tr(if saved.is_some(){"lab.insert"}else{"lab.copy"})}</button>
     </div>}
     }).collect_view()}
@@ -301,9 +301,32 @@ fn insert(ctx: AppState, pos: &AnalysisPosition, moves: &[String], game: Option<
         doc.analyze(ctx, true);
         return;
     };
+    // Board arrows can move the cursor without selecting a tree button.
+    // Match the displayed path, including the branch, before committing it.
+    let doc = crate::handoff::Document::analysis(ctx);
+    let parent = if pos.ply == 0 {
+        String::new()
+    } else {
+        let Some(game) = ctx.analysis.game_detail.get_untracked() else {
+            return;
+        };
+        let nodes = api::parse_movetext(game.movetext.as_deref().unwrap_or_default());
+        let items = model::tree_items(&nodes);
+        let Some(path) = items.iter().enumerate().find_map(|(index, item)| {
+            (item.ply + 1 == pos.ply
+                && Some(model::tree_line(&items, index).as_slice()) == doc.moves.get(..pos.ply))
+            .then(|| item.path.clone())
+        }) else {
+            ctx.shell
+                .status
+                .set(i18n::t(&ctx.settings.language.get_untracked(), "handoff.stale").into());
+            return;
+        };
+        path
+    };
     let target = pos.clone();
     let body = rbc_wire::AddEngineLine {
-        parent: pos.node.clone(),
+        parent,
         fen: pos.fen.clone(),
         moves: sans,
     };
