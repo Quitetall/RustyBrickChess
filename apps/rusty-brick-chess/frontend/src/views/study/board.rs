@@ -324,7 +324,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     view! {
                                         <crate::board::Board position_menu=board_options
                                             document=Signal::derive(move ||capture(&loaded))
-                                            orientation=Signal::derive(move ||if flipped.get(){"black".into()}else{"white".into()})
+                                            orientation=Signal::derive(move ||if flipped.get(){"black".to_string()}else{"white".to_string()})
                                             on_flip=Callback::new(move |v|flipped.set(v))
                                             pgn=Signal::derive(move || {
                                                 // A refused or declined line is put back on the board.

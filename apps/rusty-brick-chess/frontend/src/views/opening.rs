@@ -326,7 +326,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
             <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
             <div class="opening-board" hidden=move || rep_card.with(Option::is_some)>
                 <Board
-                    orientation=Signal::derive(move ||if ctx.shell.explorer_origin.with(|d|d.as_ref().is_some_and(|d|d.flipped)){"black".into()}else{"white".into()})
+                    orientation=Signal::derive(move ||if ctx.shell.explorer_origin.with(|d|d.as_ref().is_some_and(|d|d.flipped)){"black".to_string()}else{"white".to_string()})
                     pgn=explore_pgn
                     on_position=Callback::new(on_explore_position)
                     load_fen=Signal::derive(move || explore_load.get())
