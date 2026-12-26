@@ -15,7 +15,7 @@ withBrowser(async ({ command, evaluate, clickText, destination, setField, view, 
   // Simulate the names written by the prior English and Spanish controls.
   const seeded = await evaluate(`fetch("/api/settings", {
     method:"PUT",headers:{"content-type":"application/json"},
-    body:JSON.stringify({engines:[{name:"Legacy fixture",path:${JSON.stringify(invalid)},
+    body:JSON.stringify({engine_path:${JSON.stringify(invalid)},engines:[{name:"Legacy fixture",path:${JSON.stringify(invalid)},
       options:{"Hilos":"3","Lines to analyse":"4","Líneas a analizar":"5","MultiPV":"2"}}]})
   }).then(r=>r.ok)`);
   if (!seeded) throw new Error("could not seed legacy engine options");
