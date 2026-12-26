@@ -116,8 +116,9 @@ impl Console {
     }
 
     /// Send one command and collect the engine's output for up to `wait_ms`,
-    /// stopping early on `bestmove`.
+    /// Stop on the requested readiness barrier or on the end of a search.
     pub fn command(&mut self, command: &str, wait_ms: u64) -> Result<Vec<String>> {
+        let ready = command.trim() == "isready";
         self.send(command)?;
         let deadline = Instant::now() + Duration::from_millis(wait_ms.min(30_000));
         let mut out = Vec::new();
@@ -125,7 +126,11 @@ impl Console {
             self.check_cancel()?;
             match self.lines.recv_timeout(Duration::from_millis(50)) {
                 Ok(line) => {
-                    let done = line.starts_with("bestmove");
+                    let done = if ready {
+                        line.trim() == "readyok"
+                    } else {
+                        line.starts_with("bestmove")
+                    };
                     out.push(line);
                     if done {
                         break;
@@ -134,6 +139,9 @@ impl Console {
                 Err(RecvTimeoutError::Timeout) => continue,
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+        }
+        if ready && !out.iter().any(|line| line.trim() == "readyok") {
+            out.push("Engine readiness timed out".into());
         }
         Ok(out)
     }
@@ -242,6 +250,36 @@ fn parse_option(rest: &str) -> EngineOptionInfo {
 #[cfg(all(test, unix))]
 mod lifecycle_tests {
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn readiness_waits_for_the_ack_even_after_a_late_bestmove() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("slow.sh");
+        std::fs::write(
+            &file,
+            r#"#!/bin/sh
+ready=0
+while read -r line; do
+ case "$line" in
+ uci) echo uciok;;
+ isready)
+  if [ "$ready" = 1 ]; then echo "bestmove e2e4"; sleep 1; fi
+  ready=1; echo readyok;;
+ quit) exit 0;;
+ esac
+done
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut console =
+            super::Console::spawn(file.to_str().unwrap(), Default::default()).unwrap();
+        let start = Instant::now();
+        let lines = console.command("isready", 8000).unwrap();
+        assert_eq!(lines, ["bestmove e2e4", "readyok"]);
+        assert!(start.elapsed() < Duration::from_secs(7));
+    }
 
     /// A program that is not an engine (it ignores `uci` and `quit`) is
     /// refused, and refusing it does not hang: it is killed after the grace.

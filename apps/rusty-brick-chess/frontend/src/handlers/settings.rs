@@ -168,7 +168,7 @@ pub(crate) fn console_send(s: AppState) -> impl Fn() + Copy + 'static {
         console_cmd.set(String::new());
         console_push(console_log, [format!("> {}", command.trim())]);
         console_busy.set(true);
-        let wait = if command.trim().starts_with("go") {
+        let wait = if command.trim().starts_with("go") || command.trim() == "isready" {
             8000
         } else {
             800
