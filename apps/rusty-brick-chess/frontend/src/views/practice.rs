@@ -295,6 +295,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                             <option value="white">{move || i18n::t(&language.get(), "practice.play_white")}</option>
                                             <option value="black">{move || i18n::t(&language.get(), "practice.play_black")}</option>
                                         </select>
+                                        {super::profiles::picker(ctx,ctx.settings.spar_profile)}
                                         <button on:click=start_spar>{move || i18n::t(&language.get(), "common.start")}</button>
                                     </div>
                                 }
@@ -309,14 +310,13 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                             }
                                         >
                                             {move || {
-                                                engines
-                                                    .get()
+                                                super::profiles::choices(&engines.get())
                                                     .into_iter()
                                                     .enumerate()
-                                                    .map(|(i, engine)| {
+                                                    .map(|(i, (_,name))| {
                                                         view! {
                                                             <option value=i.to_string()>
-                                                                {i18n::tf(&language.get(), "practice.white_engine", &[("name", engine.name)])}
+                                                                {i18n::tf(&language.get(), "practice.white_engine", &[("name", name)])}
                                                             </option>
                                                         }
                                                     })
@@ -330,14 +330,13 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                             }
                                         >
                                             {move || {
-                                                engines
-                                                    .get()
+                                                super::profiles::choices(&engines.get())
                                                     .into_iter()
                                                     .enumerate()
-                                                    .map(|(i, engine)| {
+                                                    .map(|(i, (_,name))| {
                                                         view! {
                                                             <option value=i.to_string()>
-                                                                {i18n::tf(&language.get(), "practice.black_engine", &[("name", engine.name)])}
+                                                                {i18n::tf(&language.get(), "practice.black_engine", &[("name", name)])}
                                                             </option>
                                                         }
                                                     })

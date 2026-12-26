@@ -80,9 +80,10 @@ pub(super) fn player_bar(
                 .settings
                 .engines
                 .with(|list| {
-                    list.iter()
-                        .find(|entry| entry.path == path)
-                        .map(|entry| entry.name.clone())
+                    crate::views::profiles::choices(list)
+                        .into_iter()
+                        .find(|(key, _)| *key == path)
+                        .map(|(_, name)| name)
                 })
                 .unwrap_or_else(|| seat_name(&lang, &seat))
         }

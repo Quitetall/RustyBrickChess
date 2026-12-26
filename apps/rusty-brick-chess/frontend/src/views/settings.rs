@@ -1002,6 +1002,9 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         <details open class="settings-card engine">
             <summary><h3>{move || i18n::t(&language.get(), "settings.engines")}</h3></summary>
             {if manager {view!{<div class="engine-registry">
+            <div class="registry-heading"><strong>{move ||i18n::t(&language.get(),"uci.installed")}</strong>
+                <span class="muted">{move ||engines.with(Vec::len)}</span>
+            </div>
             <div class="engine-list">
                 {move || {
                     engines
@@ -1010,11 +1013,15 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                         .enumerate()
                         .map(|(i, e)| {
                             let active = settings_engine.get() == e.path;
+                            let profile=e.active().map(|p|p.name.clone());
+                            let ids=e.profiles.iter().map(|p|p.key()).collect::<Vec<_>>();
                             let path = e.path.clone();
                             view! {
                                 <div class="engine-row" data-engine-index=i>
                                     <span class=if active { "engine-name active" } else { "engine-name" }>
-                                        {format!("{} — {}", e.name, e.path)}
+                                        <strong>{e.name}</strong>
+                                        {profile.map(|name|view!{<span class="active-profile">{name}</span>})}
+                                        <small>{e.path}</small>
                                     </span>
                                     <button
                                         on:click=move |_| {
@@ -1044,6 +1051,9 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                             // The dialog is keyed by row: follow its engine, or
                                             // close it with the engine it was open on.
                                             if removed {
+                                                for id in &ids{super::profiles::clear_selection(ctx,id);}
+                                                ctx.practice.match_white.set(0);
+                                                ctx.practice.match_black.set(1);
                                                 let open = engine_dialog.get_untracked();
                                                 let after = dialog_after_removal(open, i);
                                                 if after != open {
@@ -1081,6 +1091,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 <button on:click=add_engine>{move || i18n::t(&language.get(), "settings.add_engine")}</button>
             </div>
             <div class="row-btns engine-manager-links">
+                <button class="engine-analyze" on:click=move |_|crate::handlers::switch_tab(ctx)(crate::model::Tab::Analysis)>{move ||i18n::t(&language.get(),"nav.analysis")}</button>
                 <button class="engine-watch" on:click=move |_| {
                     ctx.shell.custom_setup.set(true);
                     crate::handlers::switch_tab(ctx)(crate::model::Tab::Play);
@@ -1219,7 +1230,8 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                         let value = event_target_value(&ev);
                                         engines.update(|list| {
                                             if let Some(item) = list.get_mut(index) {
-                                                item.path = value;
+                                                if settings_engine.get_untracked()==item.path {settings_engine.set(value.trim().to_owned());}
+                                                item.path = value.trim().to_owned();
                                             }
                                         });
                                         // A test of the old path says nothing about the new one.
@@ -1250,6 +1262,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                             <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                             <span class="status">{move || settings_status.get()}</span>
                         </div>
+                        {super::profiles::editor(ctx,index,&entry)}
                         {test.map(|info| view! {
                             <div class="engine-test">
                                 <div class=if info.ok { "best" } else { "error" }>

@@ -131,13 +131,11 @@ fn console(ctx: AppState) -> impl IntoView {
                         on:change=move |ev| console_path.set(event_target_value(&ev))
                     >
                         {move || {
-                            engines
-                                .get()
-                                .into_iter()
-                                .map(|engine| {
+                            crate::views::profiles::choices(&engines.get()).into_iter()
+                                .map(|(key,name)| {
                                     view! {
-                                        <option value=engine.path.clone()>
-                                            {format!("{} — {}", engine.name, engine.path)}
+                                        <option value=key.clone()>
+                                            {if key.starts_with("profile:"){name}else{format!("{name} — {key}")}}
                                         </option>
                                     }
                                 })

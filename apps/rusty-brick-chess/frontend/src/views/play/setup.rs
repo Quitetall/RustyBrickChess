@@ -308,6 +308,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
                 }.into_any(),
                 Opponent::Engine => view! {
                     <div class="field">
+                        {crate::views::profiles::picker(play.ctx,play.ctx.settings.play_profile)}
                         <label class="lab" for="play-elo">
                             {move || i18n::tf(&language.get(), "play.strength", &[("elo", setup.elo.get().to_string())])}
                         </label>

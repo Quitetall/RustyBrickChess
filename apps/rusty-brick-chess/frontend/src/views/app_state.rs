@@ -187,6 +187,9 @@ pub struct SettingsState {
     pub profile_name: RwSignal<String>,
     pub profile_player: RwSignal<String>,
     pub keybinds: RwSignal<Keybinds>,
+    pub analysis_profile: RwSignal<String>,
+    pub spar_profile: RwSignal<String>,
+    pub play_profile: RwSignal<String>,
     pub engines: RwSignal<Vec<EngineEntry>>,
     pub settings_status: RwSignal<String>,
     pub pending_settings: RwSignal<Option<api::Settings>>,
@@ -241,6 +244,9 @@ impl SettingsState {
             profile_name: RwSignal::new("Player".to_string()),
             profile_player: RwSignal::new(String::new()),
             keybinds: RwSignal::new(Keybinds::default()),
+            analysis_profile: RwSignal::new(String::new()),
+            spar_profile: RwSignal::new(String::new()),
+            play_profile: RwSignal::new(String::new()),
             engines: RwSignal::new(Vec::<api::EngineEntry>::new()),
             settings_status: RwSignal::new(String::new()),
             pending_settings: RwSignal::new(None::<api::Settings>),
@@ -319,6 +325,15 @@ impl SettingsState {
         self.profile_player.set(profile_player.unwrap_or_default());
         if let Ok(binds) = serde_json::from_str::<Keybinds>(&keybinds) {
             self.keybinds.set(binds);
+        }
+        for selected in [self.analysis_profile, self.spar_profile, self.play_profile] {
+            if !engines
+                .iter()
+                .flat_map(|e| &e.profiles)
+                .any(|p| p.key() == selected.get_untracked())
+            {
+                selected.set(String::new());
+            }
         }
         self.engines.set(engines);
         self.settings_loaded.set(true);

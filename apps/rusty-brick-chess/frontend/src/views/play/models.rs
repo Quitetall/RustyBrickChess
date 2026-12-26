@@ -517,7 +517,7 @@ fn watch_side(
                 {move || {
                     let mut options = vec![("human".to_owned(),i18n::t(&language.get(),"play.opp_person").to_owned()),
                         ("engine:".to_owned(),i18n::t(&language.get(),"play.default_engine").to_owned())];
-                    options.extend(play.ctx.settings.engines.get().into_iter().map(|engine| (format!("engine:{}",engine.path), engine.name)));
+                    options.extend(crate::views::profiles::choices(&play.ctx.settings.engines.get()).into_iter().map(|(key,name)| (format!("engine:{key}"),name)));
                     options.extend(models.ai_options(&default_model.get()));
                     let current = setup.custom_key(side);
                     if !options.iter().any(|(key,_)| *key == current) {

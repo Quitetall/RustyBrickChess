@@ -121,17 +121,17 @@ pub(crate) fn ask_engine(s: AppState) -> impl Fn(String) + Copy + 'static {
         tab,
         ..
     } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |position: String| {
         let ticket = engine_reply.ticket();
         thinking.set(true);
-        let depth = settings_depth.get_untracked();
+        let choice = selected.get_untracked();
         let workspace = active_ws.get_untracked();
         let game = selected_game_id.get_untracked();
         let variant = board_variant.get_untracked();
         let side = play_as.get_untracked();
         spawn_detached(async move {
-            let reply = api::analyze(&position, depth, &variant).await;
+            let reply = crate::views::profiles::analyze(s, &position, &variant, &choice).await;
             if !ticket.current() {
                 return;
             }
@@ -474,11 +474,7 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         spar_thinking,
         ..
     } = s.practice;
-    let SettingsState {
-        language,
-        settings_depth,
-        ..
-    } = s.settings;
+    let SettingsState { language, .. } = s.settings;
     move |position: String| {
         let board = match brick_chess::Widget::from_fen(&position) {
             Ok(board) => board,
@@ -507,9 +503,9 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         spar_thinking.set(true);
         spar_status.set(i18n::t(&language.get_untracked(), "analysis.engine_thinking").into());
         let epoch = spar_epoch.get_untracked();
-        let depth = settings_depth.get_untracked();
+        let choice = s.settings.spar_profile.get_untracked();
         spawn_detached(async move {
-            let reply = api::analyze(&position, depth, "standard").await;
+            let reply = crate::views::profiles::analyze(s, &position, "standard", &choice).await;
             if spar_epoch.get_untracked() != epoch {
                 return;
             }
@@ -594,13 +590,13 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
             return;
         }
         let white_moves = white_to_move(&board_fen);
-        let list = engines.get_untracked();
+        let list = crate::views::profiles::choices(&engines.get_untracked());
         let index = if white_moves {
             match_white.get_untracked()
         } else {
             match_black.get_untracked()
         };
-        let Some(entry) = list.get(index).cloned() else {
+        let Some((key, name)) = list.get(index).cloned() else {
             match_status.set(i18n::t(&language.get(), "status.m04").into());
             match_running.set(false);
             return;
@@ -610,7 +606,7 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
         match_status.set(i18n::tf(
             &language.get(),
             "play.is_thinking",
-            &[("name", entry.name.clone())],
+            &[("name", name)],
         ));
         spawn_detached(async move {
             let body = api::AnalyzeBody {
@@ -618,7 +614,7 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
                 variant: Some("standard".into()),
                 depth: Some(depth),
                 lines: Some(1),
-                engines: api::Engines::Named(entry.path.clone()),
+                engines: api::Engines::Named(key),
             };
             let reply = api::ask_engines(&body).await;
             if !match_running.get_untracked() || match_epoch.get_untracked() != epoch {

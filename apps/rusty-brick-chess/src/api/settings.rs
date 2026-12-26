@@ -93,6 +93,7 @@ pub(crate) fn settings_from(stored: &BTreeMap<String, String>, state: &AppState)
                             name: "Stockfish".into(),
                             path,
                             options: BTreeMap::new(),
+                            ..Default::default()
                         }]
                     })
                     .unwrap_or_default()
@@ -133,6 +134,13 @@ pub async fn put_settings(
             Err(e) => Err(ApiError::BadRequest(format!("keybinds: {e}"))),
         })
         .transpose()?;
+    if let Some(entries) = &body.engines
+        && !rbc_wire::valid_registry(entries)
+    {
+        return Err(ApiError::BadRequest(
+            "Invalid engine profile, duplicate name or missing profile reference".into(),
+        ));
+    }
     let engines = body
         .engines
         .map(|v| serde_json::to_string(&v))

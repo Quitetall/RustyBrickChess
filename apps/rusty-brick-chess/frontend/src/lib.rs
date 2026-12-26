@@ -522,6 +522,7 @@ pub fn App() -> impl IntoView {
     // The displayed score and lines belong to the position used in the request.
     Effect::new(move |_| {
         analysis_position.track();
+        state.settings.analysis_profile.track();
         analysis.set(None);
         lines.set(Vec::new());
         engine_results.set(Vec::new());

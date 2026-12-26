@@ -23,6 +23,26 @@ permissions:
   contents: read
 
 jobs:
+  # The browser gate must exercise the server revision shipped by Tauri.
+  browser-server:
+    if: inputs.installer_run == ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - name: Build Linux browser test server
+        working-directory: apps/rusty-brick-chess
+        run: cargo build --locked --release --bin rusty-brick-chess
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rbc-browser-server-${{ github.sha }}
+          path: apps/rusty-brick-chess/target/release/rusty-brick-chess
+          if-no-files-found: error
+          retention-days: 14
+
   bundle:
     if: inputs.installer_run == ''
     name: ${{ matrix.platform }}

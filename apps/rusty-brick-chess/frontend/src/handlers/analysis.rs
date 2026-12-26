@@ -23,7 +23,7 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
         ..
     } = s.analysis;
     let ShellState { status, .. } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |_| {
         let position = analysis_position.get_untracked();
         if position.fen.is_empty() || analyzing.get_untracked() {
@@ -31,8 +31,14 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
         }
         analyzing.set(true);
         spawn_detached(async move {
-            let depth = settings_depth.get_untracked();
-            match api::analyze(&position.fen, depth, &position.variant).await {
+            let choice = selected.get_untracked();
+            let result =
+                crate::views::profiles::analyze(s, &position.fen, &position.variant, &choice).await;
+            if selected.get_untracked() != choice {
+                analyzing.set(false);
+                return;
+            }
+            match result {
                 Ok(a) if analysis_position.get_untracked() == position => {
                     let ply = position.ply as i64;
                     let row = api::EvalRow {
@@ -323,21 +329,27 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
         ..
     } = s.analysis;
     let ShellState { status, .. } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |_| {
         let position = analysis_position.get_untracked();
         if position.fen.is_empty() {
             return;
         }
         spawn_detached(async move {
+            let choice = selected.get_untracked();
+            let (engines, depth, lines) =
+                crate::views::profiles::search(s, &position.variant, &choice, 3);
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
                 variant: Some(position.variant.clone()),
-                depth: Some(settings_depth.get_untracked()),
-                lines: Some(3),
-                engines: api::Engines::Default,
+                depth: Some(depth),
+                lines: Some(lines),
+                engines,
             };
             let reply = api::ask_engines(&body).await;
+            if choice != selected.get_untracked() {
+                return;
+            }
             match reply.and_then(api::AnalyzeReply::lines) {
                 Ok(l) if analysis_position.get_untracked() == position => lines.set(l),
                 Err(e) if analysis_position.get_untracked() == position => status.set(e),

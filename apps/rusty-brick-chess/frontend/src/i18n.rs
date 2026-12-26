@@ -8,6 +8,46 @@
 pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
+    ("uci.profile", "Engine profile", "Perfil de motor"),
+    ("uci.profiles", "Named profiles", "Perfiles guardados"),
+    ("uci.installed", "Registered engines", "Motores registrados"),
+    ("uci.base", "Use engine defaults", "Usar valores del motor"),
+    ("uci.edit", "Edit", "Editar"),
+    ("uci.copy", "Duplicate", "Duplicar"),
+    ("uci.name", "Profile name", "Nombre del perfil"),
+    (
+        "uci.limit",
+        "Limit playing strength",
+        "Limitar fuerza de juego",
+    ),
+    ("uci.elo", "UCI Elo", "Elo UCI"),
+    (
+        "uci.hint",
+        "Blank options inherit global defaults. Use applies the profile to this engine. A game’s strength and match depth take precedence.",
+        "Las opciones vacías usan los ajustes globales. Usar aplica el perfil al motor. La fuerza de juego y la profundidad del encuentro tienen prioridad.",
+    ),
+    ("uci.add", "Save new profile", "Guardar perfil nuevo"),
+    ("uci.save", "Save changes", "Guardar cambios"),
+    (
+        "uci.reset",
+        "New from defaults",
+        "Nuevo desde valores por defecto",
+    ),
+    (
+        "uci.invalid",
+        "Check the name and numeric limits.",
+        "Revisa el nombre y los límites numéricos.",
+    ),
+    (
+        "uci.duplicate",
+        "This engine already has a profile with that name.",
+        "Este motor ya tiene un perfil con ese nombre.",
+    ),
+    (
+        "uci.exists",
+        "Already registered. Configure this engine to add a profile.",
+        "Ya registrado. Configura el motor para añadir un perfil.",
+    ),
     ("handoff.save", "Save position", "Guardar posición"),
     ("handoff.saved", "Saved positions", "Posiciones guardadas"),
     (

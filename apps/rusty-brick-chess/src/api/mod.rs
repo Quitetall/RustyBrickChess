@@ -262,7 +262,8 @@ fn variant_uci(name: &str) -> Option<&'static str> {
 
 fn apply_entry_options(options: &mut knightlm_engine::EngineOptions, entry: Option<&EngineEntry>) {
     if let Some(entry) = entry {
-        for (name, value) in &entry.options {
+        let configured = entry.active().map_or(&entry.options, |p| &p.options);
+        for (name, value) in configured {
             if value.trim().is_empty() {
                 continue;
             }

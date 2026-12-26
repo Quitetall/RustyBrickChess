@@ -121,6 +121,11 @@ pub(super) fn form(page: Page) -> impl IntoView {
                 ));
             }
         }
+        offers.extend(
+            crate::views::profiles::profiles(&page.ctx.settings.engines.get())
+                .into_iter()
+                .map(|(key, name)| (format!("uci|{key}"), name)),
+        );
         offers
     };
 

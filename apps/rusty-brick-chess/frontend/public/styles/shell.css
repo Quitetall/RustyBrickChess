@@ -2007,3 +2007,23 @@ kbd {
 .comparison-pair .layout {display:block;margin-top:.5rem}
 .comparison-pair button,.position-comparison .panel-head button {padding:.6rem;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s);cursor:pointer}
 @media(max-width:640px){.comparison-pair {gap:.5rem;font-size:.78rem}.position-comparison {padding:.6rem}}
+
+/* UCI registry and named profiles */
+.registry-heading,.uci-profiles .panel-head {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.engine-registry .engine-row,.profile-row {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.7rem;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--surface)}
+.engine-registry .engine-name,.profile-row>span {min-width:min(12rem,100%);flex:1;overflow-wrap:anywhere;font:inherit;font-size:.95rem}
+.engine-registry small,.profile-row small {display:block;color:var(--muted);font: .82rem var(--num);margin-top:.25rem}
+.active-profile {margin-left:.6rem;color:var(--live);font-size:.85rem}
+.engine-registry .engine-row button,.uci-profiles button {font-size:.85rem;padding:.48rem .7rem}
+.engine-dialog .uci-profiles {border-block:1px solid var(--line);padding-block:.9rem;display:grid;gap:.6rem;min-width:0}
+.uci-profiles h3,.uci-profiles p {margin:0}
+.uci-profiles .profile-row [aria-pressed=true] {box-shadow:inset 0 -2px var(--live);color:var(--live)}
+.profile-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:.65rem}
+.profile-form label,.profile-form input,.profile-picker select {width:100%;min-width:0;box-sizing:border-box}
+.profile-form label:first-child {grid-column:1/-1}
+.profile-error {color:var(--act)}
+.main .profile-picker:not([hidden]) {display:flex;flex-direction:column;gap:.35rem;font-size:.86rem;color:var(--muted);min-width:0;margin-bottom:.6rem}
+.main .profile-picker[hidden] {display:none!important}
+.profile-picker select {border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:var(--radius-s);padding:.55rem}
+.main .practice-row:has(.profile-picker:not([hidden])) {flex-wrap:wrap}
+.main .practice-row .profile-picker {flex:1 1 14rem}

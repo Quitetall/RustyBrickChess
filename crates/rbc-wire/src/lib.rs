@@ -79,8 +79,8 @@ pub use providers::{
 pub use review::{AnalyzedMove, GameReport, LabelCounts, MoveLabel, ReportQuery, ReportReply};
 pub use runtime::{BaseModel, Code, Phase, PythonInfo, RuntimeMode, RuntimeStatus};
 pub use settings::{
-    EngineEntry, SaveSession, SessionNotice, SessionQuery, Settings, SettingsInput, StoredSession,
-    UI_LOOKS,
+    EngineEntry, EngineProfile, SaveSession, SessionNotice, SessionQuery, Settings, SettingsInput,
+    StoredSession, UI_LOOKS, valid_registry,
 };
 pub use studies::{
     BranchStudy, Chapter, CreateChapter, CreateStudy, DEFAULT_READER, ImportStudyPgn, LockStudy,

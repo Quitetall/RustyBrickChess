@@ -14,6 +14,7 @@ pub mod number_input;
 pub mod opening;
 pub mod play;
 pub mod practice;
+pub mod profiles;
 pub mod puzzle;
 pub mod review;
 pub mod screens;

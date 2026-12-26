@@ -32,6 +32,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
     let run_analysis = crate::handlers::run_analysis(ctx);
     let toggle_vs_engine = crate::handlers::toggle_vs_engine(ctx);
     view! {
+        {crate::views::profiles::picker(ctx,ctx.settings.analysis_profile)}
         <details class="engine-play-options" open=move ||vs_engine.get()><summary>{move ||i18n::t(&language.get(),"analysis.play_engine")}</summary>
         <div class="row-btns">
             <label class="checkline">

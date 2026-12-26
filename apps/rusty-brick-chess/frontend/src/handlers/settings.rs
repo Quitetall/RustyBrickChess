@@ -390,14 +390,19 @@ pub(crate) fn add_engine(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             return;
         }
         let path = path.trim().to_owned();
+        if engines.with_untracked(|v| v.iter().any(|e| e.path == path)) {
+            s.settings
+                .settings_status
+                .set(i18n::t(&s.settings.language.get_untracked(), "uci.exists").into());
+            return;
+        }
         engines.update(|v| {
-            if !v.iter().any(|e| e.path == path) {
-                v.push(api::EngineEntry {
-                    name: name.trim().to_owned(),
-                    path: path.clone(),
-                    options: Default::default(),
-                });
-            }
+            v.push(api::EngineEntry {
+                name: name.trim().to_owned(),
+                path: path.clone(),
+                options: Default::default(),
+                ..Default::default()
+            });
         });
         new_engine_name.set(String::new());
         new_engine_path.set(String::new());

@@ -23,8 +23,12 @@ pub async fn analyze(
             engines: Vec::new(),
         }));
     }
+    let named = match &body.engines {
+        Engines::Named(name) => Some(configured(&settings, name)?),
+        _ => None,
+    };
     let entries: Vec<Option<&EngineEntry>> = match &body.engines {
-        Engines::Named(name) => vec![Some(configured(&settings, name)?)],
+        Engines::Named(_) => vec![named.as_ref().map(|(entry, _)| entry)],
         // A variant has one engine that plays it; chess has every configured one.
         Engines::All if variant_uci(&variant).is_none() => settings
             .engines
@@ -41,7 +45,10 @@ pub async fn analyze(
         .into_iter()
         .map(|entry| choose(&settings, &body.fen, &variant, entry))
         .collect::<Result<_, _>>()?;
-    let depth = depth(&settings, body.depth);
+    let depth = depth(
+        &settings,
+        body.depth.or_else(|| named.as_ref().and_then(|(_, d)| *d)),
+    );
     let lines = body.lines.unwrap_or(1).clamp(1, MAX_LINES);
     let engines = answers(engines, body.fen, depth, lines).await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
@@ -55,7 +62,17 @@ const SEARCH_TIMEOUT_S: u64 = 60;
 
 /// The depth to search: the one asked for, else the saved one.
 fn depth(settings: &Settings, asked: Option<u32>) -> u32 {
-    asked.unwrap_or(settings.depth).clamp(1, MAX_DEPTH)
+    asked
+        .or_else(|| {
+            settings
+                .engines
+                .iter()
+                .find(|e| Some(&e.path) == settings.engine_path.as_ref())?
+                .active()
+                .map(|p| p.depth)
+        })
+        .unwrap_or(settings.depth)
+        .clamp(1, MAX_DEPTH)
 }
 
 /// An engine chosen to answer, and the options it starts with.
@@ -66,12 +83,25 @@ struct Chosen {
 }
 
 /// The configured engine called `name`, by its name or its path.
-fn configured<'a>(settings: &'a Settings, name: &str) -> Result<&'a EngineEntry, ApiError> {
-    settings
+pub(crate) fn configured(
+    settings: &Settings,
+    name: &str,
+) -> Result<(EngineEntry, Option<u32>), ApiError> {
+    if let Some(id) = name.strip_prefix("profile:") {
+        for entry in &settings.engines {
+            if let Some(p) = entry.profiles.iter().find(|p| p.id == id && p.valid()) {
+                return Ok((entry.configured(p), Some(p.depth)));
+            }
+        }
+        return Err(ApiError::BadRequest("Unknown engine profile".into()));
+    }
+    let entry = settings
         .engines
         .iter()
-        .find(|e| e.path == name || e.name == name)
-        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))
+        .find(|e| e.path == name)
+        .or_else(|| settings.engines.iter().find(|e| e.name == name))
+        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))?;
+    Ok((entry.clone(), entry.active().map(|p| p.depth)))
 }
 
 /// The engine that answers about `fen`: `entry`, else the variant engine for a
@@ -371,16 +401,23 @@ pub(crate) async fn engine_seat_move(
     let entry = (!engine.trim().is_empty())
         .then(|| configured(&settings, engine))
         .transpose()?;
-    let mut chosen = choose(&settings, fen, "standard", entry)?;
+    let mut chosen = choose(&settings, fen, "standard", entry.as_ref().map(|(e, _)| e))?;
     // The seat's strength wins over any strength option the entry carries.
-    chosen
-        .options
-        .extra
-        .retain(|(name, _)| name != "UCI_LimitStrength" && name != "UCI_Elo");
-    chosen.options.extra.extend(strength_options(elo));
-    let depth = match elo {
-        Some(_) => depth(&settings, None).min(LIMITED_DEPTH),
-        None => depth(&settings, None),
+    if elo.is_some() {
+        chosen.options.extra.retain(|(name, _)| {
+            !matches!(
+                name.as_str(),
+                "UCI_LimitStrength" | "UCI_Elo" | "Skill Level"
+            )
+        });
+        chosen.options.extra.extend(strength_options(elo));
+    }
+    let requested = entry.as_ref().map(|(_, d)| d.unwrap_or(settings.depth));
+    let depth = depth(&settings, requested);
+    let depth = if elo.is_some() {
+        depth.min(LIMITED_DEPTH)
+    } else {
+        depth
     };
     let best = search(&chosen, fen.to_owned(), depth, 1).await?;
     Ok(best
@@ -505,13 +542,24 @@ pub async fn console_start(
         .filter(|p| !p.trim().is_empty())
         .or_else(|| settings.engines.first().map(|e| e.path.clone()))
         .ok_or(ApiError::Unavailable("no engine is configured"))?;
+    let (path, commands) = if path.starts_with("profile:") {
+        let (entry, _) = configured(&settings, &path)?;
+        let mut options = knightlm_engine::EngineOptions::default();
+        apply_entry_options(&mut options, Some(&entry));
+        (entry.path, options.commands())
+    } else {
+        (path, Vec::new())
+    };
     let slot = state.console.clone();
     let name = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         let mut guard = lock(&slot);
         if let Some(old) = guard.take() {
             old.stop();
         }
-        let console = crate::console::Console::spawn(&path)?;
+        let mut console = crate::console::Console::spawn(&path)?;
+        for command in commands {
+            console.send(&command)?;
+        }
         let name = console.name.clone();
         *guard = Some(console);
         Ok(name)

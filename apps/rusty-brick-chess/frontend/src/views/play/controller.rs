@@ -367,7 +367,10 @@ impl Play {
                 chess960,
             )),
             Opponent::Engine => {
-                let seat = engine_seat(self.setup.elo.get_untracked());
+                let mut seat = engine_seat(self.setup.elo.get_untracked());
+                if let Player::Engine { engine, .. } = &mut seat {
+                    *engine = self.ctx.settings.play_profile.get_untracked();
+                }
                 self.create(match_config(opponent, seat, you, time, false, chess960));
             }
             Opponent::Ai => {
@@ -414,11 +417,11 @@ impl Play {
                             .settings_engine
                             .with_untracked(|path| path.trim().is_empty())
                     } else {
-                        !self
-                            .ctx
-                            .settings
-                            .engines
-                            .with_untracked(|list| list.iter().any(|e| e.path == *engine))
+                        !self.ctx.settings.engines.with_untracked(|list| {
+                            crate::views::profiles::choices(list)
+                                .iter()
+                                .any(|(key, _)| key == engine)
+                        })
                     }
                 };
                 let resolve = async |key: &str, side| match custom_player(key, side) {
