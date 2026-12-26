@@ -58,7 +58,12 @@ pub fn database(ctx: AppState) -> impl IntoView {
     // with it. The first game until you point at another.
     let picked = RwSignal::new(None::<api::Game>);
     let mode = RwSignal::new("games");
-    let import_tools = NodeRef::<leptos::html::Details>::new();
+    let import_tools = NodeRef::<leptos::html::Dialog>::new();
+    let show_import = move || {
+        if let Some(dialog) = import_tools.get_untracked() {
+            let _ = dialog.show_modal();
+        }
+    };
     let manage_tools = NodeRef::<leptos::html::Details>::new();
     let reveal = move |target: NodeRef<leptos::html::Details>| {
         if let Some(group) = target.get() {
@@ -156,7 +161,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     />
                     <button type="submit">{move || i18n::t(&language.get(), "top.search")}</button>
                 </form>
-                <button class="primary" data-library-tools="import" on:click=move |_|reveal(import_tools)>{move ||i18n::t(&language.get(),"db.import_games")}</button>
+                <button class="primary" data-library-tools="import" on:click=move |_|show_import()>{move ||i18n::t(&language.get(),"db.import_games")}</button>
                 <button data-library-tools="manage" on:click=move |_|reveal(manage_tools)>{move ||i18n::t(&language.get(),"db.manage_section")}</button>
             </div>
             <div class="row-btns lib-links">
@@ -372,7 +377,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 <div class="lib-empty">
                     <p>{move || i18n::t(&language.get(), "db.empty")}</p>
                     <button type="button" class="btn primary sm" on:click=move |_| {
-                        reveal(import_tools);
+                        show_import();
                     }>{move || i18n::t(&language.get(), "db.import_games")}</button>
                 </div>
             })}
@@ -386,7 +391,6 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         players
                             .get()
                             .into_iter()
-
                             .map(|p| {
                                 let name = p.name.clone();
                                 view! {
@@ -411,7 +415,6 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         events
                             .get()
                             .into_iter()
-
                             .map(|e| {
                                 let name = e.name.clone();
                                 let games = e.games;
@@ -433,8 +436,13 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     }}
                 </div>
             </div>
-            <details class="lib-tools" node_ref=import_tools>
-                <summary>{move || i18n::t(&language.get(), "db.import_games")}</summary>
+            <dialog class="library-import" node_ref=import_tools aria-labelledby="import-title">
+                <div class="panel-head">
+                    <h3 id="import-title">{move ||i18n::t(&language.get(),"db.import_games")}</h3>
+                    <button type="button" class="import-close" on:click=move |_|if let Some(dialog)=import_tools.get_untracked(){dialog.close();}>
+                        {move ||i18n::t(&language.get(),"common.close")}
+                    </button>
+                </div>
             <div class="import">
                 <textarea
                     placeholder=move || i18n::t(&language.get(), "db.paste_hint")
@@ -499,7 +507,11 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 />
                 <button on:click=import_online disabled=move || import_busy.get()>{move || i18n::t(&language.get(), "db.import_online")}</button>
             </div>
-            </details>
+                <div class="import-status" role="status">
+                    {move ||import_busy.get().then(||view!{<progress aria-label=move ||i18n::t(&language.get(),"db.import_games")></progress>})}
+                    {move ||ctx.shell.status.get()}
+                </div>
+            </dialog>
             <details class="lib-tools" node_ref=manage_tools>
                 <summary>{move || i18n::t(&language.get(), "db.manage_section")}</summary>
             <div class="dbs">

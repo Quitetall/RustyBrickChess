@@ -41,6 +41,8 @@ withBrowser(async (ctx) => {
   await waitFor(() => has('[data-home="last"]'), "your last game is missing");
   assert.match(await text('[data-home="last"]'), /lost to Bob/);
   assert.equal(await evaluate('document.querySelectorAll("[data-home=last] dd").length'), 2, "the review's accuracy did not last");
+  await click(".home-insights");await view("stats");
+  await waitFor(()=>has('[data-home="form"]'),"personal stats missing");
   assert.match(await text('[data-home="form"] .home-record'), /1\s*won.*0\s*drawn.*1\s*lost/);
   assert.ok(await has(".home-chart polyline"), "no accuracy line for two reviewed games");
   assert.match(await text('[data-home="openings"]'), /Barnes/, "your openings are missing");
@@ -48,6 +50,7 @@ withBrowser(async (ctx) => {
   // As in the mockup: with no game to resume, the lead card is your last game's
   // board; Last game lists your moves' labels; puzzles sit three across; Home has
   // no workspace tabs above it.
+  await home();
   await waitFor(() => has('[data-home="last-hero"] .home-still [data-square]'), "the lead card does not show your last game");
   assert.match(await text('[data-home="last-hero"]'), /lost to Bob/);
   assert.ok(await has('[data-home="last-hero"] [data-home="review-last"]'), "no Review last game");

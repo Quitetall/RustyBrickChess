@@ -10,6 +10,28 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command,setF
   await view("home");
   await screen("home");
   await command("Emulation.setDeviceMetricsOverride",{width:1180,height:781,deviceScaleFactor:1,mobile:false});
+  // Exercise real controls, including the compact rail and touch-sized layout.
+  for (const [width,height] of [[390,844],[900,600],[1180,781]]) {
+    await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    for(const route of ["workbench","settings","database"]){
+      if(route==="database") await open("workbench",route);
+      else {await destination(route);await view(route);}
+      const selector={workbench:".destination-grid button",settings:".settings-find,.settings-jump",database:"[data-library-mode]"}[route];
+      const blocked=await evaluate(`[...document.querySelectorAll("${selector}")].filter(e=>{
+        e.scrollIntoView({block:"nearest"});
+        const b=e.getBoundingClientRect();
+        return b.width<20||b.left<0||b.right>innerWidth+1||!e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+      }).map(e=>e.dataset.openView||e.dataset.libraryMode||e.className)`);
+      assert.deepEqual(blocked,[],route+" unreachable at "+width+": "+blocked);
+      await screenshot(route+"-"+width);
+    }
+    await click("[data-library-mode=players]");
+    assert.ok(await evaluate('!document.querySelector(".catalog-row").hidden && !document.querySelector(".lib-main").getClientRects().length'));
+    await click("[data-library-mode=games]");
+    await click("[data-library-mode=insights]");
+    await view("stats");
+  }
+  await destination("home");await view("home");
   for (const hub of ["train","workbench"]) {
     await destination(hub);
     await view(hub);
@@ -67,6 +89,12 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command,setF
   await view("database");
   for(const action of ["import","manage"]) {
     await click(`[data-library-tools="${action}"]`);
+    if(action==="import"){
+      await waitFor(()=>evaluate('document.activeElement.closest(".library-import[open]")!==null'),"import dialog was not focused");
+      await click(".import-close");
+      await waitFor(()=>evaluate('!document.querySelector(".library-import").open'),"dialog did not close");
+      continue;
+    }
     await waitFor(()=>evaluate('document.activeElement.matches(".lib-tools[open] > summary")'),"library tool was not focused");
     await evaluate('document.activeElement.click()');
   }

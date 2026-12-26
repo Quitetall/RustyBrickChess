@@ -361,8 +361,8 @@ kbd {
 .home-hero-game { grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
 .home-hero-game > div:last-child { display: grid; gap: .6rem; }
 .home-hero-game h2 { font-family: var(--display); font-weight: var(--display-wt); font-size: clamp(1.5rem, 2.6vw, 2.2rem); line-height: 1.15; overflow-wrap: anywhere; }
-.home-solver { grid-template-columns: minmax(240px, 460px) minmax(0, 1fr); }
-.home-still, .home-solver-board { --board-max: 100%; min-width: 0; }
+
+.home-still { --board-max: 100%; min-width: 0; }
 .home-still { pointer-events: none; }
 .home-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; }
 /* In the cards below the lead one, the action spans the card, as in the mockup. */
@@ -389,7 +389,7 @@ kbd {
 .home-wdl .w { background: var(--eval-w); color: var(--eval-b); }
 .home-wdl .d { background: var(--muted); color: var(--bg); }
 .home-wdl .l { background: var(--eval-b); color: var(--eval-w); }
-@media (max-width: 700px) { .home-hero-game, .home-solver { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .home-hero-game { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- Analysis (UI v2): the board, then one panel with tabs; the coach takes
    a third column from 1600px (below that the board would shrink too far)
@@ -1971,3 +1971,13 @@ kbd {
  .main .preferences .settings-card,.main .preferences .home-profile {padding:.75rem}
  .bench-links button {flex:1 1 42%}
 }
+
+.personal-insights {display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2fr);gap:1rem;margin-block:1rem}
+.home-insights {align-self:start;justify-self:start}
+.library-import {color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);width:min(92vw,660px);max-height:85dvh;overflow:auto;padding:1.2rem}
+.library-import::backdrop {background:rgb(0 0 0 / .6)}
+.library-import .panel-head {justify-content:space-between;align-items:center}
+.library-import :is(input,textarea,select) {min-width:0;max-width:100%}
+.library-import :is(.import-actions,.online,.row-btns) {flex-wrap:wrap}
+.import-status {margin-top:1rem;overflow-wrap:anywhere}
+@media(max-width:760px){.personal-insights {grid-template-columns:minmax(0,1fr)}}

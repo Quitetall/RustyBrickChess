@@ -111,7 +111,7 @@ impl Page {
     }
 }
 
-pub fn your_chess(ctx: AppState) -> impl IntoView {
+fn load_page(ctx: AppState) -> Page {
     let tasks = Tasks::new();
     let solved = RwSignal::new(read_solved());
     let page = Page {
@@ -122,9 +122,25 @@ pub fn your_chess(ctx: AppState) -> impl IntoView {
         study: RwSignal::new(None),
         solved,
     };
+    fetch_you(ctx, tasks, page.you);
+    page
+}
+
+pub fn insights(ctx: AppState) -> impl IntoView {
+    let page = load_page(ctx);
+    view! {
+        {move || match page.you.get(){
+            Some(Ok(you)) if !you.recent.is_empty()=>view!{<div class="personal-insights">{form(page,&you)}{openings(page)}</div>}.into_any(),
+            Some(Err(error))=>view!{<p role="alert">{error}</p>}.into_any(),
+            _=>().into_any(),
+        }}
+    }
+}
+
+pub fn your_chess(ctx: AppState) -> impl IntoView {
+    let page = load_page(ctx);
     page.load_live();
     page.load_study();
-    fetch_you(ctx, tasks, page.you);
     // The lead card follows your last game, not every reload of the page's data:
     // rebuilding it (and its board) on an unchanged reload would loop.
     let last = Memo::new(move |_| {
@@ -157,11 +173,11 @@ pub fn your_chess(ctx: AppState) -> impl IntoView {
             Some(Err(error)) => view! { <p class="home-card" role="alert">{error}</p> }.into_any(),
             Some(Ok(you)) => match you.recent.first().cloned() {
                 None => nobody(page).into_any(),
-                Some(last) => cards(page, last, you).into_any(),
+                Some(last) => cards(page, last).into_any(),
             },
         }}
         {puzzles(page)}
-        {move || openings(page)}
+
     }
 }
 
@@ -245,13 +261,14 @@ fn last_hero(page: Page, game: YourGame) -> impl IntoView {
         <div class="home-card home-hero-game" data-home="last-hero">
             {still_board(fen.unwrap_or_default(), side(as_white))}
             <div data-home="last">
-                {accuracy(page,them.clone(),numbers,counts)}
+
                 <p class="muted">{move || page.tr("you.last")}</p>
                 <h2>{title}</h2>
                 <p>
                     {move || page.tf(outcome, &[("name", them.clone())])}
                     {opening.map(|name| format!(" {name}."))}
                 </p>
+                {accuracy(page,them.clone(),numbers,counts)}
                 <div class="home-actions">
                     <button class="btn primary" data-home="play" on:click=move |_| crate::handlers::switch_tab(ctx)(Tab::Play)>
                         {move || page.tr("you.play")}
@@ -324,12 +341,14 @@ fn nobody(page: Page) -> impl IntoView {
     }
 }
 
-fn cards(page: Page, last: YourGame, you: You) -> impl IntoView {
+fn cards(page: Page, last: YourGame) -> impl IntoView {
     let study = move || page.study.get().map(|s| study_card(page, s));
     view! {
         <div class="home-cards">
             {move || (page.live.with(Option::is_some)||last.fen.is_none()).then(||last_game(page,last.clone()))}
-            {form(page, &you)}
+            <button class="home-link home-insights" on:click=move |_|crate::handlers::switch_tab(page.ctx)(Tab::Stats)>
+                {super::icons::icon("review")}{move ||page.tr("library.insights")}
+            </button>
             {study}
         </div>
     }

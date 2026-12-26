@@ -32,6 +32,7 @@ pub fn stats_view(ctx: AppState) -> impl IntoView {
                 {card(i18n::t(&ctx.settings.language.get(), "db.collections"), s.collections)}
                 {card(i18n::t(&ctx.settings.language.get(), "nav.puzzles"), s.puzzles)}
             </div>
+            {super::you::insights(ctx)}
             <div class="catalog-row">
                 <div class="catalog">
                     <div class="panel-sub">{move || i18n::t(&ctx.settings.language.get(), "db.most_active")}</div>

@@ -17,8 +17,9 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await waitFor(() => evaluate('!!document.querySelector(".lib-empty")'), "the empty Library says nothing");
   assert.match(await evaluate('document.querySelector(".lib-empty").textContent'), /No games here yet/);
   await click(".lib-empty button");
-  await waitFor(() => evaluate('document.querySelector("details.lib-tools").open'), "Import games did not open the import tools");
+  await waitFor(() => evaluate('document.querySelector(".library-import").open'), "Import games did not open the import tools");
   await screenshot("library-empty");
+  await click(".import-close");
 
   await open("train", "openings");
   await waitFor(() => evaluate('!!document.querySelector(".explorer-empty")'), "the empty explorer says nothing");
