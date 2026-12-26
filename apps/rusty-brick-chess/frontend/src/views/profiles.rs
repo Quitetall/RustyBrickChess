@@ -9,7 +9,13 @@ pub fn choices(entries: &[EngineEntry]) -> Vec<(String, String)> {
     // Keep legacy indices stable for old engine-match selections.
     entries
         .iter()
-        .map(|e| (e.path.clone(), e.name.clone()))
+        .map(|e| {
+            (
+                e.path.clone(),
+                e.active()
+                    .map_or_else(|| e.name.clone(), |p| format!("{} · {}", e.name, p.name)),
+            )
+        })
         .chain(profiles(entries))
         .collect()
 }
@@ -31,7 +37,7 @@ pub fn picker(ctx: AppState, selected: RwSignal<String>) -> impl IntoView {
     view! {
         <label class="profile-picker" hidden=move ||entries.with(|v|v.iter().all(|e|e.profiles.is_empty()))>
             {move ||i18n::t(&language.get(),"uci.profile")}
-            <select prop:value=move ||selected.get() on:change=move |ev|selected.set(event_target_value(&ev))>
+            <select disabled=move ||ctx.shell.tab.get()==crate::model::Tab::Analysis && ctx.analysis.thinking.get() prop:value=move ||selected.get() on:change=move |ev|selected.set(event_target_value(&ev))>
                 <option value="">{move ||i18n::t(&language.get(),"play.default_engine")}</option>
                 {move ||profiles(&entries.get()).into_iter().map(|(key,name)|view!{
                     <option value=key.clone() selected=selected.get()==key>{name}</option>
@@ -104,7 +110,7 @@ pub async fn analyze(
     .ok_or_else(|| i18n::t(&ctx.settings.language.get_untracked(), "api.no_line").into())
 }
 
-fn draft(entry: &EngineEntry, depth: u32) -> EngineProfile {
+pub(super) fn draft(entry: &EngineEntry, depth: u32) -> EngineProfile {
     let mut options: BTreeMap<_, _> = entry
         .options
         .iter()
@@ -139,11 +145,13 @@ pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView
     let entries = settings.engines;
     let persist = handlers::persist_settings(ctx);
     let t = move |key| move || i18n::t(&settings.language.get(), key);
-    let data = RwSignal::new(draft(entry, settings.settings_depth.get_untracked()));
+    let data = settings.profile_draft;
+
     let error = RwSignal::new("");
     let rows = entry.profiles.clone();
     let active = entry.active_profile.clone();
     let activate = move |id: Option<String>| {
+        settings.analysis_profile.set(String::new());
         entries.update(|list| {
             if let Some(e) = list.get_mut(index) {
                 e.active_profile = id;
@@ -186,6 +194,11 @@ pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView
             error.set("uci.invalid");
             return;
         }
+        data.set(draft(
+            &updated[index],
+            settings.settings_depth.get_untracked(),
+        ));
+        error.set("");
         entries.set(updated);
         persist();
     };
@@ -212,20 +225,29 @@ pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView
                 <button class="use-base" disabled=selected on:click=move |_|activate(None)>{t("uci.base")}</button>
             </div>
             {rows.into_iter().map(|p|{
-                let id=p.id.clone();let key=p.key();let attr=key.clone();let enabled=active.as_ref()==Some(&id);
+                let id=p.id.clone();let key=p.key();let attr=key.clone();let analysis_key=key.clone();let enabled=active.as_ref()==Some(&id);
                 let edit=p.clone();let copy=p.clone();
                 let name=p.name.clone();
                 view!{<div class="profile-row" data-profile=attr>
                     <span><strong>{name}</strong><small>{move ||i18n::tf(&settings.language.get(),"analysis.depth",&[("n",p.depth.to_string())])}
-                    " · MultiPV "{p.options.get("MultiPV").cloned().unwrap_or_else(||"1".into())}</small></span>
+                    " · "{"MultiPV"}" "{p.options.get("MultiPV").cloned().unwrap_or_else(||"1".into())}</small></span>
                     <button class="profile-use" aria-pressed=enabled.to_string() on:click=move |_|activate(Some(id.clone()))>{t(if enabled{"common.active"}else{"common.use"})}</button>
+                    <button class="profile-analyze" on:click=move |_|{
+                        settings.analysis_profile.set(analysis_key.clone());
+                        settings.engine_dialog.set(None);
+                        handlers::switch_tab(ctx)(crate::model::Tab::Analysis);
+                        ctx.analysis.detailed_workspaces.update(|set|{set.insert(ctx.shell.active_ws.get_untracked());});
+                    }>{t("analysis.analyze")}</button>
                     <button class="profile-edit" on:click=move |_|{data.set(edit.clone());error.set("");}>{t("uci.edit")}</button>
                     <button class="profile-copy" on:click=move |_|{let mut d=copy.clone();d.id.clear();d.name.clear();data.set(d);error.set("");}>{t("uci.copy")}</button>
-                    <button class="profile-delete" on:click=move |_|{
+                    <button class="profile-delete" disabled=move ||ctx.practice.match_running.get() on:click=move |_|{
                         entries.update(|v|if let Some(e)=v.get_mut(index){
                             e.profiles.retain(|p|p.key()!=key);
                             if enabled{e.active_profile=None;}
                         });
+                        if data.with_untracked(|d|d.key()==key) && let Some(e)=entries.with_untracked(|v|v.get(index).cloned()){
+                            data.set(draft(&e,settings.settings_depth.get_untracked()));
+                        }
                         clear_selection(ctx,&key);
                         persist();
                     }>{t("common.delete")}</button>
@@ -234,7 +256,7 @@ pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView
             <p class="muted">{t("uci.hint")}</p>
             <div class="profile-form">
                 <label>{t("uci.name")}<input class="profile-name" maxlength="120" prop:value=move ||data.with(|d|d.name.clone()) on:input=move |ev|data.update(|d|d.name=event_target_value(&ev))/></label>
-                <label>{t("settings.depth")}<input class="profile-depth" type="number" min="1" max="30" prop:value=move ||data.with(|d|d.depth.to_string()) on:change=move |ev|data.update(|d|d.depth=event_target_value(&ev).parse().unwrap_or(0))/></label>
+                <label>{t("settings.depth")}<input class="profile-depth" type="number" min="1" max="30" prop:value=move ||data.with(|d|if d.depth==0{String::new()}else{d.depth.to_string()}) on:change=move |ev|data.update(|d|d.depth=event_target_value(&ev).parse().unwrap_or(0))/></label>
                 {option("Threads","settings.threads_label",1,256)}
                 {option("Hash","settings.hash_mb",1,65536)}
                 {option("MultiPV","settings.multipv",1,8)}
@@ -259,6 +281,8 @@ pub fn clear_selection(ctx: AppState, key: &str) {
         ctx.settings.spar_profile,
         ctx.settings.play_profile,
         ctx.dock.console_path,
+        ctx.practice.match_white,
+        ctx.practice.match_black,
     ] {
         if selected.get_untracked() == key {
             selected.set(String::new());

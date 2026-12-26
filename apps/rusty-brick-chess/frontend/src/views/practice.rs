@@ -304,9 +304,13 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 view! {
                                     <div class="practice-row">
                                         <select
-                                            prop:value=move || match_white.get().to_string()
+                                            disabled=move ||match_running.get()
+                                            prop:value=move || {
+                                                let key=match_white.get();
+                                                if key.is_empty(){"0".to_owned()}else{super::profiles::choices(&engines.get()).iter().position(|(id,_)|id==&key).map(|n|n.to_string()).unwrap_or_default()}
+                                            }
                                             on:change=move |ev| {
-                                                match_white.set(event_target_value(&ev).parse().unwrap_or(0))
+                                                if let Ok(i)=event_target_value(&ev).parse::<usize>() && let Some((key,_))=super::profiles::choices(&engines.get_untracked()).get(i){match_white.set(key.clone());}
                                             }
                                         >
                                             {move || {
@@ -324,9 +328,13 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                             }}
                                         </select>
                                         <select
-                                            prop:value=move || match_black.get().to_string()
+                                            disabled=move ||match_running.get()
+                                            prop:value=move || {
+                                                let key=match_black.get();
+                                                if key.is_empty(){"1".to_owned()}else{super::profiles::choices(&engines.get()).iter().position(|(id,_)|id==&key).map(|n|n.to_string()).unwrap_or_default()}
+                                            }
                                             on:change=move |ev| {
-                                                match_black.set(event_target_value(&ev).parse().unwrap_or(0))
+                                                if let Ok(i)=event_target_value(&ev).parse::<usize>() && let Some((key,_))=super::profiles::choices(&engines.get_untracked()).get(i){match_black.set(key.clone());}
                                             }
                                         >
                                             {move || {

@@ -48,7 +48,13 @@ fn bar_seat(play: Play, top: bool) -> (Player, Side, Option<i64>, bool) {
                     custom_player(&key, side).unwrap_or_else(|| model(key))
                 }
                 _ if side == you => person("You"),
-                Opponent::Engine => engine_seat(play.setup.elo.get()),
+                Opponent::Engine => {
+                    let mut seat = engine_seat(play.setup.elo.get());
+                    if let Player::Engine { engine, .. } = &mut seat {
+                        *engine = play.ctx.settings.play_profile.get();
+                    }
+                    seat
+                }
                 Opponent::Ai => model(play.setup.ai.get()),
             };
             let clock = match play.setup.opponent.get() {

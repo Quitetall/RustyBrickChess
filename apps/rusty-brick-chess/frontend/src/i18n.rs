@@ -8,6 +8,11 @@
 pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
+    (
+        "uci.path_error",
+        "Choose a nonempty path that is not already registered.",
+        "Elige una ruta no vacía que no esté registrada.",
+    ),
     ("uci.profile", "Engine profile", "Perfil de motor"),
     ("uci.profiles", "Named profiles", "Perfiles guardados"),
     ("uci.installed", "Registered engines", "Motores registrados"),

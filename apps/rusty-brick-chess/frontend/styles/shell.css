@@ -2027,3 +2027,25 @@ kbd {
 .profile-picker select {border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:var(--radius-s);padding:.55rem}
 .main .practice-row:has(.profile-picker:not([hidden])) {flex-wrap:wrap}
 .main .practice-row .profile-picker {flex:1 1 14rem}
+
+.engine.manager .engine-dialog {order:-1;min-width:0;margin:0;padding:1rem;border-color:var(--line-strong)}
+.engine.manager .engine-registry {order:-2}
+.engine.manager .engine-dialog .panel-head {flex-wrap:wrap;gap:.5rem;overflow-wrap:anywhere}
+.engine.manager .engine-dialog .uci-capabilities {max-height:12rem;overflow:auto;overflow-wrap:anywhere}
+.uci-capabilities summary {cursor:pointer}
+.uci-capabilities div {padding:.35rem 0;border-bottom:1px solid var(--line)}
+@media(min-width:1220px){
+ .preferences .settings-card.engine.manager[open]::details-content {display:grid;grid-template-columns:minmax(270px,2fr) minmax(0,3fr);align-content:start}
+ .engine.manager .engine-registry {grid-column:1;grid-row:1/span 12;align-self:start}
+ .engine.manager .engine-registry .engine-row .engine-name {flex-basis:100%}
+ .engine.manager .engine-registry .engine-add input {max-width:100%!important;flex-basis:100%}
+ .engine.manager .engine-registry .engine-add {flex-wrap:wrap}
+ .engine.manager .engine-registry .engine-row,.engine.manager .engine-registry .engine-add {min-width:0}
+ .engine.manager > :not(summary,.engine-registry) {grid-column:2;min-width:0}
+}
+@media(max-width:680px){
+ .engine.manager .engine-dialog,.engine.manager .engine-fields {padding:.45rem;grid-template-columns:minmax(0,1fr)}
+ .engine.manager .engine-add input {flex-basis:100%;max-width:100%!important}
+ .engine.manager .engine-add,.engine.manager .engine-manager-links {flex-wrap:wrap}
+ .engine.manager .profile-row>span {flex-basis:100%}
+}

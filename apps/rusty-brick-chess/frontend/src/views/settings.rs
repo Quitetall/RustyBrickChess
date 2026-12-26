@@ -960,7 +960,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
     } = ctx.settings;
     let engine_dialog_ref = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
-        if engine_dialog.get().is_some() {
+        if manager && engine_dialog.get().is_some() {
             focus_soon(move || {
                 engine_dialog_ref
                     .try_get_untracked()
@@ -999,7 +999,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
     let set_engine_option = crate::handlers::set_engine_option(ctx);
 
     view! {
-        <details open class="settings-card engine">
+        <details open class="settings-card engine" class:manager=manager>
             <summary><h3>{move || i18n::t(&language.get(), "settings.engines")}</h3></summary>
             {if manager {view!{<div class="engine-registry">
             <div class="registry-heading"><strong>{move ||i18n::t(&language.get(),"uci.installed")}</strong>
@@ -1026,6 +1026,9 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     <button
                                         on:click=move |_| {
                                             end_engine_test();
+                                            if let Some(entry)=engines.with_untracked(|v|v.get(i).cloned()){
+                                                ctx.settings.profile_draft.set(super::profiles::draft(&entry,settings_depth.get_untracked()));
+                                            }
                                             engine_dialog.set(Some(i));
                                         }
                                     >
@@ -1033,6 +1036,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     </button>
                                     <button
                                         on:click=move |_| {
+                                            ctx.settings.analysis_profile.set(String::new());
                                             settings_engine.set(path.clone());
                                             persist_settings();
                                         }
@@ -1043,8 +1047,9 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                             i18n::t(&language.get(), "common.use")
                                         }}
                                     </button>
-                                    <button
+                                    <button disabled=move ||ctx.practice.match_running.get()
                                         on:click=move |_| {
+                                            let old_path=engines.with_untracked(|es|es.get(i).map(|e|e.path.clone()));
                                             let removed = engines
                                                 .try_update(|v| (i < v.len()).then(|| v.remove(i)).is_some())
                                                 .unwrap_or(false);
@@ -1052,8 +1057,13 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                             // close it with the engine it was open on.
                                             if removed {
                                                 for id in &ids{super::profiles::clear_selection(ctx,id);}
-                                                ctx.practice.match_white.set(0);
-                                                ctx.practice.match_black.set(1);
+                                                if let Some(path)=old_path{
+                                                    super::profiles::clear_selection(ctx,&path);
+                                                    if settings_engine.get_untracked()==path{
+                                                        settings_engine.set(engines.with_untracked(|es|es.first().map(|e|e.path.clone()).unwrap_or_default()));
+                                                    }
+                                                }
+
                                                 let open = engine_dialog.get_untracked();
                                                 let after = dialog_after_removal(open, i);
                                                 if after != open {
@@ -1105,7 +1115,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
             </div>}.into_any()}else{view!{
                 <button class="manage-engines" on:click=move |_|crate::handlers::switch_tab(ctx)(crate::model::Tab::Engines)>{move ||i18n::t(&language.get(),"settings.manage")}</button>
             }.into_any()}}
-            <div class="panel-sub">{move || i18n::t(&language.get(), "settings.defaults")}</div>
+            <div class="panel-sub registry-defaults">{move || i18n::t(&language.get(), "settings.defaults")}</div>
             <label>
                 {move || i18n::t(&language.get(), "settings.engine_binary")}
                 <input
@@ -1165,6 +1175,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                 />
             </label>
             {move || {
+                if !manager{return None;}
                 let index = engine_dialog.get()?;
                 let entry = engines.get().get(index).cloned()?;
                 let option = |key: &'static str, label: &'static str, numeric: bool| {
@@ -1228,6 +1239,11 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     prop:value=entry.path.clone()
                                     on:change=move |ev| {
                                         let value = event_target_value(&ev);
+                                        if value.trim().is_empty() || engines.with_untracked(|es|es.iter().enumerate().any(|(i,e)|i!=index && e.path==value.trim())){
+                                            event_target::<web_sys::HtmlInputElement>(&ev).set_value(&engines.with_untracked(|es|es[index].path.clone()));
+                                            settings_status.set(i18n::t(&language.get_untracked(),"uci.path_error").into());
+                                            return;
+                                        }
                                         engines.update(|list| {
                                             if let Some(item) = list.get_mut(index) {
                                                 if settings_engine.get_untracked()==item.path {settings_engine.set(value.trim().to_owned());}
@@ -1262,7 +1278,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                             <button on:click=move |_| persist_settings()>{move || i18n::t(&language.get(), "common.save")}</button>
                             <span class="status">{move || settings_status.get()}</span>
                         </div>
-                        {super::profiles::editor(ctx,index,&entry)}
+
                         {test.map(|info| view! {
                             <div class="engine-test">
                                 <div class=if info.ok { "best" } else { "error" }>
@@ -1273,10 +1289,18 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                                     }}
                                 </div>
                                 <div class="muted">
-                                    {i18n::tn(&language.get_untracked(), info.options.len(), "settings.uci_options_one", "settings.uci_options_many", &[])}
+                                    <details class="uci-capabilities">
+                                    <summary>{i18n::tn(&language.get_untracked(), info.options.len(), "settings.uci_options_one", "settings.uci_options_many", &[])}</summary>
+                                    {info.options.into_iter().map(|opt|view!{
+                                        <div><strong>{opt.name}</strong>" · "{opt.kind}" "{opt.default}
+                                            {opt.min.zip(opt.max).map(|(min,max)|format!(" ({min}–{max})"))}
+                                        </div>
+                                    }).collect_view()}
+                                </details>
                                 </div>
                             </div>
                         })}
+                        {super::profiles::editor(ctx,index,&entry)}
                     </div>
                 })
             }}

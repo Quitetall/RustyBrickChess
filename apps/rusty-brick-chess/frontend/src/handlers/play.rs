@@ -591,16 +591,25 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
         }
         let white_moves = white_to_move(&board_fen);
         let list = crate::views::profiles::choices(&engines.get_untracked());
-        let index = if white_moves {
-            match_white.get_untracked()
+        let selected = if white_moves {
+            match_white
         } else {
-            match_black.get_untracked()
+            match_black
         };
-        let Some((key, name)) = list.get(index).cloned() else {
+        let id = selected.get_untracked();
+        let choice = if id.is_empty() {
+            list.get(usize::from(!white_moves))
+        } else {
+            list.iter().find(|(key, _)| *key == id)
+        };
+        let Some((key, name)) = choice.cloned() else {
             match_status.set(i18n::t(&language.get(), "status.m04").into());
             match_running.set(false);
             return;
         };
+        if id.is_empty() {
+            selected.set(key.clone());
+        }
         let depth = match_depth.get_untracked().clamp(1, 30);
 
         match_status.set(i18n::tf(

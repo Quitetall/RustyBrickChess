@@ -60,27 +60,34 @@ pub(super) fn form(page: Page) -> impl IntoView {
     let local = RwSignal::new(Vec::<(String, String)>::new());
     let lamu_up = RwSignal::new(false);
 
-    page.tasks.spawn(async move {
-        if let Ok(endpoints) = api::scan_local_providers().await {
-            let responding: Vec<_> = endpoints.into_iter().filter(|e| e.responding).collect();
-            lamu_up.set(responding.iter().any(|endpoint| endpoint.label == "LAMU"));
-            local.set(
-                responding
-                    .into_iter()
-                    .flat_map(|endpoint| {
-                        let label = endpoint.label;
-                        endpoint
-                            .models
-                            .into_iter()
-                            .map(move |model| (label.clone(), model))
-                    })
-                    .filter(|(label, model)| label != "LAMU" || model != LAMU_KNIGHTLM_MODEL)
-                    .collect(),
-            );
-        }
-    });
-
-    // (key, label): the models Play offers.
+    if page.ctx.show_coach()
+        || page
+            .ctx
+            .settings
+            .engines
+            .with_untracked(|l| l.iter().all(|e| e.profiles.is_empty()))
+    {
+        page.tasks.spawn(async move {
+            if let Ok(endpoints) = api::scan_local_providers().await {
+                let responding: Vec<_> = endpoints.into_iter().filter(|e| e.responding).collect();
+                lamu_up.set(responding.iter().any(|endpoint| endpoint.label == "LAMU"));
+                local.set(
+                    responding
+                        .into_iter()
+                        .flat_map(|endpoint| {
+                            let label = endpoint.label;
+                            endpoint
+                                .models
+                                .into_iter()
+                                .map(move |model| (label.clone(), model))
+                        })
+                        .filter(|(label, model)| label != "LAMU" || model != LAMU_KNIGHTLM_MODEL)
+                        .collect(),
+                );
+            }
+        });
+    }
+    // (key, label): installed profiles and available model seats.
     let offers = move || {
         let lang = page.language.get();
         let mut offers = vec![

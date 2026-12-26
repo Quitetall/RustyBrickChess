@@ -232,6 +232,7 @@ pub async fn create_tournament(
             let mut entrant = Entrant::seat(seat, seed);
             if engine {
                 // Engine games can score in the event but never in the model pool.
+                entrant.id = entrant.id.replacen("llm:uci:", "engine:", 1);
                 entrant.competitor = None;
             }
             entrant
@@ -401,11 +402,13 @@ async fn open_match(
     if stored.is_some() {
         return Ok(stored);
     }
+    let white = seat_of(running, &pairing.white);
+    let black = seat_of(running, &pairing.black);
+    let rated = matches!(white, Player::Model { .. }) && matches!(black, Player::Model { .. });
     let game = Match::new(MatchConfig {
-        white: seat_of(running, &pairing.white),
-        black: seat_of(running, &pairing.black),
-        rated: matches!(seat_of(running, &pairing.white), Player::Model { .. })
-            && matches!(seat_of(running, &pairing.black), Player::Model { .. }),
+        white,
+        black,
+        rated,
         ..MatchConfig::default()
     })?;
     let config = game.config().clone();

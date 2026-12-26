@@ -12,6 +12,13 @@ pub async fn analyze(
 ) -> Result<Json<AnalyzeReply>, ApiError> {
     let settings = effective(&state).await?;
     let variant = rbc_db::normalize_variant(body.variant.as_deref());
+    if variant_uci(&variant).is_some()
+        && matches!(&body.engines,Engines::Named(id) if id.starts_with("profile:"))
+    {
+        return Err(ApiError::BadRequest(
+            "Use the configured variant engine".into(),
+        ));
+    }
     let position = matches!(variant.as_str(), "standard" | "chess960")
         .then(|| knightlm_core::state::parse_chess(&body.fen).ok())
         .flatten()
@@ -47,9 +54,14 @@ pub async fn analyze(
         .collect::<Result<_, _>>()?;
     let depth = depth(
         &settings,
-        body.depth.or_else(|| named.as_ref().and_then(|(_, d)| *d)),
+        body.depth
+            .or_else(|| named.as_ref().map(|(_, d)| d.unwrap_or(settings.depth))),
     );
-    let lines = body.lines.unwrap_or(1).clamp(1, MAX_LINES);
+    let lines = body
+        .lines
+        .or_else(|| named.as_ref()?.0.options.get("MultiPV")?.parse().ok())
+        .unwrap_or(1)
+        .clamp(1, MAX_LINES);
     let engines = answers(engines, body.fen, depth, lines).await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
 }
