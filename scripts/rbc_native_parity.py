@@ -330,11 +330,7 @@ def handoffs():
     # The empty workspace strip collapses. Locate the selected game's
     # lime left edge instead of assuming a fixed offset below the header.
     image = ImageGrab.grab().convert("RGB")
-    rows = [
-        y
-        for y in range(260, 380)
-        if any(image.getpixel((x, y)) == (212, 242, 138) for x in range(240, 270))
-    ]
+    rows = [y for y in range(260, 380) if any(image.getpixel((x, y)) == (212, 242, 138) for x in range(240, 270))]
     assert len(rows) >= 8, "selected Library row missing"
     click(410, rows[len(rows) // 2])
     shot("15-library-analysis")
