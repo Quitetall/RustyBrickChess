@@ -1993,3 +1993,17 @@ kbd {
 .document-source code,.play-origin code {display:block;font-size:.78rem;color:var(--muted);margin-block:.4rem;overflow-wrap:anywhere}
 .analysis .engine-pane .document-source {grid-column:1/-1}
 .analysis:has(.coach-launch[aria-pressed=true]) .document-source {display:none}
+.position-sheet .handoff-study {grid-column:1/-1}
+.handoff-study summary,.position-bookmarks summary {cursor:pointer;font-weight:600;padding:.5rem 0}
+.handoff-study select {max-width:100%;width:100%;margin-bottom:.5rem}
+.position-bookmarks {margin-bottom:.65rem;border-bottom:1px solid var(--line);font-size:.88rem}
+.bookmark {padding:.6rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.bookmark code,.comparison-pair code {display:block;overflow-wrap:anywhere;color:var(--muted);margin-block:.45rem}
+.workspace-drawer .bookmark button {background:var(--raised);margin:.2rem;padding:.45rem}
+.position-comparison {padding:1rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);width:min(94vw,1050px);max-height:90dvh;overflow:auto}
+.position-comparison::backdrop {background:#0009}
+.comparison-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.comparison-pair section {min-width:0;overflow-wrap:anywhere;--board-max:min(100%,60dvh)}
+.comparison-pair .layout {display:block;margin-top:.5rem}
+.comparison-pair button,.position-comparison .panel-head button {padding:.6rem;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s);cursor:pointer}
+@media(max-width:640px){.comparison-pair {gap:.5rem;font-size:.78rem}.position-comparison {padding:.6rem}}

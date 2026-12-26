@@ -14,7 +14,6 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
         analyzing,
         cloud,
         engine_results,
-        fen,
         lines,
         play_as,
         tb_result,
@@ -117,11 +116,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                     }
                 }}
             </button>
-            <button on:click=move |_| {
-                ctx.practice.spar_fen.set(fen.get_untracked());
-                ctx.practice.practice_mode.set(PracticeMode::Spar);
-                crate::handlers::switch_tab(ctx)(Tab::Practice);
-            }>{move || i18n::t(&language.get(), "practice.spar_from_here")}</button>
+            <button disabled=move ||!matches!(ctx.analysis.board_variant.get().as_str(),"standard"|"chess"|"") on:click=move |_|crate::handoff::Document::analysis(ctx).transfer(ctx,crate::handoff::Target::Spar)>{move || i18n::t(&language.get(), "practice.spar_from_here")}</button>
             <button on:click=fetch_lines disabled=move || variant_only.get()>
                 {move || i18n::t(&language.get(), "analysis.lines")}
             </button>
@@ -131,11 +126,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
             <button on:click=fetch_cloud>
                 {move || i18n::t(&language.get(), "analysis.cloud_eval")}
             </button>
-            <button on:click=move |_| {
-                ctx.openings.opening_fen.set(fen.get_untracked());
-                ctx.openings.opening_mode.set(OpeningMode::Explorer);
-                crate::handlers::switch_tab(ctx)(Tab::Openings);
-            }>{move || i18n::t(&language.get(), "analysis.open_openings")}</button>
+            <button disabled=move ||!matches!(ctx.analysis.board_variant.get().as_str(),"standard"|"chess"|"") on:click=move |_|crate::handoff::Document::analysis(ctx).transfer(ctx,crate::handoff::Target::Explorer)>{move || i18n::t(&language.get(), "analysis.open_openings")}</button>
         </div>
         {move || {
             let list = engine_results.get();

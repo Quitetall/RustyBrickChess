@@ -737,6 +737,7 @@ pub fn App() -> impl IntoView {
                 {move ||(drawer.get()=="chats").then(||views::assistant::drawer(state))}
                 <div class="side-boards" hidden=move ||drawer.get()!="boards">
 
+                    {handoff::bookmarks(state)}
                     <input class="drawer-search" placeholder=move ||i18n::t(&language.get(),"coach.search") aria-label=move ||i18n::t(&language.get(),"coach.search")
                         prop:value=move ||board_query.get() on:input=move |e|board_query.set(event_target_value(&e))/>
                     {move ||matches!(tab.get(),Tab::Analysis|Tab::Assistant).then(||views::boards::boards_bar(state))}
@@ -889,6 +890,7 @@ pub fn App() -> impl IntoView {
                 {move || views::screens::render(state,tab.get())}
             </main>
         </div>
+        {handoff::comparison(state)}
         {views::command::command_bar(state)}
         {views::command::shortcut_sheet(state)}
     }

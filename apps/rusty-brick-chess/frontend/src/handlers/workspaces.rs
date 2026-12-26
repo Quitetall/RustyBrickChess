@@ -1757,6 +1757,8 @@ pub(crate) fn duplicate_workspace(s: AppState) -> impl Fn(u32) + Copy + 'static 
             ws.variant,
             ws.ply,
         );
+        let key = s.shell.active_ws.get_untracked();
+        update_workspace(workspaces, key, |new| new.origin = ws.origin);
     }
 }
 

@@ -63,6 +63,27 @@ pub(crate) fn actions(
             .update(|item| *item = (item.0.wrapping_add(1), repertoire));
     };
     let saving = RwSignal::new(false);
+    let studies = RwSignal::new(None::<Vec<crate::api::Study>>);
+    let epoch = ctx.settings.database_epoch;
+    let loaded = RwSignal::new(None::<u64>);
+    let select = NodeRef::<leptos::html::Select>::new();
+    let fetch = move |_| {
+        let version = epoch.get_untracked();
+        crate::latest::spawn_detached(async move {
+            let result = crate::api::list_studies().await;
+            if epoch.get_untracked() != version || loaded.try_set(Some(version)).is_some() {
+                return;
+            }
+            match result {
+                Ok(list) => studies.set(Some(
+                    list.into_iter()
+                        .filter(|s| !s.locked && s.lifecycle == "draft")
+                        .collect(),
+                )),
+                Err(error) => ctx.shell.status.set(error),
+            }
+        });
+    };
     let open = move |action: &str| {
         let mut doc = capture();
         if doc.fen.is_empty() {
@@ -73,6 +94,41 @@ pub(crate) fn actions(
             doc.variant = "standard".into();
         }
         match action {
+            "chapter" if standard && !saving.get_untracked() => {
+                let Some(field) = select.get_untracked() else {
+                    return;
+                };
+                let id = field.value();
+                let version = epoch.get_untracked();
+                if id.is_empty() || loaded.get_untracked() != Some(version) {
+                    return;
+                }
+                saving.set(true);
+                crate::latest::spawn_detached(async move {
+                    let result =
+                        crate::api::add_position(&id, &doc.title, &doc.fen, &doc.note.text).await;
+                    if saving.try_set(false).is_some() || epoch.get_untracked() != version {
+                        return;
+                    }
+                    match result {
+                        Ok(chapter) => {
+                            crate::api::remember_chapter(&id, &chapter.id);
+                            ctx.shell.study_id.set(Some(id));
+                            handlers::switch_tab(ctx)(Tab::Study);
+                            ctx.shell.status.set(t("position.saved")().into());
+                        }
+                        Err(error) => ctx.shell.status.set(error),
+                    }
+                });
+            }
+            "save" => crate::handoff::bookmark(ctx, doc),
+            "compare" => crate::handoff::compare(ctx, doc),
+            "repertoire" => doc.transfer(ctx, Target::Repertoire),
+            "puzzle" => doc.transfer(ctx, Target::Puzzle),
+            "coach" => {
+                ctx.shell.ask_on_open.set(true);
+                doc.analyze(ctx, false);
+            }
             "analysis" => doc.analyze(ctx, false),
             "document" => doc.analyze(ctx, true),
             "play" => doc.transfer(ctx, Target::Play),
@@ -112,6 +168,19 @@ pub(crate) fn actions(
                     disabled=move || (action=="study" && saving.get()) ||matches!(action,"play"|"spar"|"openings"|"study") && !matches!(position().1.as_str(),"standard"|"chess"|"")
                     on:click=move |_|open(action)>{t(key)}</button>}
             }).collect_view()}
+            <button data-position="save" disabled=move ||ctx.library.db_list.with(|l|crate::model::open_database(l).is_none()) on:click=move |_|open("save")>{t("handoff.save")}</button>
+            <button data-position="compare" on:click=move |_|open("compare")>{move ||t(if ctx.shell.comparison.with(Vec::is_empty){"handoff.compare"}else{"handoff.second"})()}</button>
+            <button data-position="puzzle" disabled=move ||!matches!(position().1.as_str(),"standard"|"chess"|"") on:click=move |_|open("puzzle")>{t("handoff.puzzle")}</button>
+            <button data-position="repertoire" hidden=move ||analysis && ctx.analysis.selected_game_id.get().is_some() disabled=move ||!matches!(position().1.as_str(),"standard"|"chess"|"") on:click=move |_|open("repertoire")>{t("handoff.repertoire")}</button>
+            <button data-position="coach" hidden=move ||!ctx.show_coach() || !matches!(position().1.as_str(),"standard"|"chess"|"") on:click=move |_|open("coach")>{t("handoff.coach")}</button>
+            <details class="handoff-study" hidden=move ||ctx.shell.tab.get()==Tab::Study ||!matches!(position().1.as_str(),"standard"|"chess"|"")>
+                <summary on:click=fetch>{t("handoff.study")}</summary>
+                <select node_ref=select aria-label=t("study.studies")>
+                    {move ||studies.get().unwrap_or_default().into_iter().map(|study|view!{<option value=study.id>{study.title}</option>}).collect_view()}
+                </select>
+                {move ||studies.with(|s|s.as_ref().is_some_and(Vec::is_empty)).then(||t("handoff.no_studies")())}
+                <button data-position="chapter" disabled=move ||saving.get() || loaded.get()!=Some(epoch.get())||studies.with(|s|s.as_ref().is_none_or(Vec::is_empty)) on:click=move |_|open("chapter")>{t("handoff.chapter")}</button>
+            </details>
             {analysis.then(||view!{
                 <button type="button" data-position="line" hidden=move ||ctx.analysis.selected_game_id.get().is_none()
                     on:click=move |_|request(true)>{t("position.line")}</button>
@@ -143,12 +212,25 @@ pub(crate) fn replay_menu(
             if ev.key()=="Escape"{ev.stop_propagation();close();}
         }>
             <summary aria-label=t("position.menu") title=t("position.menu")>"•••"</summary>
-            <div class="position-sheet" on:click=move |_|close()>
+            <div class="position-sheet" on:click=move |ev:leptos::ev::MouseEvent|{
+                use wasm_bindgen::JsCast;
+                if ev.target().and_then(|el|el.dyn_into::<web_sys::Element>().ok()).is_some_and(|el|el.tag_name()=="BUTTON"){close();}
+            }>
                 <div class="position-head">
                     <strong>{t("position.menu")}</strong>
                     <button type="button" aria-label=t("common.cancel")>"×"</button>
                 </div>
                 {actions(ctx,false,position,capture)}
+                <div class="position-actions">
+                    <button data-position="copy-pgn" on:click=move |_|{let _=window().navigator().clipboard().write_text(&capture().line_pgn());}>{t("position.copy_pgn")}</button>
+                    <button data-position="diagram" on:click=move |_|{
+                        let doc=capture();
+                        if let Some(mut board)=doc.replay(){
+                            if doc.flipped {board.apply(brick_chess::Command::Orient{color:"black".into()});}
+                            if let Ok(svg)=board.export("svg"){crate::model::download("position.svg",&svg);}
+                        }
+                    }>{t("handoff.svg")}</button>
+                </div>
                 <div class="fen-line">
                     <code>{move ||position().0}</code>
                     <button type="button" on:click=move |_| {

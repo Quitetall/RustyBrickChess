@@ -70,6 +70,9 @@ pub struct ShellState {
     pub play_match_id: RwSignal<Option<String>>,
     /// One-shot entry into Custom, even when Play has a match to resume.
     pub custom_setup: RwSignal<bool>,
+    pub ask_on_open: RwSignal<bool>,
+    pub bookmark_revision: RwSignal<u32>,
+    pub comparison: RwSignal<Vec<crate::handoff::Document>>,
     pub play_origin: RwSignal<Option<crate::handoff::Document>>,
     pub explorer_origin: RwSignal<Option<crate::handoff::Document>>,
     /// Shared Study retains the destination from which it was opened.
@@ -114,6 +117,9 @@ impl ShellState {
             tab: RwSignal::new(Tab::Home),
             play_match_id: RwSignal::new(None::<String>),
             custom_setup: RwSignal::new(false),
+            ask_on_open: RwSignal::new(false),
+            bookmark_revision: RwSignal::new(0),
+            comparison: RwSignal::new(Vec::new()),
             play_origin: RwSignal::new(None),
             explorer_origin: RwSignal::new(None),
             opening_hub: RwSignal::new(
@@ -366,6 +372,7 @@ impl SettingsState {
 pub struct AnalysisState {
     pub selected_pgn: RwSignal<String>,
     pub game_detail: RwSignal<Option<Game>>,
+    pub flipped: RwSignal<bool>,
     pub tree_current: RwSignal<String>,
     pub ann_ply: RwSignal<i64>,
     pub evals: RwSignal<Vec<EvalRow>>,
@@ -459,6 +466,7 @@ impl AnalysisState {
         Self {
             selected_pgn: RwSignal::new(String::new()),
             game_detail: RwSignal::new(None::<api::Game>),
+            flipped: RwSignal::new(false),
             tree_current,
             ann_ply: RwSignal::new(0i64),
             evals: RwSignal::new(Vec::<api::EvalRow>::new()),

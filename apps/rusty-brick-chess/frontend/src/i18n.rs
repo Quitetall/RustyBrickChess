@@ -8,6 +8,63 @@
 pub const LANGS: [(&str, &str); 2] = [("en", "English"), ("es", "Español")];
 
 const STRINGS: &[(&str, &str, &str)] = &[
+    ("handoff.save", "Save position", "Guardar posición"),
+    ("handoff.saved", "Saved positions", "Posiciones guardadas"),
+    (
+        "handoff.local",
+        "Saved on this device for this database.",
+        "Guardadas en este dispositivo para esta base de datos.",
+    ),
+    (
+        "handoff.updated",
+        "Saved positions updated",
+        "Posiciones guardadas actualizadas",
+    ),
+    (
+        "handoff.storage_error",
+        "Could not save positions on this device",
+        "No se pudieron guardar las posiciones en este dispositivo",
+    ),
+    ("handoff.compare", "Compare position", "Comparar posición"),
+    (
+        "handoff.second",
+        "Compare with first",
+        "Comparar con la primera",
+    ),
+    (
+        "handoff.pick",
+        "Choose a second position to compare.",
+        "Elige otra posición para comparar.",
+    ),
+    (
+        "handoff.repertoire",
+        "Send line to repertoire",
+        "Enviar línea al repertorio",
+    ),
+    ("handoff.puzzle", "Draft puzzle", "Preparar problema"),
+    (
+        "handoff.puzzle_hint",
+        "Go back one move to use the next move as the puzzle answer.",
+        "Retrocede una jugada para usar la siguiente como solución.",
+    ),
+    (
+        "handoff.draft",
+        "Finish the existing draft first.",
+        "Termina el borrador actual primero.",
+    ),
+    (
+        "handoff.study",
+        "Add chapter to study",
+        "Añadir capítulo al estudio",
+    ),
+    ("handoff.chapter", "Add chapter", "Añadir capítulo"),
+    (
+        "handoff.no_studies",
+        "No editable studies",
+        "No hay estudios editables",
+    ),
+    ("handoff.coach", "Ask Coach", "Preguntar al entrenador"),
+    ("handoff.svg", "Export diagram", "Exportar diagrama"),
     (
         "handoff.line",
         "Analyze full line",

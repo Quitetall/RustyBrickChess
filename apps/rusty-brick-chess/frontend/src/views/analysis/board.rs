@@ -150,6 +150,12 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
         ..
     } = ctx.settings;
     let origin = crate::handoff::origin(ctx);
+    Effect::new(move |_| {
+        ctx.shell.active_ws.track();
+        ctx.analysis
+            .flipped
+            .set(origin.with(|d| d.as_ref().is_some_and(|d| d.flipped)));
+    });
     let on_board_move = crate::handlers::on_board_move(ctx);
     let on_engine_play = crate::handlers::on_engine_play(ctx);
     let open_pasted_game = crate::handlers::open_pasted_game(ctx);
@@ -160,6 +166,7 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 move_tree=Box::new(move ||view!{<div class="analysis-variations">{super::tree::nodes(ctx)}</div>}.into_any())
                 pgn=selected_pgn
                 title=Signal::derive(move || selected_title.get())
+                on_flip=Callback::new(move |v|ctx.analysis.flipped.set(v))
                 on_position=Callback::new(move |f: String| fen.set(f))
                 on_variant=Callback::new(move |variant: String| board_variant.set(variant))
                 on_ply=Callback::new(move |p: usize| tree_ply.set(p))

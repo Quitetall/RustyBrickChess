@@ -66,6 +66,15 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
     let simple_explorer = RwSignal::new(false);
     let coach_open = RwSignal::new(false);
     let mounted = RwSignal::new(false);
+    Effect::new(move |_| {
+        if ctx.shell.ask_on_open.get() {
+            ctx.shell.ask_on_open.set(false);
+            if ctx.show_coach() {
+                mounted.set(true);
+                coach_open.set(true);
+            }
+        }
+    });
     let preview = Preview::new(ctx);
     let shown = RwSignal::new(if ctx.editor.editor_open.get_untracked() {
         Pane::Tools
