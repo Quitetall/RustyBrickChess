@@ -1551,7 +1551,7 @@ pub(crate) fn switch_tab(s: AppState) -> impl Fn(Tab) + Copy + 'static {
                 _ => Tab::Train,
             };
             s.shell.opening_hub.set(origin);
-            crate::store::set("rbc.opening.hub", crate::model::tab_name(origin));
+            crate::store::set(crate::store::OPENING_HUB, crate::model::tab_name(origin));
         }
         if next == Tab::Study && tab.get_untracked() != Tab::Study {
             let hub = match tab.get_untracked().destination() {

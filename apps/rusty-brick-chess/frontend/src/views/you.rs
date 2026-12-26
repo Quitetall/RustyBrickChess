@@ -111,8 +111,7 @@ impl Page {
     }
 }
 
-fn load_page(ctx: AppState) -> Page {
-    let tasks = Tasks::new();
+fn load_page(ctx: AppState, tasks: Tasks) -> Page {
     let solved = RwSignal::new(read_solved());
     let page = Page {
         ctx,
@@ -127,7 +126,8 @@ fn load_page(ctx: AppState) -> Page {
 }
 
 pub fn insights(ctx: AppState) -> impl IntoView {
-    let page = load_page(ctx);
+    let tasks = Tasks::new();
+    let page = load_page(ctx, tasks);
     view! {
         {move || match page.you.get(){
             Some(Ok(you)) if !you.recent.is_empty()=>view!{<div class="personal-insights">{form(page,&you)}{openings(page)}</div>}.into_any(),
@@ -138,7 +138,8 @@ pub fn insights(ctx: AppState) -> impl IntoView {
 }
 
 pub fn your_chess(ctx: AppState) -> impl IntoView {
-    let page = load_page(ctx);
+    let tasks = Tasks::new();
+    let page = load_page(ctx, tasks);
     page.load_live();
     page.load_study();
     // The lead card follows your last game, not every reload of the page's data:

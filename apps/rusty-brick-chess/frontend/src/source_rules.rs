@@ -210,7 +210,7 @@ const VIEW_LIFETIMES: [(&str, &str); 17] = [
     ("views/assistant/coach.rs", "panel"),
     ("views/assistant/coach.rs", "drawer"),
     ("views/compare.rs", "CompareView"),
-    ("views/home.rs", "home"),
+    ("views/you.rs", "insights"), // mounted by Library statistics
     ("views/train.rs", "hub"),
     ("views/opening.rs", "opening"),
     ("views/play/mod.rs", "play"),

@@ -113,7 +113,7 @@ impl ShellState {
             play_match_id: RwSignal::new(None::<String>),
             custom_setup: RwSignal::new(false),
             opening_hub: RwSignal::new(
-                if crate::store::get("rbc.opening.hub").as_deref() == Some("workbench") {
+                if crate::store::get(crate::store::OPENING_HUB).as_deref() == Some("workbench") {
                     Tab::Workbench
                 } else {
                     Tab::Train
