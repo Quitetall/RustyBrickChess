@@ -519,7 +519,7 @@ pub fn App() -> impl IntoView {
         on_drop.forget();
     }
 
-    Effect::new(move |previous| {
+    Effect::new(move |previous: Option<(Tab, u32)>| {
         let here = (state.shell.tab.get(), state.shell.active_ws.get());
         if previous.is_some_and(|last| last != here) {
             if here.0 != Tab::Analysis {
