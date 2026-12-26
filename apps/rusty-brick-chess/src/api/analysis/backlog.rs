@@ -77,17 +77,22 @@ impl Store {
         work: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let inner = self.0.clone();
-        tokio::task::spawn_blocking(move||{
- let mut slot=lock(&inner.db);
- if slot.is_none(){
- let db=Connection::open(&inner.file)?;
- db.execute_batch("CREATE TABLE IF NOT EXISTS cache(k TEXT PRIMARY KEY, data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS queue(id INTEGER PRIMARY KEY AUTOINCREMENT,k TEXT NOT NULL,request TEXT NOT NULL,engine TEXT NOT NULL,status TEXT NOT NULL,error TEXT,results TEXT NOT NULL DEFAULT '[]');
- UPDATE queue SET status='interrupted' WHERE status='pending';")?;
- *slot=Some(db);
- }
- work(slot.as_mut().unwrap())
- }).await?
+        tokio::task::spawn_blocking(move || {
+            let mut slot=lock(&inner.db);
+            if slot.is_none(){
+                let db=Connection::open(&inner.file)?;
+                db.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS cache(k TEXT PRIMARY KEY, data TEXT NOT NULL);
+                     CREATE TABLE IF NOT EXISTS queue(
+                       id INTEGER PRIMARY KEY AUTOINCREMENT,k TEXT NOT NULL,request TEXT NOT NULL,
+                       engine TEXT NOT NULL,status TEXT NOT NULL,error TEXT,results TEXT NOT NULL DEFAULT '[]'
+                     );
+                     UPDATE queue SET status='interrupted' WHERE status='pending';"
+                )?;
+                *slot=Some(db);
+            }
+            work(slot.as_mut().unwrap())
+        }).await?
     }
     async fn identify(engine: &Chosen, input: &Input) -> Result<Key> {
         let input = input.clone();
@@ -192,15 +197,30 @@ impl Store {
             }
             let data = serde_json::to_string(&lines)?;
             let owner = self.0.clone();
-            if data.len()<=131072 && let Err(error)=self.sql(move|db|{
- if owner.generation.load(Ordering::Acquire)==generation{
- let tx=db.transaction()?;
- tx.execute("INSERT OR REPLACE INTO cache(k,data) VALUES (?,?)",params![k.digest,data])?;
- tx.execute("DELETE FROM cache WHERE rowid IN (SELECT rowid FROM cache ORDER BY rowid DESC LIMIT -1 OFFSET 1024)",[])?;
- tx.commit()?;
- }
- Ok(())
- }).await{eprintln!("rbc: cache write: {error}")}
+            if data.len() <= 131_072 {
+                let write = self
+                    .sql(move |db| {
+                        if owner.generation.load(Ordering::Acquire) == generation {
+                            let tx = db.transaction()?;
+                            tx.execute(
+                                "INSERT OR REPLACE INTO cache(k,data) VALUES (?,?)",
+                                params![k.digest, data],
+                            )?;
+                            tx.execute(
+                                "DELETE FROM cache WHERE rowid IN (
+                                SELECT rowid FROM cache ORDER BY rowid DESC LIMIT -1 OFFSET 1024
+                            )",
+                                [],
+                            )?;
+                            tx.commit()?;
+                        }
+                        Ok(())
+                    })
+                    .await;
+                if let Err(error) = write {
+                    eprintln!("rbc: cache write: {error}")
+                }
+            }
         }
         Ok(lines)
     }
@@ -242,33 +262,65 @@ impl Store {
         // Registration, worker launch and the insert share one critical section:
         // even a client disconnect during submission cannot orphan a pending row.
         let store = self.clone();
-        self.sql(move |db|{
- if let Some(id)=db.query_row("SELECT id FROM queue WHERE k=? AND status='pending'",[&k],|r|r.get(0)).optional()?{return Ok(id)}
- anyhow::ensure!(db.query_row("SELECT count(*) FROM queue WHERE status='pending'",[],|r|r.get::<_,usize>(0))?<16,"Analysis queue full");
- let transaction=db.transaction()?;
- transaction.execute("INSERT INTO queue(k,request,engine,status) VALUES(?,?,?,'pending')",params![k,body,label])?;
- let id=transaction.last_insert_rowid();
- transaction.execute("DELETE FROM queue WHERE id IN (SELECT id FROM queue WHERE status!='pending' ORDER BY id DESC LIMIT -1 OFFSET 49)",[])?;
- transaction.commit()?;
- lock(&owner.running).insert(id,tx);
- tokio::spawn(async move{
- let outcome=tokio::select!{
- biased;
- _=rx=>return,
- result=store.lookup(&scheduler,Kind::Background,&engine,&input,false,Some(key))=>result,
- };
- let (status,error,results)=match outcome{
- Ok(lines)=>("done",None,lines),
- Err(e)=>{let reason=e.to_string();(if reason.contains("cancelled"){"cancelled"}else{"failed"},Some(reason),Vec::new())}
- };
- if let Err(e)=store.sql(move|db|{
- db.execute("UPDATE queue SET status=?,error=?,results=? WHERE id=? AND status='pending'",params![status,error,serde_json::to_string(&results)?,id])?;
- Ok(())
- }).await{eprintln!("rbc: queue result: {e}")}
- lock(&owner.running).remove(&id);
- });
- Ok(id)
- }).await
+        self.sql(move |db| {
+            let duplicate = db.query_row(
+                "SELECT id FROM queue WHERE k=? AND status='pending'",
+                [&k], |r| r.get(0),
+            ).optional()?;
+            if let Some(id) = duplicate {return Ok(id)}
+            let pending:i64 = db.query_row(
+                "SELECT count(*) FROM queue WHERE status='pending'", [], |r|r.get(0),
+            )?;
+            anyhow::ensure!(pending < 16, "Analysis queue full");
+            let transaction = db.transaction()?;
+            transaction.execute(
+                "INSERT INTO queue(k,request,engine,status) VALUES(?,?,?,'pending')",
+                params![k,body,label],
+            )?;
+            let id = transaction.last_insert_rowid();
+            transaction.execute(
+                "DELETE FROM queue WHERE id IN (
+                    SELECT id FROM queue WHERE status!='pending' ORDER BY id DESC LIMIT -1 OFFSET 49
+                )", [],
+            )?;
+            transaction.commit()?;
+            lock(&owner.running).insert(id, tx);
+            tokio::spawn(async move {
+                let outcome = tokio::select! {
+                    biased;
+                    _ = rx => return,
+                    result = store.lookup(&scheduler, Kind::Background, &engine, &input, false, Some(key)) => result,
+                };
+                if let Err(error) = store.finish(id, outcome).await {
+                    eprintln!("rbc: queue result: {error}");
+                }
+                lock(&owner.running).remove(&id);
+            });
+            Ok(id)
+        }).await
+    }
+
+    async fn finish(&self, id: i64, outcome: Result<Vec<EngineLine>>) -> Result<()> {
+        let (status, error, results) = match outcome {
+            Ok(lines) => ("done", None, lines),
+            Err(e) => {
+                let reason = e.to_string();
+                let status = if reason.contains("cancelled") {
+                    "cancelled"
+                } else {
+                    "failed"
+                };
+                (status, Some(reason), Vec::new())
+            }
+        };
+        self.sql(move |db| {
+            db.execute(
+                "UPDATE queue SET status=?,error=?,results=? WHERE id=? AND status='pending'",
+                params![status, error, serde_json::to_string(&results)?, id],
+            )?;
+            Ok(())
+        })
+        .await
     }
 }
 pub async fn list(State(state): State<AppState>) -> Result<Json<Overview>, ApiError> {
@@ -367,4 +419,33 @@ pub async fn clear(State(state): State<AppState>) -> Result<Json<Overview>, ApiE
         })
         .await?;
     list(State(state)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reopening_keeps_results_and_marks_incomplete_jobs_without_launching_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path());
+        store
+            .sql(|db| {
+                for status in ["done", "pending"] {
+                    db.execute(
+                        "INSERT INTO queue(k,request,engine,status) VALUES('key',?,'test',?)",
+                        params![r#"{"fen":"start"}"#, status],
+                    )?;
+                }
+                db.execute("INSERT INTO cache(k,data) VALUES('key','[]')", [])?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        drop(store);
+        let state = Store::new(dir.path()).overview().await.unwrap();
+        assert_eq!(state.entries, 1);
+        assert_eq!(state.items[0].status, "interrupted");
+        assert_eq!(state.items[1].status, "done");
+    }
 }
