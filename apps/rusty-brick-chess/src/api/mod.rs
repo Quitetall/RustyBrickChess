@@ -66,7 +66,7 @@ pub struct AppState {
     pub tournament_runs: crate::domain_api::TournamentRuns,
     pub default_depth: u32,
     /// Persistent UCI session used by the engine console.
-    pub(crate) console: Arc<Mutex<Option<(crate::console::Console, scheduler::Lease)>>>,
+    pub console: Arc<Mutex<Option<(crate::console::Console, scheduler::Lease)>>>,
     pub scheduler: scheduler::Scheduler,
     /// The cancellation token of every turn currently running, by session id.
     ///

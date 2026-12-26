@@ -73,7 +73,7 @@ pub struct Scheduler {
     queue: Arc<Mutex<Queue>>,
     changed: Arc<Notify>,
 }
-pub(crate) struct Lease {
+pub struct Lease {
     scheduler: Scheduler,
     pub id: u64,
     pub cancel: Arc<AtomicBool>,
