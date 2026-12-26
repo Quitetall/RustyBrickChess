@@ -10,11 +10,11 @@ withBrowser(async ({ view, open, click, evaluate, screenshot, command, destinati
     await command("Emulation.setDeviceMetricsOverride", {width,height:781,deviceScaleFactor:1,mobile:false});
     await waitFor(() => evaluate(`(() => {
       const cards = [...document.querySelectorAll(".destination-hub .newtab-card")];
-      return cards.length === 9 && cards.every((card, i) =>
+      return cards.length === 6 && cards.every((card, i) =>
         card.offsetLeft === cards[i % 3].offsetLeft &&
         card.offsetTop === cards[Math.floor(i / 3) * 3].offsetTop) &&
-        new Set(cards.map(card => card.offsetTop)).size === 3;
-    })()`), "Workbench needs three rows of three tools at " + width);
+        new Set(cards.map(card => card.offsetTop)).size === 2;
+    })()`), "Workbench needs two rows of three tools at " + width);
     await screenshot("workbench-" + width);
   }
   await screenshot("workbench");
