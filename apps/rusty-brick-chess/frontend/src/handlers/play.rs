@@ -133,7 +133,7 @@ pub(crate) fn ask_engine(s: AppState) -> impl Fn(String) + Copy + 'static {
         let side = play_as.get_untracked();
         s.analysis.reply_search.start(async move {
             let reply =
-                crate::views::profiles::analyze(true, s, &position, &variant, &choice).await;
+                crate::views::profiles::analyze(true, false, s, &position, &variant, &choice).await;
             if !ticket.current() {
                 return;
             }
@@ -508,7 +508,8 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         let choice = s.settings.spar_profile.get_untracked();
         s.practice.spar_search.start(async move {
             let reply =
-                crate::views::profiles::analyze(true, s, &position, "standard", &choice).await;
+                crate::views::profiles::analyze(true, false, s, &position, "standard", &choice)
+                    .await;
             if spar_epoch.get_untracked() != epoch {
                 return;
             }
@@ -629,7 +630,7 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
                 lines: Some(1),
                 engines: api::Engines::Named(key),
             };
-            let reply = api::engine_post::<api::AnalyzeReply>(&body, true).await;
+            let reply = api::engine_post::<api::AnalyzeReply>(&body, true, false).await;
             if !match_running.get_untracked() || match_epoch.get_untracked() != epoch {
                 return;
             }

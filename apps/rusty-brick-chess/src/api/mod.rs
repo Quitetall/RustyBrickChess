@@ -69,6 +69,7 @@ pub struct AppState {
     /// Persistent UCI session used by the engine console.
     pub console: EngineConsole,
     pub scheduler: scheduler::Scheduler,
+    pub backlog: backlog::Store,
     /// The cancellation token of every turn currently running, by session id.
     ///
     /// A turn is one blocking request; stopping it means reaching into the
@@ -89,6 +90,7 @@ impl AppState {
             db,
             db_dir,
             scheduler: scheduler::Scheduler::load(&data_dir),
+            backlog: backlog::Store::new(&data_dir),
             data_dir,
             engine_path: None,
             model_url: None,

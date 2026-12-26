@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod app_state;
 pub mod assistant;
+mod backlog;
 pub mod boards;
 pub mod command;
 pub mod compare;

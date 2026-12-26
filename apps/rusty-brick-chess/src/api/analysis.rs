@@ -1,3 +1,4 @@
+pub mod backlog;
 use super::*;
 use rbc_wire::{
     AnalyzeBody, AnalyzeReply, CloudQuery, EngineAnalysis, EngineLine, Engines, GameOver,
@@ -71,7 +72,20 @@ pub async fn analyze(
     } else {
         Kind::Analysis
     };
-    let engines = answers(kind, state.scheduler, engines, body.fen, depth, lines).await?;
+    let input = backlog::Input {
+        fen: body.fen,
+        variant,
+        depth,
+        lines,
+    };
+    let engines = answers(
+        kind,
+        state,
+        engines,
+        input,
+        headers.get("x-rbc-cache").is_some_and(|v| v == "refresh"),
+    )
+    .await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
 }
 
@@ -174,18 +188,21 @@ async fn search(
 /// own entry.
 async fn answers(
     kind: Kind,
-    scheduler: Scheduler,
+    state: AppState,
     engines: Vec<Chosen>,
-    fen: String,
-    depth: u32,
-    lines: u32,
+    input: backlog::Input,
+    refresh: bool,
 ) -> Result<Vec<EngineAnalysis>, ApiError> {
     let mut searches = tokio::task::JoinSet::new();
     for (index, engine) in engines.into_iter().enumerate() {
-        let scheduler = scheduler.clone();
-        let fen = fen.clone();
+        let scheduler = state.scheduler.clone();
+        let store = state.backlog.clone();
+        let input = input.clone();
         searches.spawn(async move {
-            let (lines, error) = match search(&scheduler, kind, &engine, fen, depth, lines).await {
+            let (lines, error) = match store
+                .resolve(&scheduler, kind, &engine, &input, refresh)
+                .await
+            {
                 Ok(lines) => (lines, None),
                 Err(error) => {
                     // The reply carries the outermost message; the log keeps the causes.
@@ -196,7 +213,7 @@ async fn answers(
             let answer = EngineAnalysis {
                 name: engine.name,
                 path: engine.path,
-                lines: lines.into_iter().map(wire_line).collect(),
+                lines,
                 error,
             };
             (index, answer)
@@ -241,6 +258,7 @@ fn wire_line(line: knightlm_engine::Analysis) -> EngineLine {
         multipv,
     } = line;
     EngineLine {
+        source: None,
         engine,
         version,
         depth,

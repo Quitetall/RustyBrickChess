@@ -1002,7 +1002,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
         <details open class="settings-card engine" class:manager=manager>
             <summary><h3>{move || i18n::t(&language.get(), "settings.engines")}</h3></summary>
             {if manager {view!{<div class="engine-registry">
-            {super::scheduler::panel(language)}<div class="registry-heading"><strong>{move ||i18n::t(&language.get(),"uci.installed")}</strong>
+            {super::scheduler::panel(ctx)}<div class="registry-heading"><strong>{move ||i18n::t(&language.get(),"uci.installed")}</strong>
                 <span class="muted">{move ||engines.with(Vec::len)}</span>
             </div>
             <div class="engine-list">

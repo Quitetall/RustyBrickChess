@@ -144,7 +144,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                 </div>
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx) && !simple_explorer.get()>
                     {tabs(ctx, shown)}
-                    {pane(shown, Pane::Engine, engine::engine(ctx, preview))}
+                    {pane(shown, Pane::Engine, engine::engine(ctx,preview,tasks))}
                     <div class="an-pane" data-pane="explorer" hidden=move ||if is_detailed(ctx){shown.get()!=Pane::Explorer}else{!simple_explorer.get()}>
                         {explorer::explorer(ctx,tasks,shown,simple_explorer)}
                     </div>
@@ -246,7 +246,7 @@ fn simple(ctx: AppState, preview: Preview) -> impl IntoView {
            <div class="simple-analysis" hidden=move || is_detailed(ctx)>
                <div class="eval-score">{score}</div>
                {move || analysis.get().map(|result| view! {
-                   <p>{i18n::tf(&language.get(), "analysis.best_suggestion", &[("move", result.best_move)])}</p>
+                   {super::backlog::provenance(ctx,&result)}<p>{i18n::tf(&language.get(), "analysis.best_suggestion", &[("move", result.best_move)])}</p>
                    {(!result.pv.is_empty()).then(||preview.button(result.pv))}
                })}
                <button on:click=run_analysis disabled=move || analyzing.get() || variant_only.get()>

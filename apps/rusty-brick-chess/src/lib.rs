@@ -363,6 +363,22 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/accounts/link", post(api::link_account))
         .route("/api/accounts/unlink", post(api::unlink_account))
         .route("/api/accounts/import", post(api::import_account_games))
+        .route(
+            "/api/analysis-queue",
+            get(api::backlog::list).post(api::backlog::enqueue),
+        )
+        .route(
+            "/api/analysis-queue/{id}/cancel",
+            post(api::backlog::cancel),
+        )
+        .route(
+            "/api/analysis-queue/{id}",
+            axum::routing::delete(api::backlog::remove),
+        )
+        .route(
+            "/api/analysis-cache",
+            axum::routing::delete(api::backlog::clear),
+        )
         .route("/api/cloud-eval", get(api::cloud_eval))
         .route(
             "/api/engines/scheduler",

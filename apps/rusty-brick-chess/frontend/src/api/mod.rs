@@ -115,10 +115,14 @@ pub(crate) fn post_empty(url: &str) -> Call {
 pub(crate) async fn engine_post<T: DeserializeOwned>(
     body: &impl Serialize,
     play: bool,
+    refresh: bool,
 ) -> Result<T, String> {
     let mut abort = AbortOnDrop(web_sys::AbortController::new().ok());
     let signal = abort.0.as_ref().map(web_sys::AbortController::signal);
     let mut request = ours(Request::post("/api/analyze")).abort_signal(signal.as_ref());
+    if refresh {
+        request = request.header("x-rbc-cache", "refresh");
+    }
     if play {
         request = request.header("x-rbc-engine", "play");
     }

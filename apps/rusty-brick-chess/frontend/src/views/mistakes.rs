@@ -360,6 +360,7 @@ mod tests {
                 name: "Engine".into(),
                 path: "/engine".into(),
                 lines: vec![api::EngineLine {
+                    source: None,
                     engine: "Engine".into(),
                     version: "Engine".into(),
                     best_move: "d8h4".into(),

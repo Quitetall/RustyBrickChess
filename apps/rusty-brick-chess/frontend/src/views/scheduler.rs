@@ -5,7 +5,8 @@ use crate::{
 };
 use leptos::prelude::*;
 
-pub(super) fn panel(language: RwSignal<String>) -> impl IntoView {
+pub(super) fn panel(ctx: super::AppState) -> impl IntoView {
+    let language = ctx.settings.language;
     let tasks = Tasks::new();
     let latest = Latest::new();
     let jobs = RwSignal::new(None::<api::Snapshot>);
@@ -91,7 +92,7 @@ pub(super) fn panel(language: RwSignal<String>) -> impl IntoView {
     <div role="status">{move||message.get()}</div>
     <For each=move||jobs.with(|s|s.as_ref().map(|s|s.jobs.clone()).unwrap_or_default()) key=|j|(j.id,j.running,j.cancelling) children=move|job|{
     let kind=match job.kind.as_str(){
-    "Play"=>"jobs.play","Console"=>"jobs.console","Probe"=>"jobs.probe","Compare"=>"jobs.compare","Review"=>"jobs.review","Tournament"=>"jobs.tournament","Tool"=>"jobs.tool",_=>"jobs.analysis"
+    "Background"=>"cache.background","Play"=>"jobs.play","Console"=>"jobs.console","Probe"=>"jobs.probe","Compare"=>"jobs.compare","Review"=>"jobs.review","Tournament"=>"jobs.tournament","Tool"=>"jobs.tool",_=>"jobs.analysis"
     };
     view!{
     <div class="engine-job" data-job=job.id>
@@ -102,6 +103,6 @@ pub(super) fn panel(language: RwSignal<String>) -> impl IntoView {
     </div>
     }
     }/>
-    </details>
+    </details>{super::backlog::panel(ctx,tasks,false)}
     }
 }

@@ -91,6 +91,7 @@ pub fn search(ctx: AppState, variant: &str, choice: &str, lines: u32) -> (api::E
 
 pub async fn analyze(
     play: bool,
+    refresh: bool,
     ctx: AppState,
     fen: &str,
     variant: &str,
@@ -106,6 +107,7 @@ pub async fn analyze(
             engines,
         },
         play,
+        refresh,
     )
     .await?
     .lines()?

@@ -22,6 +22,7 @@ pub(crate) enum Kind {
     Review,
     Tournament,
     Tool,
+    Background,
 }
 struct Entry {
     job: Job,
@@ -138,7 +139,7 @@ impl Drop for CancelOnDrop {
 
 // Normalize profile overrides before admission. Never forward a second setting
 // that can silently override the value charged to the budget.
-fn normalize(options: &mut EngineOptions) -> Result<(u32, u32)> {
+pub(super) fn normalize(options: &mut EngineOptions) -> Result<(u32, u32)> {
     let mut threads = options.threads.unwrap_or_default();
     let mut hash = options.hash_mb.unwrap_or_default();
     let mut rest = Vec::new();

@@ -14,6 +14,7 @@ mod accounts;
 mod ai;
 mod analysis;
 mod assets;
+pub mod backlog;
 mod boards;
 mod compare;
 mod context;

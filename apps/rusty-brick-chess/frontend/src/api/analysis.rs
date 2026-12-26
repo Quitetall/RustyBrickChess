@@ -13,7 +13,7 @@ use rbc_wire::{
 };
 
 pub async fn ask_engines(body: &AnalyzeBody) -> Result<AnalyzeReply, String> {
-    engine_post(body, false).await
+    engine_post(body, false, false).await
 }
 
 /// The best line of the default engine (the variant engine for a variant).
@@ -146,4 +146,30 @@ pub async fn cancel_job(id: u64) -> Result<Snapshot, String> {
     post_empty(&format!("/api/engines/jobs/{id}/cancel"))
         .json()
         .await
+}
+
+pub use rbc_wire::backlog::{Item as QueueItem, Overview as QueueOverview};
+pub enum QueueAction {
+    Add(AnalyzeBody),
+    Stop(i64),
+    Remove(i64),
+    Clear,
+}
+pub async fn queue_overview() -> Result<QueueOverview, String> {
+    get("/api/analysis-queue").json().await
+}
+pub async fn change_queue(action: QueueAction) -> Result<QueueOverview, String> {
+    match action {
+        QueueAction::Add(body) => {
+            post("/api/analysis-queue", &body).done().await?;
+            queue_overview().await
+        }
+        QueueAction::Stop(id) => {
+            post_empty(&format!("/api/analysis-queue/{id}/cancel"))
+                .json()
+                .await
+        }
+        QueueAction::Remove(id) => delete(&format!("/api/analysis-queue/{id}")).json().await,
+        QueueAction::Clear => delete("/api/analysis-cache").json().await,
+    }
 }

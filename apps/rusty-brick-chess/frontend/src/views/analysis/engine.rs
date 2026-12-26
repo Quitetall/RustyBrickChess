@@ -8,7 +8,11 @@ use crate::model::*;
 use crate::views::{AnalysisState, AppState};
 use leptos::prelude::*;
 
-pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
+pub(super) fn engine(
+    ctx: AppState,
+    preview: Preview,
+    tasks: crate::latest::Tasks,
+) -> impl IntoView {
     let AnalysisState {
         analysis,
         analyzing,
@@ -69,7 +73,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                        .get()
                        .map(|a| {
                            view! {
-                               <div class="eval-score">{score_text(a.score_cp, a.mate)}</div>
+                               {crate::views::backlog::provenance(ctx,&a)}<div class="eval-score">{score_text(a.score_cp, a.mate)}</div>
                                <div class="muted">{i18n::tf(&language.get(), "analysis.depth", &[("n", a.depth.to_string())])}</div>
                            }
                            .into_any()
@@ -130,7 +134,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                </button>
                <button disabled=move ||!matches!(ctx.analysis.board_variant.get().as_str(),"standard"|"chess"|"") on:click=move |_|crate::handoff::Document::analysis(ctx).transfer(ctx,crate::handoff::Target::Explorer)>{move || i18n::t(&language.get(), "analysis.open_openings")}</button>
            </div>
-           {move || {
+           {crate::views::backlog::panel(ctx,tasks,true)}{move || {
                let list = engine_results.get();
                if list.is_empty() {
                    return None;
@@ -143,7 +147,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                                view! {
                                    <div class="engine-group">
                                        <div class="panel-sub">{engine.name.clone()}</div>
-                                       {match engine.error {
+                                       {engine.lines.first().map(|line|crate::views::backlog::provenance(ctx,line))}{match engine.error {
                                            Some(error) => view! {
                                                <div class="muted">{error}</div>
                                            }.into_any(),
@@ -177,7 +181,7 @@ pub(super) fn engine(ctx: AppState, preview: Preview) -> impl IntoView {
                }
                Some(view! {
                    <div class="lines">
-                       {ls
+                       {ls.first().map(|line|crate::views::backlog::provenance(ctx,line))}{ls
                            .into_iter()
                            .map(|l| {
                                let score = score_text(l.score_cp, l.mate);

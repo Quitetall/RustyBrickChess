@@ -20,6 +20,12 @@ pub(crate) fn stop_analysis(s: AppState) {
     s.analysis.analyzing.set(false);
 }
 pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
+    search_position(s, false)
+}
+pub(crate) fn analyze_fresh(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
+    search_position(s, true)
+}
+fn search_position(s: AppState, refresh: bool) -> impl Fn(MouseEvent) + Copy + 'static {
     let AnalysisState {
         analysis_position,
         analysis,
@@ -43,6 +49,7 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
             let choice = selected.get_untracked();
             let result = crate::views::profiles::analyze(
                 false,
+                refresh,
                 s,
                 &position.fen,
                 &position.variant,
