@@ -519,9 +519,17 @@ pub fn App() -> impl IntoView {
         on_drop.forget();
     }
 
+    Effect::new(move |_| {
+        state.shell.tab.track();
+        state.shell.active_ws.track();
+        handlers::stop_analysis(state);
+        handlers::cancel_engine_reply(state)();
+    });
+
     // The displayed score and lines belong to the position used in the request.
     Effect::new(move |_| {
         analysis_position.track();
+        handlers::stop_analysis(state);
         state.settings.analysis_profile.track();
         analysis.set(None);
         lines.set(Vec::new());

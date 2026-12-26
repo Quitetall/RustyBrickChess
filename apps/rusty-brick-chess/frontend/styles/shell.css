@@ -2049,3 +2049,12 @@ kbd {
  .engine.manager .engine-add,.engine.manager .engine-manager-links {flex-wrap:wrap}
  .engine.manager .profile-row>span {flex-basis:100%}
 }
+
+.engine-budget {margin-bottom:1rem;border-bottom:1px solid var(--line);padding:.4rem 0 .85rem}
+.engine-budget summary {cursor:pointer}
+.engine-budget summary span {margin-inline-start:.8rem;font-size:.88rem}
+.budget-controls,.engine-job {display:flex;align-items:end;gap:.65rem;flex-wrap:wrap;margin:.75rem 0}
+.budget-controls label {flex:1 1 8rem;min-width:0}
+.budget-controls input {width:100%;box-sizing:border-box}
+.engine-job {align-items:center;padding-top:.65rem;border-top:1px solid var(--line)}
+.engine-job button {margin-inline-start:auto}

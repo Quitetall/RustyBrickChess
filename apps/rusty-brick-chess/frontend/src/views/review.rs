@@ -178,6 +178,7 @@ struct Review {
     inline: StoredValue<Option<InlineReview>>,
     game: RwSignal<Option<Result<Game, String>>>,
     /// `Ok(None)` while the engine works.
+    search: crate::latest::Search,
     verdict: RwSignal<Result<Option<Verdict>, String>>,
     /// The position shown: 0 is the start, `n` follows the `n`th move.
     pos: RwSignal<usize>,
@@ -251,7 +252,7 @@ impl Review {
             .get_untracked()
             .clamp(1, 20);
         self.verdict.set(Ok(None));
-        self.tasks.spawn(async move {
+        self.tasks.spawn(self.search.until_cancelled(async move {
             let (game, sans) = match api::get_game(self.id).await {
                 Ok(d) => {
                     let sans = d.sans();
@@ -335,7 +336,7 @@ impl Review {
                 Err(error) => Err(error),
             };
             self.verdict.set(verdict);
-        });
+        }));
     }
 
     /// A move made on the board: the game's own next move steps on, anything
@@ -377,6 +378,7 @@ pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) 
         navigated: RwSignal::new(false),
         source: StoredValue::new(None),
         game: RwSignal::new(None),
+        search: crate::latest::Search::new(),
         verdict: RwSignal::new(Ok(None)),
         pos: RwSignal::new(0),
         line: RwSignal::new(Vec::new()),
@@ -649,56 +651,57 @@ fn coach(rv: Review) -> impl IntoView {
     let language = rv.ctx.settings.language;
     let tr = move |key: &'static str| move || i18n::t(&language.get(), key);
     view! {
-        <details class="panel review-coach" open>
-            <summary><h2>{tr("position.summary")}</h2></summary>
-            {move || match rv.verdict.get() {
-                Err(error) => view! {
-                    <div class="review-failed" role="alert">
-                        <p>{tr("review.failed")}" "{error}</p>
-                        <div class="row">
-                            <button type="button" class="btn primary sm" on:click=move |_| rv.load()>{tr("review.retry")}</button>
-                            <button type="button" class="btn sm" on:click=move |_| crate::handlers::switch_tab(rv.ctx)(Tab::Settings)>{tr("review.settings")}</button>
-                        </div>
-                    </div>
-                }.into_any(),
-                Ok(None) if rv.with_game(Game::plies) == Some(0) => {
-                    view! { <p class="muted">{tr("review.empty")}</p> }.into_any()
-                }
-                Ok(None) => view! {
-                    <p class="review-wait" role="status">
-                        {move || i18n::tf(&language.get(), "review.loading", &[("depth", rv.ctx.settings.settings_depth.get().clamp(1, 20).to_string())])}
-                    </p>
-                    <div class="review-busy" aria-hidden="true"></div>
-                }.into_any(),
-                Ok(Some((report, _))) => {
-                    let words = rv.with_game(|g| summary(&report, g, &rv.lang())).unwrap_or_default();
-                    let moments = review::key_moments(&report, 6);
-                    view! {
-                        {words.into_iter().map(|s| view! { <p>{s}</p> }).collect_view()}
-                        {(!moments.is_empty()).then(|| view! {
-                            <h3>{tr("review.moments")}</h3>
-                            <div class="review-moments">
-                                {moments.into_iter().map(|ply| {
-                                    let label = report.moves[ply].lichess;
-                                    let name = rv.with_game(|g| g.named(ply)).unwrap_or_default();
-                                    view! {
-                                        <button
-                                            type="button"
-                                            class=format!("btn sm review-moment {label}")
-                                            data-moment=ply.to_string()
-                                            on:click=move |_| rv.go(ply + 1)
-                                        >
-                                            {name}<span class="review-glyph">{review::glyph(label)}</span>
-                                        </button>
-                                    }
-                                }).collect_view()}
-                            </div>
-                        })}
-                    }.into_any()
-                }
-            }}
-        </details>
-    }
+           <details class="panel review-coach" open>
+               <summary><h2>{tr("position.summary")}</h2></summary>
+               {move || match rv.verdict.get() {
+                   Err(error) => view! {
+                       <div class="review-failed" role="alert">
+                           <p>{tr("review.failed")}" "{error}</p>
+                           <div class="row">
+                               <button type="button" class="btn primary sm" on:click=move |_| rv.load()>{tr("review.retry")}</button>
+                               <button type="button" class="btn sm" on:click=move |_| crate::handlers::switch_tab(rv.ctx)(Tab::Settings)>{tr("review.settings")}</button>
+                           </div>
+                       </div>
+                   }.into_any(),
+                   Ok(None) if rv.with_game(Game::plies) == Some(0) => {
+                       view! { <p class="muted">{tr("review.empty")}</p> }.into_any()
+                   }
+                   Ok(None) => view! {
+                       <p class="review-wait" role="status">
+                           {move || i18n::tf(&language.get(), "review.loading", &[("depth", rv.ctx.settings.settings_depth.get().clamp(1, 20).to_string())])}
+                       </p>
+                       <div class="review-busy" aria-hidden="true"></div>
+    <button class="btn sm stop-search" on:click=move |_|{rv.search.cancel();rv.verdict.set(Err(i18n::t(&language.get_untracked(),"jobs.cancelled").to_owned()));}>{tr("play.stop")}</button>
+                   }.into_any(),
+                   Ok(Some((report, _))) => {
+                       let words = rv.with_game(|g| summary(&report, g, &rv.lang())).unwrap_or_default();
+                       let moments = review::key_moments(&report, 6);
+                       view! {
+                           {words.into_iter().map(|s| view! { <p>{s}</p> }).collect_view()}
+                           {(!moments.is_empty()).then(|| view! {
+                               <h3>{tr("review.moments")}</h3>
+                               <div class="review-moments">
+                                   {moments.into_iter().map(|ply| {
+                                       let label = report.moves[ply].lichess;
+                                       let name = rv.with_game(|g| g.named(ply)).unwrap_or_default();
+                                       view! {
+                                           <button
+                                               type="button"
+                                               class=format!("btn sm review-moment {label}")
+                                               data-moment=ply.to_string()
+                                               on:click=move |_| rv.go(ply + 1)
+                                           >
+                                               {name}<span class="review-glyph">{review::glyph(label)}</span>
+                                           </button>
+                                       }
+                                   }).collect_view()}
+                               </div>
+                           })}
+                       }.into_any()
+                   }
+               }}
+           </details>
+       }
 }
 
 /// The prompt behind "Explain this move", from the engine's verdict on it.

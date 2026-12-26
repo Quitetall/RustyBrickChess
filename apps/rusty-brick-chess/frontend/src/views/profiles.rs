@@ -90,19 +90,23 @@ pub fn search(ctx: AppState, variant: &str, choice: &str, lines: u32) -> (api::E
 }
 
 pub async fn analyze(
+    play: bool,
     ctx: AppState,
     fen: &str,
     variant: &str,
     choice: &str,
 ) -> Result<api::EngineLine, String> {
     let (engines, depth, lines) = search(ctx, variant, choice, 1);
-    api::ask_engines(&api::AnalyzeBody {
-        fen: fen.into(),
-        variant: Some(variant.into()),
-        depth: Some(depth),
-        lines: Some(lines),
-        engines,
-    })
+    api::engine_post::<api::AnalyzeReply>(
+        &api::AnalyzeBody {
+            fen: fen.into(),
+            variant: Some(variant.into()),
+            depth: Some(depth),
+            lines: Some(lines),
+            engines,
+        },
+        play,
+    )
     .await?
     .lines()?
     .into_iter()

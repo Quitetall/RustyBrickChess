@@ -83,6 +83,7 @@ impl Training {
         ctx.practice.practice_feedback.set(String::new());
         ctx.practice.practice_hits.set(0);
         ctx.practice.practice_misses.set(0);
+        ctx.practice.spar_search.cancel();
         ctx.practice.spar_epoch.update(|e| *e += 1);
         ctx.practice.spar_pgn.set(String::new());
         ctx.practice.spar_play.set(None);

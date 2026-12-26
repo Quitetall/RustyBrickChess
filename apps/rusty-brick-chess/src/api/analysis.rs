@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 
 /// What the engines say about a position.
 pub async fn analyze(
+    headers: axum::http::HeaderMap,
     State(state): State<AppState>,
     Json(body): Json<AnalyzeBody>,
 ) -> Result<Json<AnalyzeReply>, ApiError> {
@@ -63,7 +64,14 @@ pub async fn analyze(
         .or_else(|| named.as_ref()?.0.options.get("MultiPV")?.parse().ok())
         .unwrap_or(1)
         .clamp(1, MAX_LINES);
-    let engines = answers(state.scheduler, engines, body.fen, depth, lines).await?;
+    let kind = if engines.len() > 1 {
+        Kind::Compare
+    } else if headers.get("x-rbc-engine").is_some_and(|h| h == "play") {
+        Kind::Play
+    } else {
+        Kind::Analysis
+    };
+    let engines = answers(state.scheduler, kind, engines, body.fen, depth, lines).await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
 }
 
@@ -165,6 +173,7 @@ async fn search(
 /// in turn and run at once as slots allow; an engine that fails costs only its
 /// own entry.
 async fn answers(
+    kind: Kind,
     scheduler: Scheduler,
     engines: Vec<Chosen>,
     fen: String,
@@ -172,11 +181,6 @@ async fn answers(
     lines: u32,
 ) -> Result<Vec<EngineAnalysis>, ApiError> {
     let mut searches = tokio::task::JoinSet::new();
-    let kind = if engines.len() > 1 {
-        Kind::Compare
-    } else {
-        Kind::Analysis
-    };
     for (index, engine) in engines.into_iter().enumerate() {
         let scheduler = scheduler.clone();
         let fen = fen.clone();

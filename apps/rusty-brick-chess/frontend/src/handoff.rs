@@ -282,6 +282,7 @@ impl Document {
                 handlers::switch_tab(ctx)(Tab::Openings);
             }
             Target::Spar => {
+                ctx.practice.spar_search.cancel();
                 ctx.practice.spar_epoch.update(|n| *n = n.wrapping_add(1));
                 ctx.practice.spar_pgn.set(String::new());
                 ctx.practice.spar_thinking.set(false);

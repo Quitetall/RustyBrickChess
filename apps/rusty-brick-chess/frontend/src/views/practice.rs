@@ -95,6 +95,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
             return;
         }
         // The engine move asked for after the last one is no longer wanted.
+        ctx.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         let lang = language.get_untracked();
         let over = match over_key(&reason) {

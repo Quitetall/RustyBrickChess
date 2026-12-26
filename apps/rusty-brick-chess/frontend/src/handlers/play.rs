@@ -99,6 +99,7 @@ pub(crate) fn cancel_engine_reply(s: AppState) -> impl Fn() + Copy + 'static {
     } = s.analysis;
     move || {
         engine_reply.cancel();
+        s.analysis.reply_search.cancel();
         thinking.set(false);
     }
 }
@@ -130,8 +131,9 @@ pub(crate) fn ask_engine(s: AppState) -> impl Fn(String) + Copy + 'static {
         let game = selected_game_id.get_untracked();
         let variant = board_variant.get_untracked();
         let side = play_as.get_untracked();
-        spawn_detached(async move {
-            let reply = crate::views::profiles::analyze(s, &position, &variant, &choice).await;
+        s.analysis.reply_search.start(async move {
+            let reply =
+                crate::views::profiles::analyze(true, s, &position, &variant, &choice).await;
             if !ticket.current() {
                 return;
             }
@@ -504,8 +506,9 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         spar_status.set(i18n::t(&language.get_untracked(), "analysis.engine_thinking").into());
         let epoch = spar_epoch.get_untracked();
         let choice = s.settings.spar_profile.get_untracked();
-        spawn_detached(async move {
-            let reply = crate::views::profiles::analyze(s, &position, "standard", &choice).await;
+        s.practice.spar_search.start(async move {
+            let reply =
+                crate::views::profiles::analyze(true, s, &position, "standard", &choice).await;
             if spar_epoch.get_untracked() != epoch {
                 return;
             }
@@ -551,6 +554,7 @@ pub(crate) fn start_spar(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             spar_status.set(error.to_string());
             return;
         }
+        s.practice.spar_search.cancel();
         spar_epoch.update(|epoch| *epoch += 1);
         s.training.touch(crate::views::trainer::Exercise::Spar);
         spar_player.set(spar_color.get_untracked());
@@ -617,7 +621,7 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
             "play.is_thinking",
             &[("name", name)],
         ));
-        spawn_detached(async move {
+        s.practice.match_search.start(async move {
             let body = api::AnalyzeBody {
                 fen: board_fen.clone(),
                 variant: Some("standard".into()),
@@ -625,7 +629,7 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
                 lines: Some(1),
                 engines: api::Engines::Named(key),
             };
-            let reply = api::ask_engines(&body).await;
+            let reply = api::engine_post::<api::AnalyzeReply>(&body, true).await;
             if !match_running.get_untracked() || match_epoch.get_untracked() != epoch {
                 return;
             }
@@ -762,6 +766,7 @@ pub(crate) fn pause_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy
     } = s.practice;
     let SettingsState { language, .. } = s.settings;
     move |_: leptos::ev::MouseEvent| {
+        s.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         match_running.set(false);
         if match_result.get_untracked().is_empty() {
@@ -783,6 +788,7 @@ pub(crate) fn reset_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy
         ..
     } = s.practice;
     move |_: leptos::ev::MouseEvent| {
+        s.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         match_running.set(false);
         match_play.set(None);

@@ -13,7 +13,7 @@ use rbc_wire::{
 };
 
 pub async fn ask_engines(body: &AnalyzeBody) -> Result<AnalyzeReply, String> {
-    post("/api/analyze", body).json().await
+    engine_post(body, false).await
 }
 
 /// The best line of the default engine (the variant engine for a variant).
@@ -133,4 +133,17 @@ pub async fn cloud_eval(fen: &str) -> Result<CloudEval, String> {
             .map(|moves| moves.split_whitespace().map(str::to_owned).collect())
             .unwrap_or_default(),
     })
+}
+
+pub use rbc_wire::scheduler::{Limits, Snapshot};
+pub async fn engine_jobs() -> Result<Snapshot, String> {
+    get("/api/engines/scheduler").json().await
+}
+pub async fn set_limits(limits: Limits) -> Result<Snapshot, String> {
+    put("/api/engines/scheduler", &limits).json().await
+}
+pub async fn cancel_job(id: u64) -> Result<Snapshot, String> {
+    post_empty(&format!("/api/engines/jobs/{id}/cancel"))
+        .json()
+        .await
 }

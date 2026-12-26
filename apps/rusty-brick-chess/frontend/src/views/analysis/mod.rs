@@ -243,17 +243,18 @@ fn simple(ctx: AppState, preview: Preview) -> impl IntoView {
             .unwrap_or_else(|| "—".to_owned())
     };
     view! {
-        <div class="simple-analysis" hidden=move || is_detailed(ctx)>
-            <div class="eval-score">{score}</div>
-            {move || analysis.get().map(|result| view! {
-                <p>{i18n::tf(&language.get(), "analysis.best_suggestion", &[("move", result.best_move)])}</p>
-                {(!result.pv.is_empty()).then(||preview.button(result.pv))}
-            })}
-            <button on:click=run_analysis disabled=move || analyzing.get() || variant_only.get()>
-                {move || i18n::t(&language.get(), if analyzing.get() { "analysis.analyzing" } else { "analysis.analyze" })}
-            </button>
-        </div>
-    }
+           <div class="simple-analysis" hidden=move || is_detailed(ctx)>
+               <div class="eval-score">{score}</div>
+               {move || analysis.get().map(|result| view! {
+                   <p>{i18n::tf(&language.get(), "analysis.best_suggestion", &[("move", result.best_move)])}</p>
+                   {(!result.pv.is_empty()).then(||preview.button(result.pv))}
+               })}
+               <button on:click=run_analysis disabled=move || analyzing.get() || variant_only.get()>
+                   {move || i18n::t(&language.get(), if analyzing.get() { "analysis.analyzing" } else { "analysis.analyze" })}
+               </button>{move ||analyzing.get().then(||view!{
+    <button type="button" class="stop-search" on:click=move |_|crate::handlers::stop_analysis(ctx)>{i18n::t(&language.get(),"play.stop")}</button>})}
+           </div>
+       }
 }
 
 /// Whether White makes the game's first move; a line with no game starts

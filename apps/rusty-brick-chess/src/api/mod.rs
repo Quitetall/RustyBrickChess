@@ -550,7 +550,7 @@ mod tests {
         };
         let Json(reply) = tokio::time::timeout(
             std::time::Duration::from_secs(20),
-            analyze(State(state), Json(body)),
+            analyze(Default::default(), State(state), Json(body)),
         )
         .await
         .expect("all engines waited for every slot at once")

@@ -14,6 +14,10 @@ use crate::views::ShellState;
 use crate::{api, i18n};
 use leptos::ev::MouseEvent;
 
+pub(crate) fn stop_analysis(s: AppState) {
+    s.analysis.search.cancel();
+    s.analysis.analyzing.set(false);
+}
 pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
     let AnalysisState {
         analysis_position,
@@ -30,10 +34,16 @@ pub(crate) fn run_analysis(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static 
             return;
         }
         analyzing.set(true);
-        spawn_detached(async move {
+        s.analysis.search.start(async move {
             let choice = selected.get_untracked();
-            let result =
-                crate::views::profiles::analyze(s, &position.fen, &position.variant, &choice).await;
+            let result = crate::views::profiles::analyze(
+                false,
+                s,
+                &position.fen,
+                &position.variant,
+                &choice,
+            )
+            .await;
             if selected.get_untracked() != choice {
                 analyzing.set(false);
                 return;
@@ -335,7 +345,8 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
         if position.fen.is_empty() {
             return;
         }
-        spawn_detached(async move {
+        s.analysis.analyzing.set(true);
+        s.analysis.search.start(async move {
             let choice = selected.get_untracked();
             let (engines, depth, line_count) =
                 crate::views::profiles::search(s, &position.variant, &choice, 3);
@@ -347,6 +358,7 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
                 engines,
             };
             let reply = api::ask_engines(&body).await;
+            s.analysis.analyzing.set(false);
             if choice != selected.get_untracked() {
                 return;
             }
@@ -373,7 +385,8 @@ pub(crate) fn fetch_engine_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 's
             return;
         }
         engine_results.set(Vec::new());
-        spawn_detached(async move {
+        s.analysis.analyzing.set(true);
+        s.analysis.search.start(async move {
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
                 variant: Some(position.variant.clone()),
@@ -382,6 +395,7 @@ pub(crate) fn fetch_engine_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 's
                 engines: api::Engines::All,
             };
             let reply = api::ask_engines(&body).await;
+            s.analysis.analyzing.set(false);
             match reply.and_then(api::AnalyzeReply::answers) {
                 Ok(list) if analysis_position.get_untracked() == position => {
                     engine_results.set(list)

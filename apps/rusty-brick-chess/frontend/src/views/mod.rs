@@ -17,6 +17,7 @@ pub mod practice;
 pub mod profiles;
 pub mod puzzle;
 pub mod review;
+mod scheduler;
 pub mod screens;
 pub mod settings;
 pub mod stats;

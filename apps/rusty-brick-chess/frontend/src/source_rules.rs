@@ -217,6 +217,7 @@ const VIEW_LIFETIMES: [(&str, &str); 17] = [
     ("views/practice.rs", "practice"),
     ("views/puzzle.rs", "puzzle"),
     ("views/review.rs", "review_game"), // one game's review, drawn again for the next game
+    ("views/scheduler.rs", "panel"),
     ("views/settings.rs", "settings"),
     ("views/study/mod.rs", "study"),
     ("views/tournaments/mod.rs", "tournaments"),

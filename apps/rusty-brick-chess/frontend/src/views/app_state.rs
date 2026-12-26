@@ -425,6 +425,7 @@ pub struct AnalysisState {
     pub moves_text: RwSignal<String>,
     pub fen: RwSignal<String>,
     pub analysis: RwSignal<Option<EngineLine>>,
+    pub search: crate::latest::Search,
     pub analyzing: RwSignal<bool>,
     pub selected_game_id: RwSignal<Option<i64>>,
     pub report: RwSignal<Option<GameReport>>,
@@ -442,6 +443,7 @@ pub struct AnalysisState {
     pub game_load: crate::latest::Latest,
     /// The engine's reply move in a game against it: a newer position or a
     /// stopped game makes an older reply stale.
+    pub reply_search: crate::latest::Search,
     pub engine_reply: crate::latest::Latest,
     /// The position the engine panes answer for: an answer for another one is
     /// stale.
@@ -517,6 +519,7 @@ impl AnalysisState {
             moves_text: RwSignal::new(String::new()),
             fen,
             analysis: RwSignal::new(None::<api::EngineLine>),
+            search: crate::latest::Search::new(),
             analyzing: RwSignal::new(false),
             selected_game_id: RwSignal::new(None::<i64>),
             report: RwSignal::new(None::<api::GameReport>),
@@ -530,6 +533,7 @@ impl AnalysisState {
             ann_nag: RwSignal::new(0i64),
             lines: RwSignal::new(Vec::<api::EngineLine>::new()),
             game_load: crate::latest::Latest::new(),
+            reply_search: crate::latest::Search::new(),
             engine_reply: crate::latest::Latest::new(),
             analysis_position,
             tool_request: RwSignal::new((0, false)),
@@ -768,6 +772,7 @@ pub struct PracticeState {
     pub match_pgn: RwSignal<String>,
     pub match_play: RwSignal<Option<String>>,
     pub match_running: RwSignal<bool>,
+    pub match_search: crate::latest::Search,
     pub match_epoch: RwSignal<u32>,
     pub match_status: RwSignal<String>,
     pub match_moves: RwSignal<Vec<String>>,
@@ -777,6 +782,7 @@ pub struct PracticeState {
     pub spar_fen: RwSignal<String>,
     pub spar_color: RwSignal<String>,
     pub spar_play: RwSignal<Option<String>>,
+    pub spar_search: crate::latest::Search,
     pub spar_epoch: RwSignal<u32>,
     pub spar_player: RwSignal<String>,
     pub spar_finished: RwSignal<bool>,
@@ -808,6 +814,7 @@ impl PracticeState {
             match_pgn: RwSignal::new(String::new()),
             match_play: RwSignal::new(None::<String>),
             match_running: RwSignal::new(false),
+            match_search: crate::latest::Search::new(),
             match_epoch: RwSignal::new(0u32),
             match_status: RwSignal::new(String::new()),
             match_moves: RwSignal::new(Vec::<String>::new()),
@@ -817,6 +824,7 @@ impl PracticeState {
             spar_fen: RwSignal::new(String::new()),
             spar_color: RwSignal::new("white".to_string()),
             spar_play: RwSignal::new(None::<String>),
+            spar_search: crate::latest::Search::new(),
             spar_epoch: RwSignal::new(0u32),
             spar_player: RwSignal::new("white".to_string()),
             spar_finished: RwSignal::new(false),
