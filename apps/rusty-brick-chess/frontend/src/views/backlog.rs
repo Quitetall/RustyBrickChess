@@ -105,7 +105,7 @@ pub(super) fn panel(ctx: AppState, tasks: Tasks, can_queue: bool) -> impl IntoVi
     <section class="analysis-queue">
     <div class="queue-actions">
     <button class="queue-toggle" aria-expanded=move||open.get().to_string() on:click=move |_|{
-    open.update(|v|*v=!*v);
+    open.update(|v| *v = !*v);
     if open.get_untracked(){refresh();}
     }>{move||tr("cache.queue")}{move||if open.get(){" ▴"}else{" ▾"}}</button>
     {can_queue.then(||view!{<button class="queue-add" disabled=move||busy.get()||ctx.analysis.analysis_position.get().fen.is_empty() on:click=add>{move||tr("cache.add")}</button>
