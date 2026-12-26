@@ -94,33 +94,6 @@ pub fn valid_registry(entries: &[EngineEntry]) -> bool {
     })
 }
 
-#[cfg(test)]
-mod engine_tests {
-    use super::*;
-    #[test]
-    fn legacy_and_named_profiles_have_independent_options() {
-        let mut e: EngineEntry =
-            serde_json::from_str(r#"{"name":"Old","path":"/bin/uci","options":{"Threads":"1"}}"#)
-                .unwrap();
-        assert!(e.active().is_none());
-        let p = EngineProfile {
-            id: "stable-1".into(),
-            name: "Deep".into(),
-            depth: 20,
-            options: BTreeMap::from([("Threads".into(), "2".into())]),
-        };
-        e.active_profile = Some(p.id.clone());
-        assert!(!valid_registry(&[e.clone()]));
-        e.profiles.push(p.clone());
-        assert!(valid_registry(&[e.clone()]));
-        assert_eq!(e.configured(&p).options["Threads"], "2");
-        assert_eq!(e.options["Threads"], "1");
-        assert!(!valid_registry(&[e.clone(), e.clone()]));
-        e.profiles[0].options.insert("Hash".into(), "0".into());
-        assert!(!valid_registry(&[e]));
-    }
-}
-
 /// The settings in force, as `GET /api/settings` answers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -287,4 +260,31 @@ pub struct StoredSession {
 pub struct SessionNotice {
     pub reset: bool,
     pub legacy_sessions: i64,
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use super::*;
+    #[test]
+    fn legacy_and_named_profiles_have_independent_options() {
+        let mut e: EngineEntry =
+            serde_json::from_str(r#"{"name":"Old","path":"/bin/uci","options":{"Threads":"1"}}"#)
+                .unwrap();
+        assert!(e.active().is_none());
+        let p = EngineProfile {
+            id: "stable-1".into(),
+            name: "Deep".into(),
+            depth: 20,
+            options: BTreeMap::from([("Threads".into(), "2".into())]),
+        };
+        e.active_profile = Some(p.id.clone());
+        assert!(!valid_registry(&[e.clone()]));
+        e.profiles.push(p.clone());
+        assert!(valid_registry(&[e.clone()]));
+        assert_eq!(e.configured(&p).options["Threads"], "2");
+        assert_eq!(e.options["Threads"], "1");
+        assert!(!valid_registry(&[e.clone(), e.clone()]));
+        e.profiles[0].options.insert("Hash".into(), "0".into());
+        assert!(!valid_registry(&[e]));
+    }
 }

@@ -134,7 +134,7 @@ fn draft(entry: &EngineEntry, depth: u32) -> EngineProfile {
     }
 }
 
-pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView {
+pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView + use<> {
     let settings = ctx.settings;
     let entries = settings.engines;
     let persist = handlers::persist_settings(ctx);
@@ -212,10 +212,10 @@ pub fn editor(ctx: AppState, index: usize, entry: &EngineEntry) -> impl IntoView
                 <button class="use-base" disabled=selected on:click=move |_|activate(None)>{t("uci.base")}</button>
             </div>
             {rows.into_iter().map(|p|{
-                let id=p.id.clone();let key=p.key();let enabled=active.as_ref()==Some(&id);
+                let id=p.id.clone();let key=p.key();let attr=key.clone();let enabled=active.as_ref()==Some(&id);
                 let edit=p.clone();let copy=p.clone();
                 let name=p.name.clone();
-                view!{<div class="profile-row" data-profile=key.clone()>
+                view!{<div class="profile-row" data-profile=attr>
                     <span><strong>{name}</strong><small>{move ||i18n::tf(&settings.language.get(),"analysis.depth",&[("n",p.depth.to_string())])}
                     " · MultiPV "{p.options.get("MultiPV").cloned().unwrap_or_else(||"1".into())}</small></span>
                     <button class="profile-use" aria-pressed=enabled.to_string() on:click=move |_|activate(Some(id.clone()))>{t(if enabled{"common.active"}else{"common.use"})}</button>

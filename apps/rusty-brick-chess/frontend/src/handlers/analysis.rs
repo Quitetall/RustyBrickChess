@@ -337,13 +337,13 @@ pub(crate) fn fetch_lines(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
         }
         spawn_detached(async move {
             let choice = selected.get_untracked();
-            let (engines, depth, lines) =
+            let (engines, depth, line_count) =
                 crate::views::profiles::search(s, &position.variant, &choice, 3);
             let body = api::AnalyzeBody {
                 fen: position.fen.clone(),
                 variant: Some(position.variant.clone()),
                 depth: Some(depth),
-                lines: Some(lines),
+                lines: Some(line_count),
                 engines,
             };
             let reply = api::ask_engines(&body).await;
