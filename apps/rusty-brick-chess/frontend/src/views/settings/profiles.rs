@@ -270,8 +270,8 @@ pub(super) fn reset(s: SettingsState, group: &'static str) -> impl IntoView {
     view!{
         <div class="row-btns preference-reset">
             <select aria-label=move ||t("prefs.reset") on:change=move |ev|selected.set(event_target_value(&ev))>
-                <option value="">{move ||t("prefs.group")}</option>
-                {fields.iter().map(|&(key,_)|view!{<option value=key>{move ||t(key)}</option>}).collect_view()}
+                <option value="">{move ||t(if group=="general"{"settings.language"}else{"prefs.group"})}</option>
+                {fields.iter().filter(|_|group!="general").map(|&(key,_)|view!{<option value=key>{move ||t(key)}</option>}).collect_view()}
             </select>
             <button on:click=move |_|{
                 let key=selected.get_untracked();
@@ -279,4 +279,18 @@ pub(super) fn reset(s: SettingsState, group: &'static str) -> impl IntoView {
             }>{move ||t("prefs.reset")}</button>
         </div>
     }.into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shortcuts_cannot_shadow_flip_or_be_blank() {
+        let mut keys = Keybinds::default();
+        assert!(!conflict(&keys));
+        keys.previous = "F".into();
+        assert!(conflict(&keys));
+        keys.previous = " ".into();
+        assert!(conflict(&keys));
+    }
 }

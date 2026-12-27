@@ -2247,3 +2247,18 @@ kbd {
 .preference-profiles .profile-item strong {margin-right:auto;overflow-wrap:anywhere}
 .preference-profiles input[type=file] {display:block;margin-top:.3rem}
 .preference-save [hidden] {display:none}
+.preferences .storage-settings button:not(.primary,.restore-confirm),.preferences .preference-profiles button {
+  background:var(--raised);color:var(--ink);border:1px solid var(--line-strong)
+}
+.preferences .storage-settings button:not(:disabled):hover,.preferences .preference-profiles button:not(:disabled):hover {border-color:var(--live)}
+.storage-block .backup-row {grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:1rem}
+.backup-row>strong,.backup-row>span,.backup-row>details {grid-column:1}
+.backup-row>.row-btns:first-of-type {grid-column:2;grid-row:1/4}
+.backup-row>p,.backup-row>.row-btns:last-child:not(:first-of-type) {grid-column:1/-1}
+.storage-block>.row-btns {justify-content:space-between}
+.storage-block>.row-btns:has(.make-backup) {justify-content:flex-start}
+.preferences .storage-settings code {display:block;max-width:100%;word-break:break-word}
+@media(max-width:960px){
+ .storage-block .backup-row {display:flex;flex-direction:column;align-items:stretch}
+ .storage-block .backup-row input {width:100%}
+}

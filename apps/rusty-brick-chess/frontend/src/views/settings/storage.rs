@@ -137,12 +137,20 @@ pub(super) fn panel(ctx: AppState, tasks: Tasks) -> impl IntoView {
                             </div>
                             <p class="muted">{t("storage.scope")}</p>
                             <code>{r.backup_dir}</code>
+                            <details class="recovery-help"><summary>{t("storage.rescue")}</summary>
+                            <p>{t("storage.rescue_hint")}</p>
+                            <code>{concat!("rusty-brick-chess", " backups")}</code>
+                            <code>{concat!("rusty-brick-chess", " recover ID NAME")}</code>
+                            </details>
                             <span hidden=r.skipped.eq(&0)>{t("storage.skipped")}" "{r.skipped}</span>
                             <span hidden=!records.is_empty()>{t("storage.empty")}</span>
                             {records.into_iter().map(|item|{
                                 let id=StoredValue::new(item.id.clone());
                                 let date=js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(item.created as f64*1000.)).to_iso_string().as_string().unwrap_or_default();
-                                let label=format!("{} · {} · {} {} · {} {}",date.replace('T'," ").replace(".000Z"," UTC"),bytes(item.bytes),item.games,t("storage.games"),item.studies,t("storage.studies"));
+                                let label=format!("{} · {} · {} · {}",
+                                    date.replace('T'," ").replace(".000Z"," UTC"),bytes(item.bytes),
+                                    i18n::tn(&language.get(),item.games,"storage.game","storage.games",&[]),
+                                    i18n::tn(&language.get(),item.studies,"storage.study","storage.studies",&[]));
                                 view!{
                                     <div class="backup-row" data-backup=id.get_value()>
                                         <strong>{item.source}</strong>

@@ -247,7 +247,7 @@ pub fn preferences(ctx: AppState) -> impl IntoView {
                 <option value="off">{t("rail.off")}</option>
             </select>
         </label>
-        <button class="rail-reset" on:click=move |_|{nav.overrides.set(BTreeMap::new());store::remove(OVERRIDES);nav.set("auto".into())}>{t("rail.reset")}</button>
+        <button class="rail-reset" on:click=move |_|{nav.overrides.set(BTreeMap::new());store::remove(OVERRIDES);nav.set("auto".into());nav.shortcut.set("b".into());store::remove("rbc.sidebar.key")}>{t("rail.reset")}</button>
     }
 }
 

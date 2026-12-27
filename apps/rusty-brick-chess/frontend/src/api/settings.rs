@@ -51,7 +51,7 @@ pub async fn save_ui_look(look: &str) -> Result<(), String> {
         ui_look: Some(look.into()),
         ..Default::default()
     };
-    put("/api/settings", &change).done().await
+    put("/api/settings", &change).on_game().await.map(|_| ())
 }
 
 pub async fn get_settings() -> Result<Settings, String> {
@@ -63,10 +63,12 @@ pub fn remember_settings(settings: &Settings) {
 }
 
 pub async fn save_settings(settings: &Settings) -> Result<Settings, String> {
-    let saved = put("/api/settings", &to_send(settings, HELD.get()))
+    put("/api/settings", &to_send(settings, HELD.get()))
+        .on_game()
+        .await?
         .json()
-        .await?;
-    Ok(saved)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The desktop menu saved an engine and this page now shows it, so clearing
@@ -154,6 +156,17 @@ pub async fn save_session(client: &str, payload: &str) -> Result<(), String> {
     put("/api/session", &body).done().await
 }
 
+pub async fn storage_action(
+    command: &rbc_wire::storage::Command,
+) -> Result<rbc_wire::storage::Storage, String> {
+    post("/api/storage", command)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{HELD, Settings, held, note_engine_held, to_send};
@@ -197,15 +210,4 @@ mod tests {
         assert_eq!(sent["engine_path"], "");
         assert!(sent["model_url"].is_null());
     }
-}
-
-pub async fn storage_action(
-    command: &rbc_wire::storage::Command,
-) -> Result<rbc_wire::storage::Storage, String> {
-    post("/api/storage", command)
-        .on_game()
-        .await?
-        .json()
-        .await
-        .map_err(|e| e.to_string())
 }

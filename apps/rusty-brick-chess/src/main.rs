@@ -14,6 +14,10 @@ Usage:
   rusty-brick-chess --version  print the version
   rusty-brick-chess --help     show this message
 
+  rusty-brick-chess backups    list local database snapshots without opening RBC_DB
+  rusty-brick-chess recover ID NAME
+                               verify and restore to a new NAME.db beside RBC_DB
+
   rusty-brick-chess export-parquet --db DB --out FILE.parquet
   rusty-brick-chess import-parquet --file FILE.parquet [--db DB] [--index-positions]
   rusty-brick-chess import-dump --file DUMP.zst --db OUT.db [filters]
@@ -39,6 +43,28 @@ Environment:
 async fn main() -> anyhow::Result<()> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.first().map(String::as_str) {
+        Some("backups" | "recover") => {
+            let dir = rusty_brick_chess::data_dir_from_env()?.join("backups");
+            match arguments.as_slice() {
+                [cmd] if cmd == "backups" => {
+                    let (records, skipped) = rusty_brick_chess::api::storage::inventory(&dir)?;
+                    println!("{}", serde_json::to_string_pretty(&records)?);
+                    if skipped > 0 {
+                        eprintln!("Skipped {skipped} incomplete records");
+                    }
+                }
+                [cmd, id, name] if cmd == "recover" => {
+                    let dest = rusty_brick_chess::db_dir_from_env()?;
+                    rusty_brick_chess::api::storage::recover(&dir, id, &dest, name)?;
+                    println!(
+                        "Recovered {}",
+                        dest.join(format!("{}.db", name.trim())).display()
+                    );
+                }
+                _ => anyhow::bail!("Use backups or recover ID NAME"),
+            }
+            return Ok(());
+        }
         Some("mcp") => {
             // stdio MCP server: inherits process trust, so no token.
             let path = db_path()?;

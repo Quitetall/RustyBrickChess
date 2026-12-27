@@ -100,7 +100,12 @@ fn backup(source: &FilePath, dir: &FilePath) -> Result<()> {
         invalid("Open a file-backed database first")
     );
     let conn = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let legacy:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key IN ('lichess_token','mcp_token') AND trim(value)<>'')",[],|r|r.get(0))?;
+    let legacy: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key IN ('lichess_token','mcp_token')
+         AND trim(value)<>'')",
+        [],
+        |r| r.get(0),
+    )?;
     ensure!(
         !legacy,
         invalid("Migrate legacy credentials before making a backup")
@@ -164,10 +169,14 @@ fn verify(info: &Snapshot, path: &FilePath) -> Result<()> {
     Ok(())
 }
 
-fn recover(dir: &FilePath, id: &str, db_dir: &FilePath, name: &str) -> Result<()> {
+pub fn recover(dir: &FilePath, id: &str, db_dir: &FilePath, name: &str) -> Result<()> {
     ensure!(
         database_name_ok(name) && name.len() <= 96,
         invalid("Invalid database name")
+    );
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        invalid("Invalid backup directory")
     );
     let dest = db_dir.join(format!("{}.db", name.trim()));
     for suffix in ["", "-wal", "-shm", "-journal"] {
@@ -188,6 +197,33 @@ fn recover(dir: &FilePath, id: &str, db_dir: &FilePath, name: &str) -> Result<()
     // A concurrent create must fail rather than replace its destination.
     fs::hard_link(&staged.0, dest)?;
     Ok(())
+}
+
+pub fn inventory(dir: &FilePath) -> Result<(Vec<Snapshot>, usize)> {
+    if !dir.try_exists()? {
+        return Ok((vec![], 0));
+    }
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        invalid("Invalid backup directory")
+    );
+    let mut backups = Vec::new();
+    let mut skipped = 0;
+    for entry in fs::read_dir(dir)? {
+        let meta = entry?.path();
+        if meta.extension().is_some_and(|v| v == "json") {
+            let id = meta
+                .file_stem()
+                .and_then(|v| v.to_str())
+                .unwrap_or_default();
+            match snapshot(dir, id) {
+                Ok((info, _)) => backups.push(info),
+                Err(_) => skipped += 1,
+            }
+        }
+    }
+    backups.sort_by_key(|v| std::cmp::Reverse(v.created));
+    Ok((backups, skipped))
 }
 
 pub async fn storage(
@@ -246,22 +282,7 @@ pub async fn storage(
                     "storage.network_saved"
                 }
             };
-            let mut backups = Vec::new();
-            let mut skipped = 0;
-            for entry in fs::read_dir(&dir)? {
-                let meta = entry?.path();
-                if meta.extension().is_some_and(|v| v == "json") {
-                    let id = meta
-                        .file_stem()
-                        .and_then(|v| v.to_str())
-                        .unwrap_or_default();
-                    match snapshot(&dir, id) {
-                        Ok((info, _)) => backups.push(info),
-                        Err(_) => skipped += 1,
-                    }
-                }
-            }
-            backups.sort_by_key(|v| std::cmp::Reverse(v.created));
+            let (backups, skipped) = inventory(&dir)?;
             let mut wal = path.as_os_str().to_owned();
             wal.push("-wal");
             Ok(Storage {

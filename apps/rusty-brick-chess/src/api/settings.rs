@@ -113,6 +113,7 @@ pub async fn get_settings(State(state): State<AppState>) -> Result<Json<Settings
 
 pub async fn put_settings(
     State(state): State<AppState>,
+    on: OnOpenDatabase,
     Json(body): Json<SettingsInput>,
 ) -> Result<Json<Settings>, ApiError> {
     // Everything that can be refused is checked before anything is written.
@@ -201,6 +202,7 @@ pub async fn put_settings(
     });
     state
         .with_db(move |db| {
+            let _guard = on.hold(db)?;
             let changes: Vec<_> = changes
                 .iter()
                 .map(|(k, v)| (*k, Some(v.as_str())))

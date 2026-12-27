@@ -1730,8 +1730,20 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Incomplete backup records skipped",
         "Copias incompletas omitidas",
     ),
-    ("storage.games", "games", "partidas"),
-    ("storage.studies", "studies", "estudios"),
+    (
+        "storage.rescue",
+        "If the database will not open",
+        "Si la base de datos no se abre",
+    ),
+    (
+        "storage.rescue_hint",
+        "In a terminal, list backups with the server executable, then replace ID with a backup ID and NAME with a new name. Start RBC with RBC_DB pointing to the recovered file.",
+        "En una terminal, lista las copias con el ejecutable del servidor. Sustituye ID por el identificador y NAME por un nombre nuevo. Inicia RBC con RBC_DB apuntando al archivo recuperado.",
+    ),
+    ("storage.game", "{n} game", "{n} partida"),
+    ("storage.games", "{n} games", "{n} partidas"),
+    ("storage.study", "{n} study", "{n} estudio"),
+    ("storage.studies", "{n} studies", "{n} estudios"),
     (
         "storage.files",
         "File and checksum",
