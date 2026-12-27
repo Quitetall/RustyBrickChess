@@ -1,6 +1,6 @@
 //! Puzzles made from your own reviewed games: the positions where you went
-//! wrong, asking for the engine's move. Home and Puzzles both solve them, by
-//! the same rules, and share the solved set kept on this device.
+//! wrong. Database progress drives Home and Train. The in-session set also
+//! updates the trainer immediately while an attempt is being committed.
 
 use std::collections::BTreeSet;
 
@@ -14,17 +14,17 @@ use crate::latest::{Latest, Tasks, Ticket};
 use crate::review;
 use crate::views::AppState;
 
-/// Mistakes you have since found the answer to, remembered on this device.
+/// Compatibility receipt for older builds. Database records decide completion.
 const SOLVED_KEY: &str = "rbc.home.solved";
 
 pub(crate) type Solved = BTreeSet<(i64, usize)>;
 
-pub(crate) fn read_solved() -> Solved {
-    crate::store::get_json(SOLVED_KEY).unwrap_or_default()
-}
-
 fn save_solved(solved: &Solved) {
-    crate::store::set_json(SOLVED_KEY, solved);
+    // Preserve the old device receipt for older clients. It has no database
+    // identity and cannot determine whether a current exercise is solved.
+    let mut legacy: Solved = crate::store::get_json(SOLVED_KEY).unwrap_or_default();
+    legacy.extend(solved);
+    crate::store::set_json(SOLVED_KEY, &legacy);
 }
 
 /// Your mistakes not yet solved, in the order the server ranks them.
@@ -33,7 +33,10 @@ pub(crate) fn unsolved(you: &Option<Result<You, String>>, solved: &Solved) -> Ve
         Some(Ok(you)) => you
             .mistakes
             .iter()
-            .filter(|m| !solved.contains(&(m.game_id, m.ply)))
+            .filter(|m| {
+                !m.exercise.as_ref().is_some_and(|e| e.solved)
+                    && !solved.contains(&(m.game_id, m.ply))
+            })
             .cloned()
             .collect(),
         _ => Vec::new(),
@@ -46,6 +49,7 @@ pub(crate) fn unsolved(you: &Option<Result<You, String>>, solved: &Solved) -> Ve
 pub(crate) fn fetch_you(ctx: AppState, tasks: Tasks, you: RwSignal<Option<Result<You, String>>>) {
     let asked = Latest::new();
     Effect::new(move |_| {
+        ctx.settings.database_epoch.track();
         ctx.library.home_refresh.track();
         ctx.accounts.accounts.track();
         let player = ctx.settings.profile_player.get();
@@ -167,6 +171,8 @@ pub(crate) struct Solver {
     tasks: Tasks,
     language: RwSignal<String>,
     solved: RwSignal<Solved>,
+    pub(super) feedback: RwSignal<String>,
+    refresh: RwSignal<u64>,
     /// The mistake on the board, if any.
     pub current: RwSignal<Option<YourMistake>>,
     pub state: RwSignal<Try>,
@@ -189,6 +195,8 @@ impl Solver {
             tasks,
             language: ctx.settings.language,
             solved,
+            feedback: RwSignal::new(String::new()),
+            refresh: ctx.library.home_refresh,
             current,
             state: RwSignal::new(Try::Waiting),
             load: RwSignal::new(String::new()),
@@ -198,10 +206,16 @@ impl Solver {
     }
 
     pub(crate) fn start(self, mistake: YourMistake) {
-        self.start_variant(mistake, "standard".into());
+        let variant = mistake
+            .exercise
+            .as_ref()
+            .map(|e| e.variant.clone())
+            .unwrap_or_else(|| "standard".into());
+        self.start_variant(mistake, variant);
     }
     pub(crate) fn start_variant(self, mistake: YourMistake, variant: String) {
         self.check.cancel();
+        self.feedback.set(String::new());
         self.variant.set(variant);
         self.load.set(mistake.fen.clone());
         self.state.set(Try::Waiting);
@@ -270,7 +284,48 @@ impl Solver {
         }
     }
 
+    fn record(self, result: rbc_wire::ExerciseResult) {
+        let Some(m) = self.current.get_untracked() else {
+            return;
+        };
+        if m.exercise.is_none() {
+            return;
+        }
+        let attempt = rbc_wire::ExerciseAttempt {
+            game_id: m.game_id,
+            ply: m.ply,
+            fen: m.fen,
+            best: m.best,
+            variant: self.variant.get_untracked(),
+            played: m.played,
+            result,
+        };
+        crate::latest::spawn_detached(async move {
+            match api::record_exercise(&attempt).await {
+                Ok(()) => {
+                    let _ = self.refresh.try_update(|n| *n = n.wrapping_add(1));
+                }
+                Err(e) => {
+                    let _ = self.feedback.try_set(e);
+                    if matches!(
+                        result,
+                        rbc_wire::ExerciseResult::Solved | rbc_wire::ExerciseResult::Close
+                    ) {
+                        let _ = self
+                            .solved
+                            .try_update(|s| s.remove(&(attempt.game_id, attempt.ply)));
+                    }
+                }
+            }
+        });
+    }
+
     fn solve(self, mistake: &YourMistake, state: Try) {
+        self.record(if state == Try::Found {
+            rbc_wire::ExerciseResult::Solved
+        } else {
+            rbc_wire::ExerciseResult::Close
+        });
         self.state.set(state);
         self.solved.update(|solved| {
             solved.insert((mistake.game_id, mistake.ply));
@@ -280,10 +335,12 @@ impl Solver {
 
     /// A wrong move: say so, then put the puzzle back.
     fn missed(self, fen: String) {
+        self.record(rbc_wire::ExerciseResult::Wrong);
         self.state.set(Try::Wrong);
+        let ticket = self.check.ticket();
         set_timeout(
             move || {
-                if self.state.try_get_untracked() == Some(Try::Wrong) {
+                if ticket.current() && self.state.try_get_untracked() == Some(Try::Wrong) {
                     self.load.set(fen);
                 }
             },
@@ -294,14 +351,16 @@ impl Solver {
     /// Give up: the position again, with the engine's move drawn on it.
     pub(crate) fn show(self) {
         self.check.cancel();
+        self.record(rbc_wire::ExerciseResult::Revealed);
         self.load.notify();
         self.state.set(Try::Shown);
     }
 
     /// Put the mistake away, back to the list.
-    #[cfg(test)]
     pub(crate) fn close(self) {
         self.check.cancel();
+        self.load.set(String::new());
+        self.feedback.set(String::new());
         self.current.set(None);
     }
 
@@ -417,6 +476,7 @@ mod tests {
     #[test]
     fn solved_mistakes_are_left_out_in_the_server_order() {
         let mistake = |game_id, ply| YourMistake {
+            exercise: None,
             game_id,
             ply,
             fen: String::new(),
@@ -447,6 +507,7 @@ mod tests {
         let owner = Owner::new();
         owner.with(|| {
             let mistake = YourMistake {
+                exercise: None,
                 game_id: 1,
                 ply: 4,
                 fen: "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2".into(),
@@ -460,6 +521,8 @@ mod tests {
                 tasks: Tasks::new(),
                 language: RwSignal::new("en".into()),
                 solved: RwSignal::new(Solved::new()),
+                feedback: RwSignal::new(String::new()),
+                refresh: RwSignal::new(0),
                 current: RwSignal::new(None),
                 state: RwSignal::new(Try::Waiting),
                 load: RwSignal::new(String::new()),

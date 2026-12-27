@@ -210,7 +210,7 @@ impl Db {
                 "UPDATE games SET moves = ?2, movetext = ?3, ply_count = ?4 WHERE id = ?1",
                 params![id, game.moves, game.movetext, game.ply_count],
             )?;
-            for table in ["positions", "evals", "game_reviews"] {
+            for table in ["positions", "evals", "game_reviews", "review_exercises"] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE game_id = ?1"),
                     params![id],

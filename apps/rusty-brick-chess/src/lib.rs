@@ -450,6 +450,7 @@ pub fn router(state: api::AppState) -> Router {
         )
         .route("/api/games/bulk", post(api::bulk_games))
         .route("/api/profile", get(api::profile))
+        .route("/api/exercises/attempt", post(api::exercise_attempt))
         .route("/api/you", get(api::you))
         .route("/api/import/lichess", post(api::import_lichess))
         .route("/api/import/chesscom", post(api::import_chesscom))

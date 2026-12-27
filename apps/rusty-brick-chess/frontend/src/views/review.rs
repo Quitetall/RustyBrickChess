@@ -344,6 +344,10 @@ impl Review {
             }
             let verdict = match api::game_report(self.id, depth).await {
                 Ok(mut report) => {
+                    self.ctx
+                        .library
+                        .home_refresh
+                        .update(|v| *v = v.wrapping_add(1));
                     // The server replays the moves with its own parser: keep the
                     // moves this board could replay, so each one has a position.
                     report.moves.truncate(plies);

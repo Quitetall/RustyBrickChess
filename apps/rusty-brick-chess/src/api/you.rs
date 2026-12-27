@@ -3,20 +3,17 @@
 //!
 //! "You" is the name Play gives a person, the player chosen as your account in
 //! your profile, and the accounts you linked. The record counts every game
-//! under those names; recent games, openings and mistakes come from your newest
+//! under those names; recent games and openings come from your newest
 //! games under each. Accuracy and mistakes come from the reviews kept in the
 //! database; nothing here runs an engine.
 
 use super::*;
-use brick_chess_analysis::{GameReport, LabelCounts, MoveLabel};
-use rbc_wire::{You, YouQuery, YourGame, YourMistake, YourOpening};
+use brick_chess_analysis::{GameReport, LabelCounts};
+use rbc_wire::{You, YouQuery, YourGame, YourOpening};
 
 /// Your latest games shown one by one.
 const RECENT: usize = 20;
 const OPENINGS: usize = 6;
-const MISTAKES: usize = 30;
-/// So one bad game does not fill the list.
-const MISTAKES_PER_GAME: usize = 3;
 /// Openings are named within the first moves.
 const BOOK_PLIES: usize = 30;
 
@@ -104,30 +101,18 @@ fn review(db: &Db, game: &Game) -> anyhow::Result<Option<GameReport>> {
     }))
 }
 
-fn mistakes(game: &Game, as_white: bool, report: &GameReport) -> Vec<YourMistake> {
-    let fens = positions(game, usize::MAX);
-    let turn = if as_white { "w" } else { "b" };
-    report
-        .moves
-        .iter()
-        .enumerate()
-        .filter_map(|(ply, m)| {
-            let fen = fens.get(ply)?;
-            let best = m.best_move.clone().filter(|b| b.len() >= 4)?;
-            let wrong = matches!(m.lichess, MoveLabel::Mistake | MoveLabel::Blunder);
-            let yours = fen.split_whitespace().nth(1) == Some(turn);
-            (wrong && yours && best != m.uci).then(|| YourMistake {
-                game_id: game.id,
-                ply,
-                fen: fen.clone(),
-                as_white,
-                opponent: if as_white { &game.black } else { &game.white }.clone(),
-                played: m.san.clone(),
-                best,
-            })
+pub async fn exercise_attempt(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::ExerciseAttempt>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .with_db(move |db| {
+            let _guard = on.require(db)?;
+            db.record_exercise(&body)
         })
-        .take(MISTAKES_PER_GAME)
-        .collect()
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn your_names(db: &Db, player: Option<String>) -> anyhow::Result<Vec<String>> {
@@ -176,6 +161,7 @@ fn your_chess(db: &Db, player: Option<String>) -> anyhow::Result<You> {
     let record = db.player_record(&names)?;
     let count = |n: i64| usize::try_from(n).unwrap_or(0);
     let mut out = You {
+        mistakes: db.exercises(&names)?,
         wins: count(record.wins),
         draws: count(record.draws),
         losses: count(record.losses),
@@ -210,16 +196,8 @@ fn your_chess(db: &Db, player: Option<String>) -> anyhow::Result<You> {
             row.losses += l;
         }
         let listed = out.recent.len() < RECENT;
-        if !listed && out.mistakes.len() >= MISTAKES {
-            continue;
-        }
-        let report = review(db, game)?;
-        if let Some(report) = &report {
-            let room = MISTAKES - out.mistakes.len();
-            out.mistakes
-                .extend(mistakes(game, as_white, report).into_iter().take(room));
-        }
         if listed {
+            let report = review(db, game)?;
             let counts = report.as_ref().map(|r| {
                 wire_counts(if as_white {
                     &r.white_counts

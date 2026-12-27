@@ -54,6 +54,8 @@ pub struct YourOpening {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct YourMistake {
+    #[serde(default)]
+    pub exercise: Option<Exercise>,
     pub game_id: i64,
     pub ply: usize,
     /// The position you had to move in.
@@ -63,4 +65,41 @@ pub struct YourMistake {
     pub played: String,
     /// The engine's move, in UCI.
     pub best: String,
+}
+
+/// Provenance and practice state for an automatically generated position.
+/// A one-off drill handed over by Review may not belong to a personal deck.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Exercise {
+    pub variant: String,
+    pub phase: String,
+    pub motif: String,
+    pub opening: Option<String>,
+    pub blunder: bool,
+    pub before: f64,
+    pub after: f64,
+    pub depth: u32,
+    pub occurrences: usize,
+    pub attempts: i64,
+    pub solved: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExerciseAttempt {
+    pub game_id: i64,
+    pub ply: usize,
+    pub fen: String,
+    pub best: String,
+    pub variant: String,
+    pub played: String,
+    pub result: ExerciseResult,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExerciseResult {
+    Wrong,
+    Revealed,
+    Solved,
+    Close,
 }

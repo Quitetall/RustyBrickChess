@@ -92,7 +92,41 @@ impl Guide {
         a.grade = if reveal { Grade::Shown } else { Grade::Waiting };
         self.active.set(Some(a));
     }
-    fn grade(self, ply: usize, grade: Grade) {
+    fn grade(self, rv: Review, ply: usize, grade: Grade) {
+        use rbc_wire::ExerciseResult;
+        let result = match grade {
+            Grade::Found => Some(ExerciseResult::Solved),
+            Grade::Close => Some(ExerciseResult::Close),
+            Grade::Played | Grade::Other => Some(ExerciseResult::Wrong),
+            _ => None,
+        };
+        if let Some(result) = result
+            && let Some(a) = self.active.get_untracked()
+            && a.drill.exercise.is_some()
+        {
+            let m = a.drill;
+            let attempt = rbc_wire::ExerciseAttempt {
+                game_id: m.game_id,
+                ply: m.ply,
+                fen: m.fen,
+                best: m.best,
+                variant: a.variant,
+                played: m.played,
+                result,
+            };
+            let refresh = rv.ctx.library.home_refresh;
+            let status = rv.ctx.shell.status;
+            crate::latest::spawn_detached(async move {
+                match api::record_exercise(&attempt).await {
+                    Ok(()) => {
+                        let _ = refresh.try_update(|n| *n = n.wrapping_add(1));
+                    }
+                    Err(e) => {
+                        let _ = status.try_set(e);
+                    }
+                }
+            });
+        }
         self.active.update(|a| {
             if let Some(a) = a {
                 a.grade = grade
@@ -114,11 +148,11 @@ impl Guide {
         let ply = a.drill.ply;
         rv.line.set(vec![(san.into(), fen.into())]);
         if uci == a.drill.best || san == a.best_san {
-            self.grade(ply, Grade::Found);
+            self.grade(rv, ply, Grade::Found);
         } else if san == a.drill.played {
-            self.grade(ply, Grade::Played);
+            self.grade(rv, ply, Grade::Played);
         } else {
-            self.grade(ply, Grade::Checking);
+            self.grade(rv, ply, Grade::Checking);
             let after = fen.to_owned();
             rv.tasks.spawn(self.search.until_cancelled(async move {
                 let grade = match mistakes::near_best(&a.drill.fen, &after, &a.variant).await {
@@ -126,7 +160,7 @@ impl Guide {
                     Some(false) => Grade::Other,
                     None => Grade::Unknown,
                 };
-                self.grade(ply, grade);
+                self.grade(rv, ply, grade);
             }));
         }
         true
@@ -196,12 +230,20 @@ fn drill(rv: Review, ply: usize) -> Option<Attempt> {
             best_san,
             grade: Grade::Waiting,
             drill: api::YourMistake {
+                exercise: m.lichess.is_serious().then(|| rbc_wire::Exercise {
+                    variant: g.variant.clone(),
+                    blunder: m.lichess == api::MoveLabel::Blunder,
+                    before: m.win_before,
+                    after: m.win_after,
+                    depth: rv.guide.depth.get_untracked(),
+                    ..Default::default()
+                }),
                 game_id: rv.id,
                 ply,
                 fen,
                 as_white,
                 opponent: g.name(!as_white, &rv.lang()),
-                played: g.san(ply),
+                played: m.san.clone(),
                 best,
             },
         })
@@ -340,12 +382,24 @@ pub(super) fn controls(rv: Review, pane: RwSignal<&'static str>) -> impl IntoVie
             "position.next"
         };
         let at_start = pos == 0;
+        let errors = rv
+            .with_report(|(r, _)| {
+                r.moves
+                    .iter()
+                    .filter(|m| {
+                        m.lichess.is_serious()
+                            && m.best_move.as_ref().is_some_and(|best| best != &m.uci)
+                    })
+                    .count()
+            })
+            .unwrap_or_default();
         let ordinary = active.is_none() && rv.line.with(Vec::is_empty);
         let show = attempt.clone();
         let retry = attempt.clone();
         let exercise = attempt.filter(|a| a.best_san != a.drill.played);
         Some(view! {
             <div class="guided-controls" hidden=move||pane.get()=="chat"||guide.cursor.get().is_some()>
+            {(at_start && errors>0).then(||view!{<small class="drill-generated">{i18n::tf(&lang,"drill.generated",&[("n",errors.to_string())])}</small>})}
             <div class="moment-actions">
                 {(!at_start && ordinary).then(||view!{
                     <button class="retry-move" on:click=move |_|{

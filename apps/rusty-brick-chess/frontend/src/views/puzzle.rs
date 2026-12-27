@@ -1,3 +1,4 @@
+mod deck;
 use crate::api;
 use crate::board::Board;
 use crate::i18n;
@@ -7,7 +8,7 @@ use crate::views::AppState;
 use crate::views::PuzzlesState;
 use crate::views::SettingsState;
 use crate::views::ShellState;
-use crate::views::mistakes::{Solver, fetch_you, played, read_solved, unsolved};
+use crate::views::mistakes::{Solver, fetch_you, played, unsolved};
 use crate::views::number_input::{on_number_commit, on_number_input};
 use crate::views::you::side;
 use leptos::prelude::*;
@@ -221,11 +222,8 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
         {move || if shown()=="mine"{
             view!{
                 <h2>{i18n::t(&language.get(),"train.mine")}</h2>
-                <p>{i18n::tf(&language.get(),"puzzles.mine_left",&[("n",mine.left.with(Vec::len).to_string())])}</p>
-                {mine.left.get().into_iter().map(|m|{
-                    let label=format!("{} · {}",m.opponent,played(&m));
-                    view!{<button on:click=move |_|mine.start(m.clone())>{label}</button>}
-                }).collect_view()}
+                <p>{i18n::tf(&language.get(),if mine.filter.get()=="solved"{"drill.completed"}else{"puzzles.mine_left"},&[("n",mine.left.with(Vec::len).to_string())])}</p>
+                {deck::list(mine)}
             }.into_any()
         }else{
             view!{
@@ -284,7 +282,9 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                     </button>
                 </div>
                 <div class="an-pane" data-pane="mine" hidden=move || shown() != "mine">
+                    {deck::filters(mine)}
                     {mine.panel()}
+                    <span role="alert" class="drill-error">{move ||mine.solver.feedback.get()}</span>
                 </div>
                 <div class="an-pane" data-pane="library" hidden=move || shown() != "library">
                 <Show when=move || puzzle.with(Option::is_none)>
@@ -439,14 +439,15 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
     .into_any()
 }
 
-/// Puzzles from your own reviewed games, solved by the rules Home uses, with
-/// the solved set Home keeps.
+/// Exercises from reviews, with progress shared by Home and Train.
 #[derive(Clone, Copy)]
 struct Mine {
     ctx: AppState,
     you: RwSignal<Option<Result<api::You, String>>>,
     /// Unsolved, in the order the server ranks them.
     left: Memo<Vec<api::YourMistake>>,
+    filter: RwSignal<String>,
+    query: RwSignal<String>,
     solver: Solver,
     hint: RwSignal<bool>,
 }
@@ -454,15 +455,56 @@ struct Mine {
 impl Mine {
     fn new(ctx: AppState, tasks: Tasks) -> Self {
         let you = RwSignal::new(None::<Result<api::You, String>>);
-        let solved = RwSignal::new(read_solved());
-        let left = Memo::new(move |_| you.with(|you| solved.with(|solved| unsolved(you, solved))));
+        let solved = RwSignal::new(super::mistakes::Solved::new());
+        let filter = RwSignal::new(String::new());
+        let query = RwSignal::new(String::new());
+        let left = Memo::new(move |_| {
+            let mode = filter.get();
+            let term = query.get().trim().to_lowercase();
+            let mut items = if mode == "solved" {
+                you.with(|data| {
+                    data.as_ref()
+                        .and_then(|a| a.as_ref().ok())
+                        .map(|y| {
+                            y.mistakes
+                                .iter()
+                                .filter(|m| {
+                                    m.exercise.as_ref().is_some_and(|e| e.solved)
+                                        || solved.with(|s| s.contains(&(m.game_id, m.ply)))
+                                })
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                })
+            } else {
+                you.with(|you| solved.with(|solved| unsolved(you, solved)))
+            };
+            items.retain(|m| deck::matches(m, &mode, &term));
+            items
+        });
         let mine = Self {
             ctx,
             you,
             left,
+            filter,
+            query,
             solver: Solver::new(ctx, tasks, solved, RwSignal::new(None)),
             hint: RwSignal::new(false),
         };
+        let epoch = ctx.settings.database_epoch;
+        let player = ctx.settings.profile_player;
+        Effect::new(move |last: Option<(u64, String)>| {
+            let key = (epoch.get(), player.get());
+            if last.is_some_and(|old| old != key) {
+                mine.solver.close();
+                solved.set(Default::default());
+                you.set(None);
+                mine.filter.set(String::new());
+                mine.query.set(String::new());
+            }
+            key
+        });
         fetch_you(ctx, tasks, you);
         // A review drill may be from either side of an unlinked library game.
         if let Some((exercise, variant)) = ctx.training.review_drill.get_untracked() {
@@ -542,6 +584,12 @@ impl Mine {
     fn panel(self) -> impl IntoView {
         let solver = self.solver;
         move || match solver.current.get() {
+            None if self
+                .you
+                .with(|d| matches!(d,Some(Ok(y)) if !y.mistakes.is_empty())) =>
+            {
+                view! {<p class="puzzle-empty">{move ||self.tr("drill.empty")}</p>}.into_any()
+            }
             None => {
                 let loading = self.you.with(Option::is_none);
                 view! {
@@ -574,6 +622,7 @@ impl Mine {
                         }}</h2>
                         <div class="muted">{move || self.tf("you.puzzle_from", &[("name", name.clone())])}</div>
                         <h3 class="exercise-question">{move ||self.tr("trainer.improve")}</h3>
+                        {deck::context(self,m)}
                         <p role="status" class="mine-said">{move || solver.said(&shown)}</p>
                         <div class="row-btns">
                             <Show when=move || !solver.done()>
@@ -599,6 +648,7 @@ impl Mine {
                             }>{move || self.tr("review.open")}</button>
                         </div>
                         <p class="muted puzzle-left">{move || match self.left.with(Vec::len) {
+                            n if self.filter.get()=="solved"=>self.tf("drill.completed",&[("n",n.to_string())]),
                             0 => self.tr("puzzles.mine_all_done").to_owned(),
                             n => self.tf("puzzles.mine_left", &[("n", n.to_string())]),
                         }}</p>

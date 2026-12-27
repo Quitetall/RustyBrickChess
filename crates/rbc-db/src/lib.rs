@@ -20,6 +20,7 @@ mod catalogs;
 mod collections;
 mod compare;
 mod evals;
+mod exercises;
 mod explorer;
 mod games;
 mod import;

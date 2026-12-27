@@ -428,7 +428,7 @@ async fn load(ctx: AppState) -> Data {
     }
     let personal = api::you(player.trim()).await;
     d.failed |= personal.is_err();
-    d.mistake = mistakes::unsolved(&Some(personal), &mistakes::read_solved())
+    d.mistake = mistakes::unsolved(&Some(personal), &mistakes::Solved::new())
         .into_iter()
         .next();
     match reading(id, ctx.training.chapter.get_untracked()).await {

@@ -62,11 +62,15 @@ fn tag_game(tx: &Connection, id: i64, tag: &str, add: bool) -> Result<usize> {
 }
 
 // Explicit column order also works for older files upgraded with ALTER TABLE.
-const CHILDREN: [(&str, &str); 5] = [
+const CHILDREN: [(&str, &str); 6] = [
     ("positions", "game_id,ply,key,uci"),
     ("annotations", "game_id,ply,path,comment,nag,shapes,id"),
     ("evals", "game_id,ply,depth,cp,mate"),
     ("game_reviews", "game_id,depth,report_json"),
+    (
+        "review_exercises",
+        "game_id,ply,white,fen,variant,played,best,position,detail",
+    ),
     ("collection_games", "game_id,collection_id"),
 ];
 
@@ -114,6 +118,20 @@ fn restore(tx: &Connection, id: i64) -> Result<()> {
         };
         tx.execute(&format!("INSERT INTO {name}({columns}) SELECT {columns} FROM trash_{name} WHERE game_id=?{keep}"),[id])?;
         tx.execute(&format!("DELETE FROM trash_{name} WHERE game_id=?"), [id])?;
+    }
+    // A game trashed before schema 17 has a review but no generated rows.
+    if let Some(game) = get_game(tx, id)? {
+        use rusqlite::OptionalExtension;
+        let report = tx
+            .query_row(
+                "SELECT depth,report_json FROM game_reviews WHERE game_id=?",
+                [id],
+                |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        if let Some((depth, json)) = report {
+            crate::exercises::extract(tx, &game, depth, &json)?;
+        }
     }
     tx.execute("DELETE FROM trash_games WHERE id=?", [id])?;
     adjust_opening_index(tx, id, 1)?;

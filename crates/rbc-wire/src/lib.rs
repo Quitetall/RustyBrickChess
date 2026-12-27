@@ -100,7 +100,9 @@ pub use training::{
     AttemptsQuery, CardReview, Imported, NewRepertoire, Puzzle, PuzzleAttempt, PuzzleCsv,
     PuzzleQuery, PuzzleRated, PuzzleTry, Repertoire, RepertoireCard, ThemeCount,
 };
-pub use you::{You, YouQuery, YourGame, YourMistake, YourOpening};
+pub use you::{
+    Exercise, ExerciseAttempt, ExerciseResult, You, YouQuery, YourGame, YourMistake, YourOpening,
+};
 
 pub mod book;
 pub mod marks;

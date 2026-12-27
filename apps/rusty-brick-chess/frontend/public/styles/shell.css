@@ -2262,3 +2262,14 @@ kbd {
  .storage-block .backup-row {display:flex;flex-direction:column;align-items:stretch}
  .storage-block .backup-row input {width:100%}
 }
+
+/* Personal exercises share the Trainer board and index. */
+.drill-filters:not([hidden]) {display:flex;flex-wrap:wrap;gap:.45rem;margin:.25rem 0 .65rem}
+.drill-filters :is(select,input) {flex:1 1 8rem;min-width:0;width:100%;font:inherit;font-size:.85rem;color:var(--ink);background:var(--sunk);border:1px solid var(--line);padding:.5rem;border-radius:var(--radius-s)}
+.drill-context,.drill-feedback {display:grid;gap:.35rem;line-height:1.45;overflow-wrap:anywhere;font-size:.9rem;color:var(--ink-2)}
+.drill-context strong {color:var(--ink)}
+.drill-context .drill-repeat,.drill-select[aria-pressed=true] {color:var(--live)}
+.drill-feedback {margin:.4rem 0;background:var(--sunk);border-left:3px solid var(--live);padding:.7rem;border-radius:var(--radius-s)}
+.drill-feedback button {justify-self:start}
+.drill-generated {display:block;color:var(--ink-2);line-height:1.4;margin-bottom:.4rem}
+.drill-error:empty {display:none}

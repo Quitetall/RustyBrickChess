@@ -11,7 +11,7 @@ use crate::api::{self, LabelCounts, You, YourGame, YourMistake};
 use crate::board::Board;
 use crate::i18n;
 use crate::model::Tab;
-use crate::views::mistakes::{Solved, fetch_you, played, read_solved, unsolved};
+use crate::views::mistakes::{Solved, fetch_you, played, unsolved};
 use crate::views::play::seats::{is_local, orientation, seat_name, your_side};
 use crate::views::{AppState, review::review_title};
 
@@ -38,7 +38,6 @@ struct Page {
     /// An unfinished game, as the match API gives it.
     live: RwSignal<Option<MatchView>>,
     study: RwSignal<Option<InStudy>>,
-    solved: RwSignal<Solved>,
 }
 
 impl Page {
@@ -112,14 +111,12 @@ impl Page {
 }
 
 fn load_page(ctx: AppState, tasks: Tasks) -> Page {
-    let solved = RwSignal::new(read_solved());
     let page = Page {
         ctx,
         tasks,
         you: RwSignal::new(None),
         live: RwSignal::new(None),
         study: RwSignal::new(None),
-        solved,
     };
     fetch_you(ctx, tasks, page.you);
     page
@@ -493,10 +490,7 @@ fn study_card(page: Page, study: InStudy) -> impl IntoView {
 
 /// Your mistakes as puzzles, unsolved ones first met.
 fn puzzles(page: Page) -> impl IntoView {
-    let left = Memo::new(move |_| {
-        page.you
-            .with(|you| page.solved.with(|solved| unsolved(you, solved)))
-    });
+    let left = Memo::new(move |_| page.you.with(|you| unsolved(you, &Solved::new())));
     view! {
         <Show when=move || left.with(|l|!l.is_empty())>
             <section class="home-puzzles" aria-labelledby="home-puzzles-h">
