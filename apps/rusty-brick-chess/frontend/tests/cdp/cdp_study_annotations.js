@@ -82,7 +82,8 @@ withBrowser(async ({ evaluate, view, open, click, press, setField, drag, screens
   await chapter(1);
   await ready('.move-san[data-move-index="0"]');
   await click('.study-modes [data-mode="read"]');
-  await ready(".notes-preview strong");
+  await ready(".notes-preview b");
+  assert.equal(await evaluate('document.querySelector(".notes-preview b").textContent'),"Central tension");
   await click('.move-san[data-move-index="0"]');
   await waitFor(() => evaluate('document.querySelector(".current-comment").textContent.includes("Occupy")'),"reading comment missing");
   assert.ok(await evaluate('document.querySelector(".note-undo").offsetParent===null'));
