@@ -312,8 +312,11 @@ pub async fn record_practice(
         hints,
     };
     post(&format!("/api/studies/{study_id}/practice"), &body)
+        .on_game()
+        .await?
         .json()
         .await
+        .map_err(|e| e.to_string())
 }
 
 /// The studies currently being compared, if any.

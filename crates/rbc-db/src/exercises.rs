@@ -148,20 +148,22 @@ impl Db {
     /// Merge transpositions with the same answer. Follow current player tags,
     /// including names linked after the review and excluding self-play.
     pub fn exercises(&self, names: &[String]) -> Result<Vec<YourMistake>> {
+        let conn = self.read();
         if names.is_empty() {
             return Ok(vec![]);
         }
-        let conn = self.read();
+
         let bind = (1..=names.len())
             .map(|i| format!("?{i}"))
             .collect::<Vec<_>>()
             .join(",");
         let mut stmt=conn.prepare(&format!(
             "SELECT x.game_id,x.ply,x.fen,x.white,g.white,g.black,x.played,x.best,x.position,x.detail,
-             coalesce(p.attempts,0),coalesce(p.solved,0)
+             coalesce(p.attempts,0),coalesce(p.solved,0),r.due_at,coalesce(r.due_at<=datetime('now'),0)
              FROM review_exercises x JOIN games g ON x.game_id=g.id
              LEFT JOIN exercise_progress p ON p.position=x.position AND p.best=x.best
               AND p.player=CASE WHEN x.white THEN g.white ELSE g.black END
+             LEFT JOIN repetition r ON r.kind='mistake' AND r.owner=p.player AND r.item=p.position AND r.answer=p.best
              WHERE CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE IN ({bind})
               AND CASE WHEN x.white THEN g.black ELSE g.white END COLLATE NOCASE NOT IN ({bind})
              ORDER BY x.game_id DESC,x.ply"))?;
@@ -182,6 +184,8 @@ impl Db {
             let mut info: Exercise = serde_json::from_str(&row.get::<_, String>(9)?)?;
             info.attempts = row.get(10)?;
             info.solved = row.get(11)?;
+            info.due_at = row.get(12)?;
+            info.due = row.get(13)?;
             index.insert(key, deck.len());
             deck.push(YourMistake {
                 game_id: row.get(0)?,
@@ -208,7 +212,8 @@ impl Db {
                  ON CONFLICT(player,position,best) DO UPDATE SET attempts=attempts+1, solved=max(solved,excluded.solved)",
                  params![solved,a.game_id,a.ply as i64,a.fen,a.best,a.variant,a.played])?;
             if updated==0{return Err(Refusal::Invalid("Review changed. Reopen the exercise.".into()).into());}
-            Ok(())
+            let (player,key):(String,String)=tx.query_row("SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position FROM review_exercises x JOIN games g ON x.game_id=g.id WHERE x.game_id=? AND x.ply=?",params![a.game_id,a.ply as i64],|r|Ok((r.get(0)?,r.get(1)?)))?;
+            crate::repetition::record(tx,"mistake",&player,&key,&a.best,solved)
         })
     }
 }

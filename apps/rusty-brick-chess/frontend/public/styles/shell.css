@@ -2273,3 +2273,14 @@ kbd {
 .drill-feedback button {justify-self:start}
 .drill-generated {display:block;color:var(--ink-2);line-height:1.4;margin-bottom:.4rem}
 .drill-error:empty {display:none}
+
+/* The due list uses the existing Train destinations and board workspaces. */
+.train-hub .review-schedule {display:grid;gap:.7rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;min-width:0}
+.srs-summary,.srs-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.srs-summary {justify-content:space-between}
+.srs-summary span,.review-schedule details {font-size:.86rem;color:var(--ink-2)}
+.srs-actions:empty {display:none}
+.srs-actions button {display:flex;align-items:center;gap:.7rem;flex:1 1 10rem;text-align:left}
+.srs-actions b {margin-left:auto;font-variant-numeric:tabular-nums;color:var(--live)}
+.review-schedule summary {cursor:pointer}
+.review-schedule p {max-width:72ch;line-height:1.55}

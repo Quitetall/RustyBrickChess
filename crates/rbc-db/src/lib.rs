@@ -31,6 +31,7 @@ mod providers;
 mod puzzles;
 mod refusal;
 mod repertoire;
+mod repetition;
 mod settings;
 mod studies;
 mod study_pgn;

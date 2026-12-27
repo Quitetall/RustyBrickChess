@@ -1055,6 +1055,21 @@ impl Db {
                     run.hints
                 ],
             )?;
+            if run.moves > 0 {
+                let revision: i64 = tx.query_row(
+                    "SELECT revision FROM boards WHERE id=?",
+                    [&run.board_id],
+                    |r| r.get(0),
+                )?;
+                crate::repetition::record(
+                    tx,
+                    "study",
+                    &run.user,
+                    &run.board_id,
+                    &revision.to_string(),
+                    run.missed == 0 && run.hints == 0,
+                )?;
+            }
             let mut rows = tx.prepare(
                 "SELECT study_id, chapter_id, board_id, user, completed, attempts, score, hints,
                         mastery, last_seen

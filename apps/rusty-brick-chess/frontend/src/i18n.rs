@@ -2464,6 +2464,26 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Previous attempts · {n}",
         "Intentos anteriores · {n}",
     ),
+    ("srs.due", "Due for review", "Repaso pendiente"),
+    ("srs.clear", "Reviews complete", "Repasos completos"),
+    ("srs.one", "1 review due", "1 repaso pendiente"),
+    ("srs.many", "{n} reviews due", "{n} repasos pendientes"),
+    (
+        "srs.next",
+        "Next review · {date} UTC",
+        "Próximo repaso · {date} UTC",
+    ),
+    ("srs.how", "How reviews work", "Cómo funcionan los repasos"),
+    (
+        "srs.rule",
+        "Opening cards start due. Scored puzzles, personal mistakes and completed study lines join after practice. Review again in one day, then three days. Correct answers increase the interval. A miss resets it to one day. Early retries do not advance the schedule.",
+        "Las tarjetas de apertura se repasan desde el inicio. Los problemas puntuados, errores personales y líneas de estudio completadas se añaden tras practicar. Repasa al día siguiente y luego a los tres días. Los aciertos amplían el intervalo. Un fallo lo reinicia a un día. Los reintentos anticipados no adelantan el calendario.",
+    ),
+    (
+        "srs.total",
+        "Scheduled items · {n}",
+        "Elementos programados · {n}",
+    ),
     ("train.mine", "My mistakes", "Mis errores"),
     (
         "train.loading",

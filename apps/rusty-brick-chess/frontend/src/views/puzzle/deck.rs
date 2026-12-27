@@ -1,8 +1,9 @@
 //! Browsing and feedback for the current player's automatically extracted drills.
 use super::*;
 
-const FILTERS: [(&str, &str); 13] = [
+const FILTERS: [(&str, &str); 14] = [
     ("", "drill.pending"),
+    ("due", "srs.due"),
     ("repeat", "drill.repeat"),
     ("blunder", "review.label.blunder"),
     ("mistake", "review.label.mistake"),
@@ -32,6 +33,7 @@ pub(super) fn matches(m: &api::YourMistake, filter: &str, term: &str) -> bool {
         "" | "solved" => true,
         "blunder" => e.blunder,
         "mistake" => !e.blunder,
+        "due" => e.due,
         "repeat" => e.occurrences > 1,
         v => e.motif == v || e.phase == v,
     };
@@ -105,6 +107,7 @@ pub(super) fn context(mine: Mine, m: api::YourMistake) -> impl IntoView {
                     <div><strong>{severity}</strong>{phase}</div>
                     {e.opening.clone().map(|name|view!{<span>{name}</span>})}
                     {(e.attempts>0).then(||view!{<span>{mine.tf("drill.attempts",&[("n",e.attempts.to_string())])}</span>})}
+                    {e.due.then(||view!{<span class="drill-repeat">{mine.tr("srs.due")}</span>})}
                     {repeat.map(|text|view!{<span class="drill-repeat">{text}</span>})}
                 }
             })}

@@ -159,6 +159,9 @@ enum Action {
     Guess,
     Spar,
     Mistakes,
+    ReviewStudy,
+    ReviewPuzzle,
+    ReviewMistake,
 }
 
 fn launch(ctx: AppState, action: Action, data: Option<&Data>) {
@@ -166,6 +169,33 @@ fn launch(ctx: AppState, action: Action, data: Option<&Data>) {
     let t = ctx.training;
     let o = ctx.openings;
     let target = match action {
+        Action::ReviewStudy => {
+            let Some(item) = data.and_then(|d| d.queue.study.as_ref()) else {
+                return;
+            };
+            ctx.shell.study_id.set(Some(item.study.clone()));
+            api::remember_chapter(&item.study, &item.chapter);
+            t.resume_board
+                .set(Some((item.board.clone(), item.revision)));
+            t.read_study.set(true);
+            Tab::Study
+        }
+        Action::ReviewPuzzle => {
+            let Some(item) = data.and_then(|d| d.queue.puzzle.clone()) else {
+                return;
+            };
+            t.puzzle_source.set(Some("library"));
+            t.start_puzzle.set(Some(item));
+            Tab::Puzzles
+        }
+        Action::ReviewMistake => {
+            let Some(item) = data.and_then(|d| d.queue.mistake) else {
+                return;
+            };
+            t.mistake.set(Some(item));
+            t.puzzle_source.set(Some("mine"));
+            Tab::Puzzles
+        }
         Action::Read | Action::Resume(Exercise::Chapter) => {
             if let Some(r) = reading {
                 ctx.shell.study_id.set(Some(r.id.clone()));
@@ -243,6 +273,7 @@ struct Data {
     due: Option<(api::Repertoire, api::RepertoireCard)>,
     puzzle: Option<api::Puzzle>,
     mistake: Option<api::YourMistake>,
+    queue: rbc_wire::repetition::Queue,
     sets: usize,
     count: i64,
     sets_loaded: Option<Vec<api::Repertoire>>,
@@ -354,18 +385,24 @@ fn suggestion(ctx: AppState, data: &Data, lang: &str) -> Suggestion {
             black: rep.color == "black",
         };
     }
-    if let Some(m) = &data.mistake {
+    if let Some(m) = &data.mistake
+        && (data.queue.mistake.is_some() || data.queue.puzzle.is_none())
+    {
         return Suggestion {
             label: "train.mine",
             title: tr("train.tactics"),
             detail: i18n::tf(lang, "you.puzzle_from", &[("name", m.opponent.clone())]),
             button: "train.try",
-            action: Action::Mistakes,
+            action: if data.queue.mistake.is_some() {
+                Action::ReviewMistake
+            } else {
+                Action::Mistakes
+            },
             fen: m.fen.clone(),
             black: !m.as_white,
         };
     }
-    if let Some(puzzle) = &data.puzzle {
+    if let Some(puzzle) = data.queue.puzzle.as_ref().or(data.puzzle.as_ref()) {
         let setup = puzzle.moves.split_whitespace().count() > 1;
         let san = puzzle
             .moves_san
@@ -385,7 +422,11 @@ fn suggestion(ctx: AppState, data: &Data, lang: &str) -> Suggestion {
                 ],
             ),
             button: "train.try",
-            action: Action::Puzzle,
+            action: if data.queue.puzzle.is_some() {
+                Action::ReviewPuzzle
+            } else {
+                Action::Puzzle
+            },
             fen: last_fen(line_pgn(&puzzle.fen, &san, "standard")),
             black: white_to_move(&puzzle.fen) == setup,
         };
@@ -411,12 +452,20 @@ async fn load(ctx: AppState) -> Data {
     let id = ctx.shell.study_id.get_untracked();
     let theme = ctx.puzzles.puzzle_theme.get_untracked();
     let rating = ctx.settings.puzzle_rating.get_untracked();
+    match api::review_queue(player.trim()).await {
+        Ok(queue) => d.queue = queue,
+        Err(_) => d.failed = true,
+    }
     match api::repertoires().await {
         Ok(sets) => {
             d.sets_loaded = Some(sets.clone());
             d.sets = sets.len();
             d.count = sets.iter().map(|s| s.due).sum();
-            if let Some(rep) = sets.into_iter().find(|r| r.due > 0) {
+            if let Some(rep) = sets
+                .into_iter()
+                .filter(|r| r.due > 0)
+                .min_by_key(|r| Some(r.id) != d.queue.repertoire)
+            {
                 match api::next_repertoire_card(rep.id).await {
                     Ok(Some(c)) => d.due = Some((rep, c)),
                     Ok(None) => {}
@@ -430,18 +479,83 @@ async fn load(ctx: AppState) -> Data {
     d.failed |= personal.is_err();
     d.mistake = mistakes::unsolved(&Some(personal), &mistakes::Solved::new())
         .into_iter()
-        .next();
+        .min_by_key(|m| Some((m.game_id, m.ply)) != d.queue.mistake);
     match reading(id, ctx.training.chapter.get_untracked()).await {
         Ok(r) => d.reading = r,
         Err(_) => d.failed = true,
     }
-    if d.due.is_none() && d.mistake.is_none() {
+    if d.due.is_none() && d.mistake.is_none() && d.queue.puzzle.is_none() {
         match api::next_puzzle(Some(rating), Some(&theme)).await {
             Ok(p) => d.puzzle = p,
             Err(_) => d.failed = true,
         }
     }
     d
+}
+
+fn due_panel(
+    ctx: AppState,
+    data: &Data,
+    go: impl Fn(Action) + Copy + Send + Sync + 'static,
+) -> Option<AnyView> {
+    let queue = &data.queue;
+    if queue.scheduled == 0 {
+        return None;
+    }
+    let lang = ctx.settings.language.get();
+    let t = |k| i18n::t(&lang, k);
+    let total = queue.puzzles + queue.cards + queue.studies + queue.mistakes;
+    let headline = if total == 0 {
+        t("srs.clear").to_owned()
+    } else {
+        i18n::tn(&lang, total, "srs.one", "srs.many", &[])
+    };
+    let next = queue
+        .next_at
+        .as_ref()
+        .map(|date| i18n::tf(&lang, "srs.next", &[("date", date.clone())]));
+    let buttons = [
+        (
+            "recall",
+            "openings.repertoires",
+            queue.cards,
+            queue.repertoire.map(Action::Due),
+        ),
+        (
+            "mistake",
+            "train.mine",
+            queue.mistakes,
+            Some(Action::ReviewMistake),
+        ),
+        (
+            "puzzle",
+            "nav.puzzles",
+            queue.puzzles,
+            Some(Action::ReviewPuzzle),
+        ),
+        (
+            "chapter",
+            "nav.study",
+            queue.studies,
+            Some(Action::ReviewStudy),
+        ),
+    ];
+    Some(view!{
+        <section class="review-schedule" data-due=total>
+            <div class="srs-summary"><strong>{headline}</strong><span>{next}</span></div>
+            <div class="srs-actions">
+                {buttons.into_iter().filter_map(|(kind,key,n,action)|{
+                    let action=action?;
+                    (n>0).then(||view!{
+                        <button data-review-kind=kind on:click=move |_|go(action)>{t(key)}<b>{n}</b>{icon("next")}</button>
+                    })
+                }).collect_view()}
+            </div>
+            <details><summary>{t("srs.how")}</summary><p>{t("srs.rule")}</p>
+                <span>{i18n::tf(&lang,"srs.total",&[("n",queue.scheduled.to_string())])}</span>
+            </details>
+        </section>
+    }.into_any())
 }
 
 pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
@@ -540,6 +654,7 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
             {move ||data.with(|d|d.as_ref().is_some_and(|d|d.failed)).then(||view!{
                 <div role="status">{t("train.error")} <button on:click=move |_|refresh.update(|n|*n+=1)>{t("puzzles.retry")}</button></div>
             })}
+            {move ||data.with(|d|d.as_ref().and_then(|d|due_panel(ctx,d,go)))}
             <h2 class="train-choose">{t("train.choose")}</h2>
             <div class="hub-cards train-cards">{cards}</div>
         },

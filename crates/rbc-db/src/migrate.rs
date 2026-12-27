@@ -7,7 +7,7 @@ use crate::explorer::build_opening_index;
 
 /// Current schema version. Bump this and add a `migrate_vN` step for changes
 /// that `CREATE ... IF NOT EXISTS` cannot express.
-pub const SCHEMA_VERSION: i64 = 17;
+pub const SCHEMA_VERSION: i64 = 18;
 
 /// One schema step: brings the database from the version before it to its own.
 type MigrationStep = fn(&Connection) -> Result<()>;
@@ -36,7 +36,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
     // fails leaves the database at the last finished step, and the next start
     // runs only what is left. (Recording the version once at the end re-ran
     // every step after a failure: v4 then cleared saved sessions again.)
-    let steps: [(i64, MigrationStep); 17] = [
+    let steps: [(i64, MigrationStep); 18] = [
         (1, migrate_v1),
         (2, migrate_v2),
         (3, migrate_v3),
@@ -54,6 +54,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
         (15, migrate_v15),
         (16, migrate_v16),
         (17, crate::exercises::migrate_v17),
+        (18, crate::repetition::migrate_v18),
     ];
     debug_assert_eq!(steps.last().map(|(v, _)| *v), Some(SCHEMA_VERSION));
     for (target, step) in steps {

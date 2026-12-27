@@ -108,11 +108,15 @@ pub async fn put_progress(
 pub async fn record_practice(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    on: crate::api::OnOpenDatabase,
     Json(body): Json<PracticeRun>,
 ) -> Result<Json<StudyProgress>, ApiError> {
     Ok(Json(
         state
-            .with_db(move |db| db.record_practice(&id, &body))
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                db.record_practice(&id, &body)
+            })
             .await?,
     ))
 }

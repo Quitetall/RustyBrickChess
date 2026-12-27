@@ -12,10 +12,6 @@ use rbc_wire::book::{Action, Book, Branch, Edit, Node, ours, split};
 use rbc_wire::{Repertoire, RepertoireCard};
 use shakmaty::variant::VariantPosition;
 
-/// The longest SM-2 interval (100 years). Without a limit the interval triples
-/// per correct answer until SQLite cannot represent the due date.
-const MAX_INTERVAL_DAYS: f64 = 36_500.0;
-
 const CARD_COLUMNS: &str =
     "id, repertoire_id, fen, uci, san, due_at, interval_days, ease, reviews, lapses";
 
@@ -117,20 +113,35 @@ impl Db {
     /// SM-2 style scheduling. A correct answer grows the interval, a wrong one
     /// resets it and slightly lowers the ease factor.
     pub fn review_repertoire_card(&self, card_id: i64, correct: bool) -> Result<RepertoireCard> {
+        self.grade_card(card_id, correct, false)
+    }
+
+    /// A second window may already have submitted the same due review.
+    pub fn review_due_card(&self, card_id: i64, correct: bool) -> Result<RepertoireCard> {
+        self.grade_card(card_id, correct, true)
+    }
+
+    fn grade_card(&self, card_id: i64, correct: bool, only_due: bool) -> Result<RepertoireCard> {
         self.write(|tx| {
             let card = read_card(tx, card_id)?;
-            let (interval, ease, lapses) = if correct {
-                let ease = (card.ease + 0.1).min(3.0);
-                let interval = match card.reviews {
-                    0 => 1.0,
-                    1 => 3.0,
-                    _ => (card.interval_days * ease).clamp(1.0, MAX_INTERVAL_DAYS),
-                };
-                (interval, ease, card.lapses)
-            } else {
-                let ease = (card.ease - 0.2).max(1.3);
-                (1.0, ease, card.lapses + 1)
-            };
+            if only_due
+                && tx.query_row(
+                    "SELECT due_at>datetime('now') FROM repertoire_cards WHERE id=?",
+                    [card_id],
+                    |r| r.get::<_, bool>(0),
+                )?
+            {
+                return Err(
+                    Refusal::Invalid("Already reviewed. Load the next card.".into()).into(),
+                );
+            }
+            let state = crate::repetition::State {
+                interval: card.interval_days,
+                ease: card.ease,
+                reviews: card.reviews,
+                lapses: card.lapses,
+            }
+            .grade(correct);
             tx.execute(
                 "UPDATE repertoire_cards
              SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,
@@ -138,11 +149,11 @@ impl Db {
              WHERE id = ?1",
                 params![
                     card_id,
-                    interval,
-                    ease,
-                    card.reviews + 1,
-                    lapses,
-                    format!("+{} hours", (interval * 24.0).round() as i64)
+                    state.interval,
+                    state.ease,
+                    state.reviews,
+                    state.lapses,
+                    state.delay()
                 ],
             )?;
             read_card(tx, card_id)

@@ -44,10 +44,14 @@ pub async fn puzzle_themes(
 
 pub async fn puzzle_attempt(
     State(state): State<AppState>,
+    on: crate::api::OnOpenDatabase,
     Json(body): Json<PuzzleTry>,
 ) -> Result<Json<PuzzleRated>, ApiError> {
     let (rating_before, rating_after) = state
-        .with_db(move |db| db.record_puzzle_attempt(&body.puzzle_id, body.solved))
+        .with_db(move |db| {
+            let _guard = on.hold(db)?;
+            db.record_puzzle_attempt(&body.puzzle_id, body.solved)
+        })
         .await?;
     Ok(Json(PuzzleRated {
         rating_before,

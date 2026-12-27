@@ -137,6 +137,21 @@ fn your_names(db: &Db, player: Option<String>) -> anyhow::Result<Vec<String>> {
     Ok(names)
 }
 
+pub async fn review_queue(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Query(q): Query<YouQuery>,
+) -> Result<Json<rbc_wire::repetition::Queue>, ApiError> {
+    Ok(Json(
+        state
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                db.review_queue(&your_names(db, q.player)?, "you")
+            })
+            .await?,
+    ))
+}
+
 pub async fn you(
     State(state): State<AppState>,
     Query(q): Query<YouQuery>,

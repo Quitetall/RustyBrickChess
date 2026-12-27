@@ -25,7 +25,12 @@ pub async fn puzzle_attempt(puzzle_id: &str, solved: bool) -> Result<(i32, i32),
         puzzle_id: puzzle_id.into(),
         solved,
     };
-    let rated: PuzzleRated = post("/api/puzzles/attempt", &body).json().await?;
+    let rated: PuzzleRated = post("/api/puzzles/attempt", &body)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
     Ok((rated.rating_before, rated.rating_after))
 }
 
@@ -39,4 +44,16 @@ pub async fn import_puzzles(csv: &str) -> Result<usize, String> {
 pub async fn puzzle_attempts(limit: u32) -> Result<Vec<PuzzleAttempt>, String> {
     let query = AttemptsQuery { limit: Some(limit) };
     get_with("/api/puzzles/attempts", &query).json().await
+}
+
+pub async fn review_queue(player: &str) -> Result<rbc_wire::repetition::Queue, String> {
+    let query = rbc_wire::YouQuery {
+        player: (!player.is_empty()).then(|| player.to_owned()),
+    };
+    get_with("/api/training/due", &query)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
 }

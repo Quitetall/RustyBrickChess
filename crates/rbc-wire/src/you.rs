@@ -82,6 +82,10 @@ pub struct Exercise {
     pub occurrences: usize,
     pub attempts: i64,
     pub solved: bool,
+    #[serde(default)]
+    pub due_at: Option<String>,
+    #[serde(default)]
+    pub due: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

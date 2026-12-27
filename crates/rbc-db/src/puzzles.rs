@@ -113,6 +113,7 @@ impl Db {
                 "INSERT OR REPLACE INTO settings (key, value) VALUES ('puzzle_rating', ?1)",
                 params![after.to_string()],
             )?;
+            crate::repetition::record(tx, "puzzle", "", puzzle_id, "", solved)?;
             Ok((before, after))
         })
     }
