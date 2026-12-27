@@ -27,6 +27,8 @@ withBrowser(async ({evaluate,command,view,open,click,clickSquare,setField,screen
     for(const sq of [uci.slice(0,2),uci.slice(2,4)])await clickSquare(".puzzle-board:not([hidden])",sq);
   };
   await view("home");
+  const engine=require("node:child_process").execFileSync("which",["stockfish"],{encoding:"utf8"}).trim();
+  assert.ok(await evaluate(`fetch("/api/settings",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({engine_path:${JSON.stringify(engine)}})}).then(r=>r.ok)`));
   const original=(await api("databases")).find(d=>d.current).name;
   const first=await review("Alex");
   await api("games/"+first+"/report?depth=8");
