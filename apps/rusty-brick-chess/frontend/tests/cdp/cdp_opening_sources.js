@@ -31,10 +31,15 @@ with sqlite3.connect(os.environ["RBC_DB"]) as db:
     };
   })()`);
   const explore = async kind => {
-    await setField(source,kind,"change");
+    // A real select does not emit change for its current value. Re-emitting it
+    // after a refused FEN races a retry of the invalid position against Explore.
+    if (await evaluate(`document.querySelector(${JSON.stringify(source)}).value`) !== kind) {
+      await setField(source,kind,"change");
+    }
+    const requested = await evaluate(`document.querySelector(${JSON.stringify(input)}).value`);
     await evaluate("window.lastOpening = null");
     await clickText(".opening-shell .load button","Explore");
-    await waitFor(()=>evaluate("!!window.lastOpening"),"explorer did not return");
+    await waitFor(()=>evaluate(`!!window.lastOpening && new URL(window.lastOpening.url).searchParams.get("fen") === ${JSON.stringify(requested)}`),"explorer did not return the requested FEN");
     const returned = await evaluate("window.lastOpening");
     assert.ok(returned.ok,JSON.stringify(returned.body));
     assert.equal(new URL(returned.url).searchParams.get("source"),kind==="local"?null:kind);
