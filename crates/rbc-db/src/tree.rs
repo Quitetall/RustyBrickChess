@@ -251,79 +251,83 @@ impl Db {
             };
             (game, game_annotations(&conn, id)?)
         };
-        let mut tags: BTreeMap<String, String> = BTreeMap::new();
-        let pairs = [
-            ("Event", &game.event),
-            ("Site", &game.site),
-            ("Date", &game.date),
-            ("Round", &game.round),
-            ("TimeControl", &game.time_control),
-        ];
-        for (k, v) in pairs {
-            if let Some(v) = v {
-                tags.insert(k.to_owned(), v.clone());
-            }
-        }
-        tags.insert("White".into(), game.white.clone());
-        tags.insert("Black".into(), game.black.clone());
-        tags.insert("Result".into(), game.result.clone());
-        if let Some(elo) = game.white_elo {
-            tags.insert("WhiteElo".into(), elo.to_string());
-        }
-        if let Some(elo) = game.black_elo {
-            tags.insert("BlackElo".into(), elo.to_string());
-        }
-        if game.fen != START_FEN {
-            tags.insert("FEN".into(), game.fen.clone());
-            tags.insert("SetUp".into(), "1".into());
-        }
-        if let Some(other) = &game.other {
-            for (k, v) in other {
-                tags.insert(k.clone(), v.clone());
-            }
-        }
-        let mut movetext = readable_tree(&game);
-        for annotation in annotations {
-            let node = match annotation.path.as_deref().filter(|path| !path.is_empty()) {
-                Some(path) => resolve_tree_path(&mut movetext, path)
-                    .ok()
-                    .map(|(line, index)| &mut line[index]),
-                None => usize::try_from(annotation.ply)
-                    .ok()
-                    .and_then(|index| movetext.get_mut(index)),
-            };
-            let Some(node) = node else { continue };
-            if let Some(nag) = annotation.nag.and_then(|nag| u8::try_from(nag).ok())
-                && nag > 0
-                && !node.nags.contains(&u32::from(nag))
-            {
-                node.nags.push(u32::from(nag));
-            }
-            let mut additions = Vec::new();
-            if let Some(comment) = annotation
-                .comment
-                .filter(|comment| !comment.trim().is_empty())
-            {
-                additions.push(comment.replace('{', "(").replace('}', ")"));
-            }
-            if let Some(shapes) = annotation.shapes {
-                additions.extend(pgn_shape_comments(&shapes));
-            }
-            if !additions.is_empty() {
-                let comment = node.post_comment.get_or_insert_with(String::new);
-                if !comment.is_empty() {
-                    comment.push(' ');
-                }
-                comment.push_str(&additions.join(" "));
-            }
-        }
-        let out = knightlm_notation::pgn::PgnGame {
-            tags,
-            movetext,
-            result: Some(game.result.clone()),
-        };
-        Ok(Some(knightlm_notation::pgn::write(&out)))
+        Ok(Some(render_pgn(&game, annotations)))
     }
+}
+
+pub(crate) fn render_pgn(game: &Game, annotations: Vec<rbc_wire::Annotation>) -> String {
+    let mut tags: BTreeMap<String, String> = BTreeMap::new();
+    let pairs = [
+        ("Event", &game.event),
+        ("Site", &game.site),
+        ("Date", &game.date),
+        ("Round", &game.round),
+        ("TimeControl", &game.time_control),
+    ];
+    for (k, v) in pairs {
+        if let Some(v) = v {
+            tags.insert(k.to_owned(), v.clone());
+        }
+    }
+    tags.insert("White".into(), game.white.clone());
+    tags.insert("Black".into(), game.black.clone());
+    tags.insert("Result".into(), game.result.clone());
+    if let Some(elo) = game.white_elo {
+        tags.insert("WhiteElo".into(), elo.to_string());
+    }
+    if let Some(elo) = game.black_elo {
+        tags.insert("BlackElo".into(), elo.to_string());
+    }
+    if game.fen != START_FEN {
+        tags.insert("FEN".into(), game.fen.clone());
+        tags.insert("SetUp".into(), "1".into());
+    }
+    if let Some(other) = &game.other {
+        for (k, v) in other {
+            tags.insert(k.clone(), v.clone());
+        }
+    }
+    let mut movetext = readable_tree(game);
+    for annotation in annotations {
+        let node = match annotation.path.as_deref().filter(|path| !path.is_empty()) {
+            Some(path) => resolve_tree_path(&mut movetext, path)
+                .ok()
+                .map(|(line, index)| &mut line[index]),
+            None => usize::try_from(annotation.ply)
+                .ok()
+                .and_then(|index| movetext.get_mut(index)),
+        };
+        let Some(node) = node else { continue };
+        if let Some(nag) = annotation.nag.and_then(|nag| u8::try_from(nag).ok())
+            && nag > 0
+            && !node.nags.contains(&u32::from(nag))
+        {
+            node.nags.push(u32::from(nag));
+        }
+        let mut additions = Vec::new();
+        if let Some(comment) = annotation
+            .comment
+            .filter(|comment| !comment.trim().is_empty())
+        {
+            additions.push(comment.replace('{', "(").replace('}', ")"));
+        }
+        if let Some(shapes) = annotation.shapes {
+            additions.extend(pgn_shape_comments(&shapes));
+        }
+        if !additions.is_empty() {
+            let comment = node.post_comment.get_or_insert_with(String::new);
+            if !comment.is_empty() {
+                comment.push(' ');
+            }
+            comment.push_str(&additions.join(" "));
+        }
+    }
+    let out = knightlm_notation::pgn::PgnGame {
+        tags,
+        movetext,
+        result: Some(game.result.clone()),
+    };
+    knightlm_notation::pgn::write(&out)
 }
 
 /// A game's movetext tree. An archive game has only its main line.

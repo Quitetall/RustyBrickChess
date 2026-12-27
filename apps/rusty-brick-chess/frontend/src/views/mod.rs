@@ -3,6 +3,7 @@ pub mod app_state;
 pub mod assistant;
 mod backlog;
 pub mod boards;
+pub(crate) mod bulk;
 pub mod command;
 pub mod compare;
 pub mod database;

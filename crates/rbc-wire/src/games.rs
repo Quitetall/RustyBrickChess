@@ -106,6 +106,14 @@ pub struct Stats {
 /// `GET /api/games`: the filters, order and page of the game list.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GameQuery {
+    pub min_plies: Option<u32>,
+    pub max_plies: Option<u32>,
+    pub tag: Option<String>,
+    pub reviewed: Option<bool>,
+    pub duplicates: Option<bool>,
+    pub trash: Option<bool>,
+    pub position: Option<String>,
+    pub position_variant: Option<String>,
     pub white: Option<String>,
     pub black: Option<String>,
     pub result: Option<String>,

@@ -4,7 +4,8 @@ use rbc_wire::{OpeningQuery, PositionQuery};
 pub async fn positions(
     State(state): State<AppState>,
     Query(q): Query<PositionQuery>,
-) -> Result<Json<Vec<Game>>, ApiError> {
+) -> Result<Response, ApiError> {
+    let _guard = hold_off_switches().await;
     let variant = rbc_db::normalize_variant(q.variant.as_deref());
     let games = state
         .with_db(move |db| {
@@ -17,7 +18,8 @@ pub async fn positions(
             }
         })
         .await?;
-    Ok(Json(games))
+    let path = state.with_db(|db| Ok(db.path())).await?;
+    Ok(games::library_response(&path, Json(games)))
 }
 
 pub async fn annotations(

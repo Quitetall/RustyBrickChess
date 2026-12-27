@@ -2120,3 +2120,28 @@ kbd {
 .guided-attempt[data-grade=retry] strong {color:var(--act)}
 .guide-sequence {max-height:5em;overflow:auto}
 .review-side .review-now {max-height:42vh;overflow-y:auto}
+
+/* Bounded Library pages and selection tools */
+.lib-record {display:grid;grid-template-columns:2rem minmax(510px,1fr);align-items:center;min-width:542px}
+.lib-record.chosen {background:var(--raised);outline:1px solid var(--live);outline-offset:-1px}
+.lib-record .select-game,.page-check input {width:1rem;height:1rem;accent-color:var(--live);cursor:pointer}
+.lib-record .select-game {justify-self:center}
+.lib-list .lib-table .row.head {margin-inline-start:2rem;position:sticky;top:0;z-index:1;background:var(--surface)}
+.lib-list .lib-table {max-height:clamp(18rem,60dvh,56rem);overscroll-behavior:contain}
+.bulk-controls,.bulk-actions,.bulk-choices,.page-jump,.page-check {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;min-width:0}
+.bulk-bar {display:grid;gap:.4rem;padding:.25rem 0}
+.bulk-actions {padding:.6rem;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--surface)}
+.bulk-bar :is(button,input,select),.bulk-filters :is(input,select){font:inherit;font-size:.85rem;color:var(--ink);background:var(--sunk);padding:.4rem .6rem;border:1px solid var(--line-strong);border-radius:var(--radius-s);width:auto;min-width:0;max-width:100%;box-sizing:border-box}
+.bulk-bar button {background:var(--raised);cursor:pointer}
+.bulk-bar button[aria-pressed=true] {color:var(--live);border-color:var(--live)}
+.bulk-bar :is(.bulk-apply,.bulk-restore){background:var(--act);color:var(--act-ink)}
+.bulk-bar [hidden],.lib-preview [hidden],.lib-filters[hidden],.bulk-message:empty {display:none!important}
+.bulk-bar button:disabled {opacity:.55;cursor:default}
+.bulk-bar .page-jump input {width:5.4rem}
+.page-jump {margin-inline-start:auto;font: .86rem var(--num)}
+.page-check,.bulk-message {font-size:.86rem}
+.bulk-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem;grid-column:1/-1;flex:1 0 100%;width:100%}
+.bulk-filters label {min-width:0}
+.bulk-filters input:not([type=checkbox]),.bulk-filters select {width:100%}
+.bulk-filters .checkline {display:flex;align-items:center;gap:.4rem;flex-direction:row}
+.lib-tags {color:var(--live);overflow-wrap:anywhere}

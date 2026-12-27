@@ -34,8 +34,31 @@ pub async fn profile(
 pub async fn list_games(
     State(state): State<AppState>,
     Query(q): Query<GameQuery>,
-) -> Result<Json<QueryResponse>, ApiError> {
-    Ok(Json(state.with_db(move |db| db.query(&q)).await?))
+) -> Result<Response, ApiError> {
+    let _guard = hold_off_switches().await;
+    let (path, page) = state
+        .with_db(move |db| Ok((db.path(), db.query(&q)?)))
+        .await?;
+    Ok(library_response(&path, Json(page)))
+}
+
+pub(super) fn library_response(path: &str, body: impl IntoResponse) -> Response {
+    let file = databases::canonical(std::path::Path::new(path));
+    ([(DATABASE_HEADER, databases::percent_encoded(&file))], body).into_response()
+}
+
+pub async fn bulk_games(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::bulk::Request>,
+) -> Result<Json<rbc_wire::bulk::Receipt>, ApiError> {
+    let receipt = state
+        .with_db(move |db| {
+            let _guard = on.require(db)?;
+            db.bulk_games(body)
+        })
+        .await?;
+    Ok(Json(receipt))
 }
 
 pub async fn get_game(

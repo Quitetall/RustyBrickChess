@@ -16,6 +16,7 @@ mod analysis;
 mod assets;
 pub mod backlog;
 mod boards;
+pub mod bulk;
 mod compare;
 mod context;
 mod dock;

@@ -15,6 +15,7 @@ mod ai;
 mod annotations;
 mod approvals;
 mod boards;
+mod bulk;
 mod catalogs;
 mod collections;
 mod compare;

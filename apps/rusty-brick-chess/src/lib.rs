@@ -443,6 +443,7 @@ pub fn router(state: api::AppState) -> Router {
                 .post(api::import_game)
                 .layer(DefaultBodyLimit::max(api::PGN_IMPORT_LIMIT)),
         )
+        .route("/api/games/bulk", post(api::bulk_games))
         .route("/api/profile", get(api::profile))
         .route("/api/you", get(api::you))
         .route("/api/import/lichess", post(api::import_lichess))

@@ -641,6 +641,7 @@ impl DockState {
 /// and Home's recent games.
 #[derive(Clone, Copy)]
 pub struct LibraryState {
+    pub browse: super::bulk::Browse,
     pub home_recent: RwSignal<Vec<Game>>,
     pub games: RwSignal<Vec<Game>>,
     pub total: RwSignal<i64>,
@@ -686,6 +687,7 @@ pub struct LibraryState {
 impl LibraryState {
     fn new() -> Self {
         Self {
+            browse: super::bulk::Browse::new(),
             home_recent: RwSignal::new(Vec::<api::Game>::new()),
             games: RwSignal::new(Vec::<api::Game>::new()),
             total: RwSignal::new(0i64),

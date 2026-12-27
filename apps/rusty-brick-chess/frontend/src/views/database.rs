@@ -58,6 +58,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
     // with it. The first game until you point at another.
     let picked = RwSignal::new(None::<api::Game>);
     let mode = RwSignal::new("games");
+    let browse = ctx.library.browse;
     let import_tools = NodeRef::<leptos::html::Dialog>::new();
     let show_import = move || {
         if let Some(dialog) = import_tools.get_untracked() {
@@ -85,6 +86,10 @@ pub fn database(ctx: AppState) -> impl IntoView {
         });
         if gone {
             picked.set(first);
+        } else {
+            let id = picked.with_untracked(|g| g.as_ref().map(|g| g.id));
+            picked
+                .set(games.with_untracked(|list| list.iter().find(|g| Some(g.id) == id).cloned()));
         }
     });
     let preview = move || {
@@ -117,8 +122,9 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         load_fen=Signal::derive(move || Some((last.clone(), variant.clone())))
                     />
                     <h3>{title}</h3>
+ {g.other.as_ref().and_then(|m|m.get("RBCTags")).map(|tags|view!{<div class="lib-tags">{tags.clone()}</div>})}
                     <p class="muted">{about.join(". ")}</p>
-                    <div class="row-btns">
+                    <div class="row-btns" hidden=move||browse.trash.get()>
                         <button class="primary" data-lib="review" on:click=move |_| {
                             let lang = language.get_untracked();
                             crate::handlers::open_review(ctx)((id, crate::views::review::review_title(&lang, &white, &black)));
@@ -185,7 +191,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             <div class="lib-main" hidden=move ||mode.get()!="games">
             <div class="lib-list">
             // Filters and position search: there when wanted, folded otherwise.
-            <details class="lib-filters" open=!position_fen.get_untracked().is_empty()>
+            <details hidden=move||browse.trash.get() class="lib-filters" open=!position_fen.get_untracked().is_empty()>
             <summary>{move || i18n::t(&language.get(), "db.filters")}</summary>
             <div class="filters">
                 <label>
@@ -257,10 +263,11 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         <option value="date">{move || i18n::t(&language.get(), "db.sort_date")}</option>
                         <option value="white">{move || i18n::t(&language.get(), "common.white")}</option>
                         <option value="black">{move || i18n::t(&language.get(), "common.black")}</option>
+                        <option value="shortest">{move||i18n::t(&language.get(),"bulk.shortest")}</option>
                         <option value="length">{move || i18n::t(&language.get(), "db.sort_longest")}</option>
                     </select>
                 </label>
-                <button on:click=move |_| reload()>
+                {super::bulk::filters(ctx)}<button on:click=move |_| reload()>
                     {move || i18n::t(&language.get(), "db.apply_filters")}
                 </button>
             </div>
@@ -309,7 +316,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "db.find_position")}
                 </button>
                 <button on:click=move |_| {
-                    position_fen.set(String::new());
+                    browse.extra.set(Default::default());position_fen.set(String::new());
                     event_filter.set(None);
                     query.set(String::new());
                     filter_date_from.set(String::new());
@@ -325,6 +332,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 </button>
             </div>
             </details>
+            {super::bulk::toolbar(ctx)}
             <div class="table lib-table">
                 <div class="row head">
                     <span>{move || i18n::t(&language.get(), "db.date")}</span>
@@ -342,18 +350,24 @@ pub fn database(ctx: AppState) -> impl IntoView {
                             let clicked = g.clone();
                             let id = g.id;
                             view! {
+                                <div class="lib-record" class:chosen=move||browse.selected.with(|ids|ids.contains(&id))>
+                                <input type="checkbox" class="select-game" data-select-game=id
+ aria-label=move||i18n::tf(&language.get(),"bulk.select",&[("id",id.to_string())])
+ prop:checked=move||browse.selected.with(|ids|ids.contains(&id)) on:click=move|ev|browse.toggle(ctx,id,ev.shift_key())/>
                                 <button class="row game" data-game-id=g.id.to_string()
                                     class:previewed=move || picked.with(|p| p.as_ref().is_some_and(|p| p.id == id))
                                     on:mouseenter={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
                                     on:focus={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
-                                    on:click=move |_| open_game(clicked.clone())>
+                                    on:click=move |ev|{
+ if ev.shift_key()||ev.ctrl_key()||ev.meta_key()||browse.trash.get_untracked(){browse.toggle(ctx,id,ev.shift_key());}else{open_game(clicked.clone());}
+ }>
                                     <span>{short_date(g.date.as_deref())}</span>
                                     <span>{g.white.clone()}</span>
                                     <span>{g.black.clone()}</span>
                                     <span>{g.result.clone()}</span>
                                     <span>{((g.ply_count + 1) / 2).to_string()}</span>
                                     <span>{g.event.clone().filter(|e| e != "?").unwrap_or_default()}</span>
-                                </button>
+                                </button></div>
                             }
                         })
                         .collect_view()
@@ -361,7 +375,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </div>
             {move || {
                 let shown = games.with(Vec::len) as i64;
-                (shown > 0 && shown < total.get()).then(|| view! {
+                (shown > 0 && shown < total.get()&&total.get()<=200&&browse.offset.get()==0).then(|| view! {
                     <div class="row-btns lib-more">
                         <button on:click=move |_| load_more_games()>
                             {move || i18n::t(&language.get(), "db.more")}
