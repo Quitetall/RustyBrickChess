@@ -60,7 +60,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
     let table = NodeRef::<leptos::html::Div>::new();
     let mode = RwSignal::new("games");
     let peek = RwSignal::new(false);
-    let browse = ctx.library.browse;
+    let browse = ctx.library.browse();
     let import_tools = NodeRef::<leptos::html::Dialog>::new();
     let show_import = move || {
         if let Some(dialog) = import_tools.get_untracked() {
@@ -272,7 +272,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         <option value="length">{move || i18n::t(&language.get(), "db.sort_longest")}</option>
                     </select>
                 </label>
-                {super::bulk::filters(ctx)}<button on:click=move |_| reload()>
+                {super::bulk::filters(ctx).into_any()}<button on:click=move |_| reload()>
                     {move || i18n::t(&language.get(), "db.apply_filters")}
                 </button>
             </div>
@@ -338,7 +338,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </div>
             </details>
             <button class="lib-peek" hidden=move||games.with(Vec::is_empty) aria-expanded=move||peek.get().to_string() on:click=move |_|peek.update(|v| *v = !*v)>{move||i18n::t(&language.get(),if peek.get(){"bulk.hide_preview"}else{"bulk.preview"})}</button>
-            {super::bulk::toolbar(ctx)}
+            {super::bulk::toolbar(ctx).into_any()}
             <div class="table lib-table" node_ref=table>
                 <div class="row head">
                     <span>{move || i18n::t(&language.get(), "db.date")}</span>

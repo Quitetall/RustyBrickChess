@@ -42,6 +42,8 @@ impl Pane {
 }
 
 pub fn analysis(ctx: AppState) -> impl IntoView {
+    // Erase the large pane tuples at their boundaries. Keeping every pane's
+    // handlers inline in one return value can exhaust the WASM stack on mount.
     let tasks = Tasks::new();
     let language = ctx.settings.language;
     // Inline review leaves the recorded board, tree and notes mounted. The
@@ -106,7 +108,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
     });
     view! {
         <section class="analysis" hidden=in_review data-layout=move || if is_detailed(ctx) { "advanced-board" } else { "board" } data-analysis-mode=move || if is_detailed(ctx) { "detailed" } else { "simple" }>
-            {super::layouts::advanced(board::column(ctx,preview,panel_score),view!{
+            {super::layouts::advanced(board::column(ctx,preview,panel_score).into_any(),view!{
                 {mode_bar(ctx,move ||Some(is_detailed(ctx)),move |detailed|{
                     coach_open.set(false);
                     select_mode(detailed);
@@ -139,7 +141,7 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                         <code>{doc.fen}</code>
                     </details>}
                 })}
-                {simple(ctx,preview)}
+                {simple(ctx,preview).into_any()}
                 <div class="simple-switch" hidden=move ||is_detailed(ctx)>
                     <button aria-pressed=move ||(!simple_explorer.get()).to_string() on:click=move |_|simple_explorer.set(false)>{move ||i18n::t(&language.get(),"board.moves")}</button>
                     <button aria-pressed=move ||simple_explorer.get().to_string() on:click=move |_|simple_explorer.set(true)>{move ||i18n::t(&language.get(),"openings.explorer")}</button>
@@ -147,16 +149,16 @@ pub fn analysis(ctx: AppState) -> impl IntoView {
                 <div class="detailed-analysis" hidden=move || !is_detailed(ctx) && !simple_explorer.get()>
                     {tabs(ctx, shown)}
                     {pane(shown, Pane::Engine, view!{
- {workstation::workspace(ctx,preview,tasks,shown,Signal::derive(in_review),panel_score)}
- {engine::engine(ctx,preview,tasks)}
+ {workstation::workspace(ctx,preview,tasks,shown,Signal::derive(in_review),panel_score).into_any()}
+ {engine::engine(ctx,preview,tasks).into_any()}
  })}
                     <div class="an-pane" data-pane="explorer" hidden=move ||if is_detailed(ctx){shown.get()!=Pane::Explorer}else{!simple_explorer.get()}>
-                        {explorer::explorer(ctx,tasks,shown,simple_explorer)}
+                        {explorer::explorer(ctx,tasks,shown,simple_explorer).into_any()}
                     </div>
-                    {pane(shown, Pane::Tools, tools::tools(ctx))}
-                    {pane(shown, Pane::Notes, notes::notes(ctx))}
+                    {pane(shown, Pane::Tools, tools::tools(ctx).into_any())}
+                    {pane(shown, Pane::Notes, notes::notes(ctx).into_any())}
                 </div>
-            },dock::dock(ctx))}
+            },dock::dock(ctx).into_any())}
         </section>
         {move || {
             let (key,id)=reviewing.get()?;

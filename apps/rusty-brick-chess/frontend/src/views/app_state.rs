@@ -641,7 +641,8 @@ impl DockState {
 /// and Home's recent games.
 #[derive(Clone, Copy)]
 pub struct LibraryState {
-    pub browse: super::bulk::Browse,
+    // Keep the Library-only handles out of every copied WASM event closure.
+    browse: StoredValue<super::bulk::Browse>,
     pub home_recent: RwSignal<Vec<Game>>,
     pub games: RwSignal<Vec<Game>>,
     pub total: RwSignal<i64>,
@@ -685,9 +686,12 @@ pub struct LibraryState {
 }
 
 impl LibraryState {
+    pub(crate) fn browse(self) -> super::bulk::Browse {
+        self.browse.get_value()
+    }
     fn new() -> Self {
         Self {
-            browse: super::bulk::Browse::new(),
+            browse: StoredValue::new(super::bulk::Browse::new()),
             home_recent: RwSignal::new(Vec::<api::Game>::new()),
             games: RwSignal::new(Vec::<api::Game>::new()),
             total: RwSignal::new(0i64),

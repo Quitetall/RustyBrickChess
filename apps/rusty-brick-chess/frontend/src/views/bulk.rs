@@ -282,7 +282,7 @@ impl Browse {
 }
 
 pub(super) fn filters(ctx: AppState) -> impl IntoView {
-    let extra = ctx.library.browse.extra;
+    let extra = ctx.library.browse().extra;
     let tr = move |key: &'static str| i18n::t(&ctx.settings.language.get(), key);
     view! {
     <div class="bulk-filters">
@@ -302,7 +302,7 @@ pub(super) fn filters(ctx: AppState) -> impl IntoView {
 pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     use api::BulkAction::*;
     let l = ctx.library;
-    let b = l.browse;
+    let b = l.browse();
     let lang = ctx.settings.language;
     let tr = move |key: &'static str| i18n::t(&lang.get(), key);
     let selected = b.selected;
@@ -395,7 +395,7 @@ type Searches = std::collections::BTreeMap<String, (api::Filters, bool)>;
 
 fn saved(ctx: AppState) -> impl IntoView {
     let l = ctx.library;
-    let b = l.browse;
+    let b = l.browse();
     let lang = ctx.settings.language;
     let tr = move |key: &'static str| i18n::t(&lang.get(), key);
     let name = RwSignal::new(String::new());

@@ -44,7 +44,7 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
     move || {
         home_refresh.update(|epoch| *epoch += 1);
         let ticket = library_load.ticket();
-        let browse = s.library.browse;
+        let browse = s.library.browse();
         let filters = api::Filters {
             extra: browse.extra.get_untracked(),
             position: None,
@@ -107,7 +107,7 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
 
 pub(crate) fn load_more_games(s: AppState) -> impl Fn() + Copy + 'static {
     move || {
-        let browse = s.library.browse;
+        let browse = s.library.browse();
         let offset = browse.offset.get_untracked() + s.library.games.with_untracked(Vec::len);
         browse.list(s, s.library.listed.get_value(), offset, true);
     }
@@ -151,7 +151,7 @@ fn forget_old_database(s: AppState, name: &str) {
         .workspaces
         .update(|list| list.iter_mut().for_each(Workspace::forget_game));
     s.library.library_page.cancel();
-    s.library.browse.clear();
+    s.library.browse().clear();
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
@@ -355,7 +355,7 @@ pub(crate) fn find_position(s: AppState) {
         ..Default::default()
     };
     s.library
-        .browse
+        .browse()
         .position(s, filters, s.library.partial_search.get_untracked());
 }
 
