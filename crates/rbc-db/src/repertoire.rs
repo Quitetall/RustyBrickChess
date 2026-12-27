@@ -383,43 +383,63 @@ impl Db {
     }
 
     pub fn edit_repertoire(&self, id: i64, edit: Edit) -> Result<Book> {
-        self.write(|tx| {
-            let mut book=read_book(tx,id)?;
-            anyhow::ensure!(
-                book.revision==edit.revision,
-                Refusal::Invalid("Repertoire changed. Reopen the tree before editing.".into())
-            );
-            let k=edit.position;
-            let source=book.nodes.get_mut(&k).ok_or_else(||Refusal::Invalid("unknown position".into()))?;
-            match edit.action{
-                Action::Note(note)=>{
-                    anyhow::ensure!(note.len()<=16384,Refusal::Invalid("note too long".into()));
-                    source.note=note;
-                }
-                Action::Play(uci)=>{
-                    let (pos,mode)=decode(&k)?;
-                    let mv=legal(&pos,&uci)?;
-                    let color=rep_color(tx,id)?;
-                    let mut builder=Builder{book:&mut book,cards:vec![],color:&color};
-                    builder.link(&pos,mv,mode,split(&k).0)?;
-                    store_cards(tx,id,builder.cards)?;
-                }
-                action=>{
-                    let remove=matches!(action,Action::Remove(_));
-                    let (Action::Promote(uci) | Action::Remove(uci)) = action else { unreachable!() };
-                    let index=source.moves.iter().position(|m|m.uci==uci).ok_or_else(||Refusal::Invalid("unknown move".into()))?;
-                    let branch=source.moves.remove(index);
-                    if remove{
-                        tx.execute(
-                            "DELETE FROM repertoire_cards WHERE repertoire_id=?1 AND fen=?2 AND uci=?3",
-                            params![id,k,uci],
-                        )?;
-                        prune_book(tx,id,&mut book)?;
-                    }else{source.moves.insert(0,branch);}
-                }
-            }
-            save_book(tx,id,&mut book)?;
-            Ok(book)
-        })
+        self.write(|tx| apply_edit(tx, id, edit))
     }
+}
+
+fn apply_edit(tx: &Connection, id: i64, edit: Edit) -> Result<Book> {
+    let mut book = read_book(tx, id)?;
+    anyhow::ensure!(
+        book.revision == edit.revision,
+        Refusal::Invalid("Repertoire changed. Reopen the tree before editing.".into())
+    );
+    let k = edit.position;
+    let source = book
+        .nodes
+        .get_mut(&k)
+        .ok_or_else(|| Refusal::Invalid("unknown position".into()))?;
+    match edit.action {
+        Action::Note(note) => {
+            anyhow::ensure!(
+                note.len() <= 16384,
+                Refusal::Invalid("note too long".into())
+            );
+            source.note = note;
+        }
+        Action::Play(uci) => {
+            let (pos, mode) = decode(&k)?;
+            let mv = legal(&pos, &uci)?;
+            let color = rep_color(tx, id)?;
+            let mut builder = Builder {
+                book: &mut book,
+                cards: vec![],
+                color: &color,
+            };
+            builder.link(&pos, mv, mode, split(&k).0)?;
+            store_cards(tx, id, builder.cards)?;
+        }
+        action => {
+            let remove = matches!(action, Action::Remove(_));
+            let (Action::Promote(uci) | Action::Remove(uci)) = action else {
+                unreachable!()
+            };
+            let index = source
+                .moves
+                .iter()
+                .position(|m| m.uci == uci)
+                .ok_or_else(|| Refusal::Invalid("unknown move".into()))?;
+            let branch = source.moves.remove(index);
+            if remove {
+                tx.execute(
+                    "DELETE FROM repertoire_cards WHERE repertoire_id=?1 AND fen=?2 AND uci=?3",
+                    params![id, k, uci],
+                )?;
+                prune_book(tx, id, &mut book)?;
+            } else {
+                source.moves.insert(0, branch);
+            }
+        }
+    }
+    save_book(tx, id, &mut book)?;
+    Ok(book)
 }

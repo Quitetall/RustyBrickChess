@@ -70,7 +70,9 @@ struct Editor {
 
 impl Editor {
     fn go(self, path: Path) {
-        let key = &path.last().unwrap().0;
+        let Some((key, _)) = path.last() else {
+            return;
+        };
         self.note
             .set(self.data.with_untracked(|(b, _)| b.nodes[key].note.clone()));
         self.confirm.set(String::new());
@@ -85,9 +87,9 @@ impl Editor {
         let ctx = self.ctx.get_value();
         let epoch = ctx.settings.database_epoch.get_untracked();
         let mut path = self.path.get_untracked();
-        let edit = action.map(|action| Edit {
+        let edit = action.zip(path.last()).map(|(action, (key, _))| Edit {
             revision: self.data.with_untracked(|(b, _)| b.revision),
-            position: path.last().unwrap().0.clone(),
+            position: key.clone(),
             action,
         });
         let played = match edit.as_ref().map(|e| &e.action) {
@@ -106,21 +108,19 @@ impl Editor {
             match result {
                 Ok(book) => {
                     let index = Index::build(&book, &self.color.get_value());
-                    if let Some(uci) = played {
-                        if let Some(m) = book.nodes[&path.last().unwrap().0]
-                            .moves
-                            .iter()
-                            .find(|m| m.uci == uci)
-                        {
+                    if let Some((uci, (key, _))) = played.zip(path.last()) {
+                        if let Some(m) = book.nodes[key].moves.iter().find(|m| m.uci == uci) {
                             path.push((m.target.clone(), m.san.clone()));
                         }
-                    } else if path.windows(2).any(|w| {
-                        !book
-                            .nodes
-                            .get(&w[0].0)
-                            .is_some_and(|node| node.moves.iter().any(|m| m.target == w[1].0))
-                    }) {
-                        path = index.path(&path.last().unwrap().0);
+                    } else if let Some((key, _)) = path.last()
+                        && path.windows(2).any(|w| {
+                            !book
+                                .nodes
+                                .get(&w[0].0)
+                                .is_some_and(|node| node.moves.iter().any(|m| m.target == w[1].0))
+                        })
+                    {
+                        path = index.path(key);
                     } else if path.is_empty() {
                         path = index.path(&book.roots[0]);
                     }
@@ -142,13 +142,12 @@ impl Editor {
 
     fn play(self, uci: String) {
         let mut path = self.path.get_untracked();
-        let found = self.data.with_untracked(|(b, _)| {
-            b.nodes[&path.last().unwrap().0]
-                .moves
-                .iter()
-                .find(|m| m.uci == uci)
-                .cloned()
-        });
+        let Some((key, _)) = path.last() else {
+            return;
+        };
+        let found = self
+            .data
+            .with_untracked(|(b, _)| b.nodes[key].moves.iter().find(|m| m.uci == uci).cloned());
         if let Some(m) = found {
             path.push((m.target, m.san));
             self.go(path);
@@ -219,6 +218,7 @@ pub(super) fn editor(
     });
     let flipped = RwSignal::new(color == "black");
     let limit = RwSignal::new(100usize);
+    let gaps_open = RwSignal::new(false);
     let content = move || {
         let path = ed.path.get();
         let (key, _) = path.last()?;
@@ -289,7 +289,7 @@ pub(super) fn editor(
                     </div>}
                 })}
                 <fieldset disabled=locked>
-                    <details class="tree-gaps"><summary>{t("tree.gaps")}" · "{index.gaps.len()}</summary>
+                    <details class="tree-gaps" prop:open=move ||gaps_open.get() on:toggle=move |ev|gaps_open.set(event_target::<web_sys::HtmlDetailsElement>(&ev).open())><summary>{t("tree.gaps")}" · "{index.gaps.len()}</summary>
                         {index.gaps.iter().take(limit.get()).map(jump).collect_view()}
                         {(index.gaps.len()>limit.get()).then(||view!{<button on:click=move |_|limit.update(|n|*n+=100)>{t("tree.more")}</button>})}
                     </details>
@@ -308,13 +308,104 @@ pub(super) fn editor(
             <aside class="panel">
                 <div class="panel-head">
                     <button disabled=locked on:click=move |_|selected.set(None)>{move ||t("openings.repertoires")}</button>
-                    <button on:click=move |_|flipped.update(|v|*v=!*v)>{move ||t("tree.flip")}</button>
+                    <button on:click=move |_|flipped.update(|v|*v = !*v)>{move ||t("tree.flip")}</button>
                     <button disabled=locked on:click=move |_|{ctx.openings.rep_feedback.set(String::new());train.run(id);} >{move ||t("openings.train")}</button>
                 </div>
                 <h2>{name}</h2>
                 <span class="muted" role="status">{move ||ed.error.get()}{move ||ctx.openings.rep_feedback.get()}</span>
+                <fieldset disabled=locked>{outline_view(ed,lang)}</fieldset>
                 {content}
             </aside>
         </div>
+    }.into_any()
+}
+
+// Expand each position once. A second arrival is a clickable link, including
+// when a knight shuffle returns to the root. Store parents, not entire paths.
+#[derive(Clone)]
+struct Row {
+    parent: Option<usize>,
+    depth: usize,
+    key: String,
+    san: String,
+    shared: bool,
+}
+
+fn outline(book: &Book, limit: usize) -> Vec<Row> {
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut pending = book
+        .roots
+        .iter()
+        .rev()
+        .map(|k| (k, None, 0, String::new()))
+        .collect::<Vec<_>>();
+    while let Some((key, parent, depth, san)) = pending.pop() {
+        let shared = !seen.insert(key);
+        let i = rows.len();
+        rows.push(Row {
+            parent,
+            depth,
+            key: key.clone(),
+            san,
+            shared,
+        });
+        if rows.len() >= limit {
+            break;
+        }
+        if !shared {
+            for m in book.nodes[key].moves.iter().rev() {
+                pending.push((&m.target, Some(i), depth + 1, m.san.clone()));
+            }
+        }
+    }
+    rows
+}
+
+fn outline_view(ed: Editor, lang: RwSignal<String>) -> impl IntoView {
+    let limit = RwSignal::new(100usize);
+    let opened = RwSignal::new(false);
+    let t = move |k: &str| i18n::t(&lang.get(), k);
+    view!{
+        <details class="tree-outline" on:toggle=move |ev|opened.set(event_target::<web_sys::HtmlDetailsElement>(&ev).open())>
+            <summary>{move ||t("tree.all")}</summary>
+            {move ||opened.get().then(||{
+                let count=limit.get();
+                let mut rows=ed.data.with(|(b,_)|outline(b,count+1));
+                let more=rows.len()>count;
+                rows.truncate(count);
+                let data=StoredValue::new(rows);
+                let current=ed.path.with(|p|p.last().map(|(k,_)|k.clone()));
+                view!{
+                    <div class="tree-scroll">
+                        {data.with_value(|rows|rows.iter().enumerate().map(|(i,row)|{
+                            let text=if row.parent.is_none(){t("tree.start").to_string()}else{row.san.clone()};
+                            let jump=move |_|{
+                                let path=data.with_value(|rows|{
+                                    let mut cursor=Some(i);
+                                    let mut path=Vec::new();
+                                    while let Some(n)=cursor{
+                                        let r=&rows[n];
+                                        path.push((r.key.clone(),r.san.clone()));
+                                        cursor=r.parent;
+                                    }
+                                    path.reverse();
+                                    path
+                                });
+                                ed.go(path);
+                            };
+                            view!{
+                                <button style:padding-left=format!("{}px",10+row.depth.min(14)*12)
+                                    aria-current=(current.as_ref()==Some(&row.key)).to_string()
+                                    on:click=jump>
+                                    {if row.parent.is_some(){"└  "}else{""}}{text}{row.shared.then_some("  ↗")}
+                                </button>
+                            }
+                        }).collect_view())}
+                        {more.then(||view!{<button on:click=move |_|limit.update(|n|*n+=100)>{t("tree.more")}</button>})}
+                    </div>
+                }
+            })}
+        </details>
     }.into_any()
 }

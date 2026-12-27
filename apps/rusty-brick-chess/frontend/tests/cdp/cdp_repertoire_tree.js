@@ -35,9 +35,12 @@ withBrowser(async ({evaluate, click, press, view, open, setField, clickSquare, s
   await press(".book-editor button", "Save note");
   await waitFor(() => evaluate('!document.querySelector(".book-editor fieldset").disabled'), "save pending");
   await back();
-  await step("g2g3");
-  await step("d7d5");
-  await step("g1f3");
+  await click(".tree-outline summary");
+  await see(".tree-scroll button");
+  await press(".tree-scroll button", "└  Nf3  ↗");
+  await waitFor(() => evaluate('document.querySelector(".tree-trail [aria-current=true]")?.textContent==="Nf3"'), "tree jump lost move order");
+  await screenshot("tree-overview");
+  await click(".tree-outline summary");
   await waitFor(() => evaluate('document.querySelector(".book-editor textarea")?.value.startsWith("Challenge")'), "note not shared");
   await click(".tree-shared summary");
   await screenshot("shared-position");

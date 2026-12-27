@@ -2167,8 +2167,8 @@ kbd {
 /* The repertoire uses the same board allocation as Explorer. */
 .book-editor {
   display:grid;grid-template-columns:minmax(0,1fr) clamp(365px,32vw,520px);
-  max-width:calc(100dvh + 460px);margin:auto;gap:clamp(14px,2vw,32px);
-  --board-reserve:112px;align-items:start
+  max-width:calc(100dvh - 80px + clamp(365px,32vw,520px));margin:auto;gap:clamp(14px,2vw,32px);
+  --board-reserve:112px;--board-max:100%;align-items:start
 }
 .book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(280px,100dvh - 112px))!important;margin-inline:auto 0!important}
 .book-editor .panel {min-width:0;max-height:calc(100dvh - 100px);overflow:auto;gap:.85rem;overflow-wrap:anywhere}
@@ -2181,13 +2181,13 @@ kbd {
 .tree-trail,.tree-line {display:flex;gap:.32rem;align-items:center;flex-wrap:wrap}
 .tree-trail {max-height:9rem;overflow:auto;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
 .tree-trail button,.tree-line button {padding:.48rem .62rem}
-.tree-trail [aria-current=true],.opening-inspector .tree-open {background:var(--accent);color:var(--bg)}
+.tree-trail [aria-current=true],.opening-inspector .tree-open {background:var(--act);color:var(--act-ink);border-color:transparent}
 .tree-lines {display:grid;gap:.45rem}
 .tree-step {flex:1;text-align:left;display:flex;gap:.7rem;align-items:center}
 .tree-step strong {font-size:1.02rem}
 .tree-confirm {flex-basis:100%;padding:.65rem;background:var(--surface)}
 .tree-confirm button {margin:.5rem .3rem 0}
-.tree-shared {color:var(--accent)}
+.tree-shared {color:var(--live)}
 .tree-jump {display:block;width:100%;text-align:left;margin:.3rem 0;white-space:normal;overflow-wrap:anywhere}
 .opening-inspector .rep-row .rep-name {flex-basis:100%}
 @media (max-width:850px) {
@@ -2195,3 +2195,7 @@ kbd {
   .book-editor .panel {max-height:none;overflow:visible}
   .book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,58dvh)!important;margin-inline:auto!important}
 }
+.tree-scroll {max-height:27dvh;overflow:auto;background:var(--sunk);border-radius:var(--radius-s)}
+.tree-scroll button {display:block;width:100%;border:0;text-align:left;padding:.42rem;background:transparent}
+.tree-scroll button:hover {background:var(--raised)}
+.tree-scroll [aria-current=true] {color:var(--live);font-weight:700;background:var(--raised)}

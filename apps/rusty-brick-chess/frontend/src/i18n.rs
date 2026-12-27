@@ -2036,6 +2036,7 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("editor.use_position", "Use position", "Usar posición"),
     ("openings.explore", "Explore", "Explorar"),
     ("tree.more", "Show more", "Mostrar más"),
+    ("tree.all", "Repertoire tree", "Árbol del repertorio"),
     ("tree.open", "Edit tree", "Editar árbol"),
     ("tree.start", "Start", "Inicio"),
     ("tree.main", "Main", "Principal"),
