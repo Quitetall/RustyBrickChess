@@ -57,6 +57,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
     // The game under the pointer (or focus): its last position and what to do
     // with it. The first game until you point at another.
     let picked = RwSignal::new(None::<api::Game>);
+    let table = NodeRef::<leptos::html::Div>::new();
     let mode = RwSignal::new("games");
     let browse = ctx.library.browse;
     let import_tools = NodeRef::<leptos::html::Dialog>::new();
@@ -80,6 +81,9 @@ pub fn database(ctx: AppState) -> impl IntoView {
     };
     Effect::new(move |_| {
         let first = games.with(|g| g.first().cloned());
+        if let Some(el) = table.get_untracked() {
+            el.set_scroll_top(0);
+        }
         let gone = picked.with_untracked(|p| {
             p.as_ref()
                 .is_none_or(|p| games.with_untracked(|g| !g.iter().any(|x| x.id == p.id)))
@@ -316,7 +320,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                     {move || i18n::t(&language.get(), "db.find_position")}
                 </button>
                 <button on:click=move |_| {
-                    browse.extra.set(Default::default());position_fen.set(String::new());
+                    browse.extra.set(Default::default());partial_search.set(false);active_collection.set(None);position_fen.set(String::new());
                     event_filter.set(None);
                     query.set(String::new());
                     filter_date_from.set(String::new());
@@ -333,7 +337,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </div>
             </details>
             {super::bulk::toolbar(ctx)}
-            <div class="table lib-table">
+            <div class="table lib-table" node_ref=table>
                 <div class="row head">
                     <span>{move || i18n::t(&language.get(), "db.date")}</span>
                     <span>{move || i18n::t(&language.get(), "common.white")}</span>
@@ -389,8 +393,8 @@ pub fn database(ctx: AppState) -> impl IntoView {
             }}
             {move || games.with(Vec::is_empty).then(|| view! {
                 <div class="lib-empty">
-                    <p>{move || i18n::t(&language.get(), "db.empty")}</p>
-                    <button type="button" class="btn primary sm" on:click=move |_| {
+                    <p>{move || i18n::t(&language.get(), if browse.trash.get(){"bulk.empty"}else{"db.empty"})}</p>
+                    <button type="button" class="btn primary sm" hidden=move||browse.trash.get() on:click=move |_| {
                         show_import();
                     }>{move || i18n::t(&language.get(), "db.import_games")}</button>
                 </div>

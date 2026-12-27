@@ -1652,8 +1652,8 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("db.manage", "Manage collection…", "Gestionar colección…"),
     (
         "db.delete_game",
-        "Delete this game?",
-        "¿Eliminar esta partida?",
+        "Move this game to Trash?",
+        "¿Mover esta partida a la papelera?",
     ),
     (
         "db.delete_collection",
@@ -2987,6 +2987,34 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "bulk.select",
         "Select game {id}",
         "Seleccionar partida {id}",
+    ),
+    ("bulk.saved", "Saved searches", "Búsquedas guardadas"),
+    (
+        "bulk.save",
+        "Save current results as a search",
+        "Guardar la búsqueda actual",
+    ),
+    ("bulk.name", "Search name", "Nombre de búsqueda"),
+    (
+        "bulk.exists",
+        "Choose a new search name.",
+        "Elige otro nombre.",
+    ),
+    (
+        "bulk.forget",
+        "Remove saved search",
+        "Eliminar búsqueda guardada",
+    ),
+    (
+        "bulk.storage",
+        "Unable to save in local storage.",
+        "No se pudo guardar localmente.",
+    ),
+    ("bulk.empty", "Trash is empty.", "La papelera está vacía."),
+    (
+        "bulk.trash_hint",
+        "Select games to restore them with their notes, evaluations and remaining collections.",
+        "Selecciona partidas para restaurarlas con notas, evaluaciones y colecciones existentes.",
     ),
     ("db.more", "Show more games", "Mostrar más partidas"),
     (

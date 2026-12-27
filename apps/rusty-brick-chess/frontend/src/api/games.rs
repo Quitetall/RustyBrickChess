@@ -173,7 +173,7 @@ pub async fn evals(id: i64, depth: Option<u32>) -> Result<Vec<EvalRow>, String> 
         .await
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Filters {
     pub extra: Extra,
     pub position: Option<(String, String)>,
@@ -190,7 +190,7 @@ pub struct Filters {
     pub sort: String,
 }
 
-#[derive(Clone, Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Extra {
     pub white: String,
     pub black: String,

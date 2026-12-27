@@ -2145,3 +2145,10 @@ kbd {
 .bulk-filters input:not([type=checkbox]),.bulk-filters select {width:100%}
 .bulk-filters .checkline {display:flex;align-items:center;gap:.4rem;flex-direction:row}
 .lib-tags {color:var(--live);overflow-wrap:anywhere}
+.saved-search summary {cursor:pointer;color:var(--ink);font-size:.86rem}
+.saved-search[open] {flex:1 0 100%}
+.saved-content {padding:.55rem 0;display:grid;gap:.35rem}
+.saved-row {display:flex;gap:.35rem}
+.saved-row .saved-open,.saved-row .search-name {flex:1;overflow-wrap:anywhere;text-align:left}
+.trash-note {color:var(--muted);font-size:.85rem}
+.library .lib-empty [hidden] {display:none}

@@ -97,5 +97,16 @@ withBrowser(async ({evaluate,click,clickText,open,view,setField,command,screensh
   await waitFor(async()=> (await rows()).length===2,"position results beyond 500");
   assert.equal((await rows())[1],seed[0]);
   await screenshot("end");
+  await click(".saved-search summary");
+  await setField(".search-name","King pawn");
+  await click(".save-search");
+  await waitFor(async()=>await text(".saved-open")==="King pawn","saved search not listed");
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!!document.querySelector(".saved-open")'),"search missing after reload");
+  await click(".saved-search summary");
+  await click(".saved-open");
+  await waitFor(async()=> (await rows())[0]===seed[501],"wrong saved position");
+  await click(".saved-remove");
+  await waitFor(()=>evaluate('!document.querySelector(".saved-open")'),"search removal failed");
   console.log("RBC_LIBRARY_BULK_PASS");
 }).catch(error=>{console.error(error);process.exitCode=1});

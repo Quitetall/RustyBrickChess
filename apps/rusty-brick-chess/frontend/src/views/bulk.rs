@@ -13,7 +13,7 @@ pub struct Browse {
     pub trash: RwSignal<bool>,
     pub partial: RwSignal<bool>,
     pub selected: RwSignal<BTreeSet<i64>>,
-    file: StoredValue<String>,
+    file: RwSignal<String>,
     anchor: StoredValue<Option<i64>>,
     pub loading: RwSignal<bool>,
     pub busy: RwSignal<bool>,
@@ -28,7 +28,7 @@ impl Browse {
             trash: RwSignal::new(false),
             partial: RwSignal::new(false),
             selected: RwSignal::new(BTreeSet::new()),
-            file: StoredValue::new(String::new()),
+            file: RwSignal::new(String::new()),
             anchor: StoredValue::new(None),
             loading: RwSignal::new(false),
             busy: RwSignal::new(false),
@@ -45,7 +45,7 @@ impl Browse {
         self.trash.set(false);
         self.partial.set(false);
         self.deselect();
-        self.file.set_value(String::new());
+        self.file.set(String::new());
         self.message.set(String::new());
         self.busy.set(false);
         self.loading.set(false);
@@ -80,14 +80,30 @@ impl Browse {
             self.loading.set(false);
             match result {
                 Ok((page, file)) => {
-                    let same = self.file.with_value(|f| *f == file)
+                    let same = self.file.with_untracked(|f| *f == file)
                         && l.listed.with_value(|old| *old == filters)
                         && partial == self.partial.get_untracked();
+                    if offset > 0 && self.file.with_untracked(|s| !s.is_empty() && *s != file) {
+                        self.clear();
+                        l.games.set(vec![]);
+                        l.total.set(0);
+                        self.message.set(
+                            i18n::t(
+                                &ctx.settings.language.get_untracked(),
+                                "api.database_switched",
+                            )
+                            .to_owned(),
+                        );
+                        return;
+                    }
                     if !same {
                         self.deselect();
                         self.message.set(String::new());
                     }
-                    self.file.set_value(file);
+                    if self.file.get_untracked() != file {
+                        self.file.set(file);
+                    }
+                    self.anchor.set_value(None);
                     self.trash.set(filters.trash);
                     self.partial.set(partial);
                     if filters.position.is_some() {
@@ -179,7 +195,7 @@ impl Browse {
         if ids.is_empty() {
             return;
         }
-        let file = self.file.get_value();
+        let file = self.file.get_untracked();
         let lang = ctx.settings.language.get_untracked();
         let question = match action {
             Trash => Some("bulk.confirm"),
@@ -197,6 +213,7 @@ impl Browse {
         }
         let epoch = ctx.settings.database_epoch.get_untracked();
         let filters = ctx.library.listed.get_value();
+        let filters_are_trash = filters.trash;
         let partial = self.partial.get_untracked();
         self.busy.set(true);
         self.message.set(String::new());
@@ -215,7 +232,7 @@ impl Browse {
                         if !receipt.removed.is_empty() {
                             handlers::forget_removed(ctx, &receipt.removed);
                         }
-                        if self.file.get_value() == file
+                        if self.file.get_untracked() == file
                             && ctx.library.listed.get_value() == filters
                         {
                             self.deselect();
@@ -229,7 +246,7 @@ impl Browse {
                         {
                             ctx.library.collections.set(list);
                         }
-                        if !receipt.removed.is_empty() || self.trash.get_untracked() {
+                        if !receipt.removed.is_empty() || filters_are_trash {
                             if let Ok(list) = api::players().await
                                 && ctx.settings.database_epoch.get_untracked() == epoch
                             {
@@ -329,16 +346,18 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     <button type="button" class="bulk-trash" aria-pressed=move||b.trash.get().to_string() disabled=locked on:click=move |_|{
     if b.trash.get_untracked(){handlers::reload(ctx)()}else{b.list(ctx,api::Filters{trash:true,..Default::default()},0,false)}
     }>{move||tr(if b.trash.get(){"bulk.return"}else{"bulk.trash"})}</button>
+    {saved(ctx)}
     {move||(!b.partial.get()&&l.total.get()>api::PAGE as i64).then(||view!{
     <div class="page-jump">
     <button class="page-prev" disabled=move||locked()||page()==0 on:click=move |_|b.page(ctx,page().saturating_sub(1)) aria-label=move||tr("bulk.prev")>"‹"</button>
-    <input type="number" min="1" max=move||{last()+1} aria-label=move||tr("bulk.jump") prop:value=move||(page()+1).to_string()
+    <input type="number" min="1" disabled=locked max=move||{last()+1} aria-label=move||tr("bulk.jump") prop:value=move||(page()+1).to_string()
     on:change=move|ev|{if let Ok(n)=event_target_value(&ev).parse::<usize>(){b.page(ctx,n.saturating_sub(1))}} />
     <span>"/ "{move||last()+1}</span>
     <button class="page-next" disabled=move||{locked()||page()>=last()} on:click=move |_|b.page(ctx,page()+1) aria-label=move||tr("bulk.next")>"›"</button>
     </div>
     })}
     </div>
+    <div hidden=move||!b.trash.get() class="trash-note">{move||tr("bulk.trash_hint")}</div>
     <div class="bulk-actions" hidden=move||count()==0>
     <strong>{move||i18n::tf(&lang.get(),"bulk.selected",&[("n",count().to_string())])}</strong>
     <button class="bulk-clear" disabled=locked on:click=move |_|b.deselect()>{move||tr("bulk.clear")}</button>
@@ -358,5 +377,91 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     <small class="muted" hidden=move||{!b.partial.get()||l.total.get()<500}>{move||tr("bulk.partial")}</small>
     <div role="status" class="bulk-message">{move||b.message.get()}</div>
     </div>
+    }
+}
+
+type Searches = std::collections::BTreeMap<String, (api::Filters, bool)>;
+
+fn saved(ctx: AppState) -> impl IntoView {
+    let l = ctx.library;
+    let b = l.browse;
+    let lang = ctx.settings.language;
+    let tr = move |key: &'static str| i18n::t(&lang.get(), key);
+    let name = RwSignal::new(String::new());
+    let entries = RwSignal::new(Searches::new());
+    let key = move || format!("rbc.library.searches.{}", b.file.get_untracked());
+    Effect::new(move |_| {
+        b.file.track();
+        name.set(String::new());
+        entries.set(crate::store::get_json(&key()).unwrap_or_default());
+    });
+    let write = move |next: Searches| {
+        crate::store::set_json(&key(), &next);
+        if crate::store::get_json::<Searches>(&key()).as_ref() == Some(&next) {
+            entries.set(next);
+            name.set(String::new());
+            b.message.set(String::new());
+        } else {
+            b.message.set(tr("bulk.storage").into());
+        }
+    };
+    let save = move |_| {
+        let label = name.get_untracked().trim().to_string();
+        let mut next = entries.get_untracked();
+        if label.is_empty() || next.contains_key(&label) {
+            b.message.set(tr("bulk.exists").into());
+            return;
+        }
+        next.insert(label, (l.listed.get_value(), b.partial.get_untracked()));
+        write(next);
+    };
+    let load = move |filters: api::Filters, partial: bool| {
+        l.query.set(filters.player.clone());
+        l.event_filter.set(filters.event.clone());
+        l.active_collection.set(filters.collection);
+        l.filter_date_from.set(filters.date_from.clone());
+        l.filter_date_to.set(filters.date_to.clone());
+        l.filter_result.set(filters.result.clone());
+        l.filter_elo_min.set(filters.elo_min.clone());
+        l.filter_elo_max.set(filters.elo_max.clone());
+        l.filter_variant.set(if filters.variant.is_empty() {
+            "any".to_owned()
+        } else {
+            filters.variant.clone()
+        });
+        l.sort_by.set(if filters.sort.is_empty() {
+            "newest".to_owned()
+        } else {
+            filters.sort.clone()
+        });
+        b.extra.set(filters.extra.clone());
+        let (fen, variant) = filters
+            .position
+            .clone()
+            .unwrap_or_else(|| (String::new(), "standard".into()));
+        l.position_fen.set(fen);
+        l.position_variant.set(variant);
+        l.partial_search.set(partial);
+        b.fetch(ctx, filters, 0, false, partial);
+    };
+    view! {
+    <details class="saved-search" hidden=move||b.trash.get()>
+    <summary>{move||tr("bulk.saved")}</summary>
+    <div class="saved-content">
+    {move||entries.get().into_iter().map(|(label,(filters,partial))|{
+    let remove=label.clone();
+    view!{<div class="saved-row">
+    <button class="saved-open" on:click=move |_|load(filters.clone(),partial)>{label}</button>
+    <button class="saved-remove" aria-label=move||tr("bulk.forget") on:click=move |_|{
+    let mut next=entries.get_untracked();next.remove(&remove);write(next);
+    }>"×"</button>
+    </div>}
+    }).collect_view()}
+    <div class="saved-row">
+    <input class="search-name" maxlength="60" placeholder=move||tr("bulk.name") aria-label=move||tr("bulk.name") prop:value=move||name.get() on:input=move|ev|name.set(event_target_value(&ev))/>
+    <button class="save-search" disabled=move||b.loading.get()||b.file.with(String::is_empty)||name.with(|s|s.trim().is_empty()) on:click=save title=move||tr("bulk.save")>{move||tr("common.save")}</button>
+    </div>
+    </div>
+    </details>
     }
 }

@@ -256,3 +256,87 @@ fn apply_selection(tx: &Connection, ids: Vec<i64>, action: Action) -> Result<Rec
     }
     Ok(receipt)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AnnotationInput, GameQuery};
+
+    const GAME: &str =
+        "[White \"Player\"]\n[Black \"Other\"]\n[Result \"*\"]\n\n1. e4 e5 (1... c5) *";
+    fn request(ids: &[i64], action: Action) -> Request {
+        Request {
+            ids: ids.to_vec(),
+            action,
+        }
+    }
+
+    #[test]
+    fn one_missing_row_rolls_back_the_whole_selection() {
+        let db = Db::open_memory().unwrap();
+        let id = db.import_pgn(GAME, None).unwrap()[0];
+        let failed = db.bulk_games(request(&[id, id + 1], Action::Trash));
+        assert!(failed.is_err());
+        assert_eq!(db.count().unwrap(), 1);
+        assert_eq!(
+            db.query(&GameQuery {
+                trash: Some(true),
+                ..Default::default()
+            })
+            .unwrap()
+            .total,
+            0
+        );
+        let failed = db.bulk_games(request(&[id, id + 1], Action::Tag { tag: "Prep".into() }));
+        assert!(failed.is_err());
+        assert_eq!(
+            db.query(&GameQuery {
+                tag: Some("Prep".into()),
+                ..Default::default()
+            })
+            .unwrap()
+            .total,
+            0
+        );
+    }
+
+    #[test]
+    fn merges_only_exact_copies_and_restores_their_positions_and_membership() {
+        let db = Db::open_memory().unwrap();
+        let ids = db
+            .import_pgn(&[GAME, GAME, GAME].join("\n\n"), None)
+            .unwrap();
+        let group = db.create_collection("Prep", None).unwrap();
+        db.add_to_collection(group.id, ids[1]).unwrap();
+        let original = db.export_pgn(ids[1]).unwrap();
+        db.add_annotation(&AnnotationInput {
+            game_id: ids[2],
+            ply: 0,
+            path: None,
+            comment: Some("Keep".into()),
+            nag: None,
+            shapes: None,
+        })
+        .unwrap();
+        assert!(db.bulk_games(request(&ids, Action::Merge)).is_err());
+        assert_eq!(db.count().unwrap(), 3);
+        let merged = db
+            .bulk_games(request(&[ids[1], ids[0]], Action::Merge))
+            .unwrap();
+        assert_eq!(merged.removed, [ids[1]]);
+        let active = GameQuery {
+            collection_id: Some(group.id),
+            ..Default::default()
+        };
+        assert_eq!(db.query(&active).unwrap().games[0].id, ids[0]);
+        db.bulk_games(request(&ids[1..2], Action::Restore)).unwrap();
+        assert_eq!(db.export_pgn(ids[1]).unwrap(), original);
+        assert_eq!(db.query(&active).unwrap().total, 2);
+        assert_eq!(
+            db.search_position(knightlm_core::state::START_FEN)
+                .unwrap()
+                .len(),
+            3
+        );
+    }
+}
