@@ -49,6 +49,13 @@ pub(super) async fn seat_target(
     default: Option<&str>,
     seat: &rbc_ai::protocol::ModelRef,
 ) -> Result<(String, Option<String>), ApiError> {
+    if state.offline.load(std::sync::atomic::Ordering::Acquire)
+        && !rbc_ai::provider::is_test_bot(&seat.provider)
+    {
+        return Err(ApiError::Unavailable(
+            "Offline mode is on. Choose an engine or local test bot.",
+        ));
+    }
     match registered_seat(state, seat).await? {
         Some(target) => Ok(target),
         None => {

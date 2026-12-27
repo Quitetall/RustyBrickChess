@@ -192,6 +192,7 @@ pub struct SettingsState {
     pub spar_profile: RwSignal<String>,
     pub play_profile: RwSignal<String>,
     pub engines: RwSignal<Vec<EngineEntry>>,
+    pub saved_preferences: RwSignal<Option<super::settings::profiles::Preferences>>,
     pub settings_status: RwSignal<String>,
     pub pending_settings: RwSignal<Option<api::Settings>>,
     pub saving_settings: RwSignal<bool>,
@@ -250,6 +251,7 @@ impl SettingsState {
             spar_profile: RwSignal::new(String::new()),
             play_profile: RwSignal::new(String::new()),
             engines: RwSignal::new(Vec::<api::EngineEntry>::new()),
+            saved_preferences: RwSignal::new(None),
             settings_status: RwSignal::new(String::new()),
             pending_settings: RwSignal::new(None::<api::Settings>),
             saving_settings: RwSignal::new(false),
@@ -276,6 +278,10 @@ impl SettingsState {
     /// Show the settings the server holds. Every field is named, so a setting
     /// added to `api::Settings` does not compile until it is shown here.
     pub fn load(self, saved: api::Settings) {
+        self.saved_preferences
+            .set(Some(super::settings::profiles::Preferences::from_settings(
+                &saved,
+            )));
         let api::Settings {
             engine_path,
             model_url,

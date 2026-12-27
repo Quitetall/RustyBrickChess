@@ -33,6 +33,7 @@ mod puzzles;
 mod repertoire;
 pub mod scheduler;
 mod settings;
+pub mod storage;
 mod vision;
 mod you;
 
@@ -55,6 +56,8 @@ type EngineConsole = Arc<Mutex<Option<(crate::console::Console, scheduler::Lease
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
+    pub offline: Arc<std::sync::atomic::AtomicBool>,
+    pub storage_actions: Arc<tokio::sync::Mutex<()>>,
     /// Directory that holds the selectable `.db` files.
     pub db_dir: std::path::PathBuf,
     pub data_dir: std::path::PathBuf,
@@ -88,6 +91,10 @@ impl AppState {
         Self {
             db,
             db_dir,
+            offline: Arc::new(std::sync::atomic::AtomicBool::new(
+                data_dir.join("offline").try_exists().unwrap_or(true),
+            )),
+            storage_actions: Default::default(),
             scheduler: scheduler::Scheduler::load(&data_dir),
             backlog: backlog::Store::new(&data_dir),
             data_dir,

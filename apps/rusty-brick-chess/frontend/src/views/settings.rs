@@ -10,6 +10,9 @@ use crate::views::SettingsState;
 use crate::views::number_input::{on_number_commit, on_number_input};
 use leptos::prelude::*;
 
+pub(crate) mod profiles;
+mod storage;
+
 /// Where one rebindable key is kept.
 type KeyField = fn(&mut Keybinds) -> &mut String;
 
@@ -164,7 +167,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
     super::layouts::settings(ctx,false,view! {
             <div class="panel-head">
                 <h2>{move || i18n::t(&language.get(), "settings.title")}</h2>
-                <span class="muted">{move || i18n::tf(&language.get(), "settings.puzzle_rating", &[("rating", puzzle_rating.get().to_string())])}</span>
+                {profiles::save_bar(ctx)}
             </div>
             <div class="settings-form">
                 <details open class="settings-card general">
@@ -187,6 +190,9 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         </select>
                     </label>
                     {super::layouts::preferences(ctx)}
+                    <span class="muted">{move || i18n::tf(&language.get(), "settings.puzzle_rating", &[("rating", puzzle_rating.get().to_string())])}</span>
+                    {profiles::reset(ctx.settings,"general")}
+                    {profiles::panel(ctx.settings)}
                 </details>
                 <details open class="settings-card look">
                     <summary><h3>{move || i18n::t(&language.get(), "settings.group_look")}</h3></summary>
@@ -350,6 +356,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                             }
                         })
                     }}
+                    {profiles::reset(ctx.settings,"look")}
                 </details>
                 <details open class="settings-card feel">
                     <summary><h3>{move || i18n::t(&language.get(), "settings.group_feel")}</h3></summary>
@@ -415,6 +422,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         />
                     </label>
                     <div class="muted">{move || sound_msg.get()}</div>
+                    {profiles::reset(ctx.settings,"feel")}
                 </details>
                 <details open class="settings-card access">
                     <summary><h3>{move || i18n::t(&language.get(), "settings.group_access")}</h3></summary>
@@ -441,6 +449,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                                             keybinds.update(|k| *field(k) = v);
                                         }
                                     />
+                                    <button class="reset-key" on:click=move |_|keybinds.update(|k|*field(k)=field(&mut Keybinds::default()).clone())>{move ||i18n::t(&language.get(),"prefs.reset")}</button>
                                 </label>
                             })
                             .collect_view()}
@@ -456,6 +465,7 @@ pub fn settings(ctx: AppState) -> impl IntoView {
                         <span class="status">{move || settings_status.get()}</span>
                     </div>
                 </details>
+                {storage::panel(ctx,tasks)}
                 {engine_card(ctx)}
             </div>
 

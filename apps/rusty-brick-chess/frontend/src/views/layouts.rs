@@ -51,6 +51,7 @@ pub fn settings(ctx: AppState, engines: bool, body: impl IntoView) -> impl IntoV
         (".look", "settings.group_look"),
         (".feel", "settings.group_feel"),
         (".access", "settings.group_access"),
+        (".storage-settings", "storage.title"),
         (".engine", "settings.engines"),
         (".settings-providers", "settings.providers"),
         (".home-profile", "home.profile_settings"),

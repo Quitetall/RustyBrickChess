@@ -104,3 +104,4 @@ pub use you::{You, YouQuery, YourGame, YourMistake, YourOpening};
 
 pub mod book;
 pub mod marks;
+pub mod storage;

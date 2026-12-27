@@ -133,6 +133,11 @@ pub async fn openings(
         if let Some(e) = cached.as_deref().and_then(parse_lichess_explorer) {
             return Ok(Json(e));
         }
+        if state.offline.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(ApiError::Unavailable(
+                "Offline mode is on. Choose local games or a cached position.",
+            ));
+        }
         let db = state.db.clone();
         let token = stored_lichess_token(&state).await?;
         let has_token = token.is_some();

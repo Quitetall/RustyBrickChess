@@ -29,6 +29,10 @@ pub(crate) fn persist_settings(s: AppState) -> impl Fn() + Copy + 'static {
                 .set(i18n::t(&language.get_untracked(), "status.settings_unloaded").into());
             return;
         }
+        if crate::views::settings::profiles::conflict(&s.settings.keybinds.get_untracked()) {
+            settings_status.set(i18n::t(&language.get_untracked(), "prefs.conflict").into());
+            return;
+        }
         pending_settings.set(Some(s.settings.snapshot()));
         if saving_settings.get_untracked() {
             return;
@@ -52,6 +56,9 @@ pub(crate) fn persist_settings(s: AppState) -> impl Fn() + Copy + 'static {
                 }
                 match result {
                     Ok(saved) => {
+                        s.settings.saved_preferences.set(Some(
+                            crate::views::settings::profiles::Preferences::from_settings(&saved),
+                        ));
                         settings_status
                             .set(i18n::t(&language.get_untracked(), "status.m23").into());
                         if puzzle_rating.get_untracked() == settings.puzzle_rating {
@@ -549,6 +556,12 @@ pub(crate) fn set_look(s: AppState, look: String, report: RwSignal<String>) {
     spawn_detached(async move {
         if let Err(error) = api::save_ui_look(&look).await {
             report.set(error);
+        } else {
+            s.settings.saved_preferences.update(|p| {
+                if let Some(p) = p {
+                    p.look = look
+                }
+            });
         }
     });
 }

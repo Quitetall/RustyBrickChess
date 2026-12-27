@@ -70,6 +70,7 @@ pub fn router(state: api::AppState) -> Router {
     let index = static_dir.join("index.html").display().to_string();
     Router::new()
         .route("/api/health", get(api::health))
+        .route("/api/storage", post(api::storage::storage))
         .route("/api/stats", get(api::stats))
         .route(
             "/api/repertoires",
@@ -502,6 +503,10 @@ pub fn router(state: api::AppState) -> Router {
         .layer(axum::middleware::map_response(api::json_payload_too_large))
         .layer(tower_http::catch_panic::CatchPanicLayer::custom(
             api::panic_response,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.offline.clone(),
+            api::storage::network_policy,
         ))
         .layer(axum::middleware::from_fn(origin_guard::guard))
         .with_state(state)

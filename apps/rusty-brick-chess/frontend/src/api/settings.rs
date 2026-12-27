@@ -198,3 +198,14 @@ mod tests {
         assert!(sent["model_url"].is_null());
     }
 }
+
+pub async fn storage_action(
+    command: &rbc_wire::storage::Command,
+) -> Result<rbc_wire::storage::Storage, String> {
+    post("/api/storage", command)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}

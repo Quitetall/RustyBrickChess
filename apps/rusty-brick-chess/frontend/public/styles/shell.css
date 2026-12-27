@@ -2222,3 +2222,28 @@ kbd {
 .study-inspector .move-note-label {display:grid;gap:.4rem}
 .study-inspector .move-note-hint {font-size:.8rem}
 .split-workspace[data-study-mode=edit] .study-content .move-tree {max-height:20vh}
+
+/* Settings: portable preferences and database recovery. */
+.preference-save,.storage-head {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.preference-state,.storage-result,.profile-message {color:var(--live);font-size:.87rem}
+.storage-error {color:var(--act);overflow-wrap:anywhere}
+.preferences .storage-settings {min-width:0;padding:1rem;border:1px solid var(--line);background:var(--bg);border-radius:var(--radius);scroll-margin-top:1rem}
+.storage-settings fieldset {display:grid;gap:1rem;min-width:0;border:none;padding:0;margin:1rem 0 0}
+.storage-block,.backup-row {display:grid;min-width:0;gap:.6rem;overflow-wrap:anywhere}
+.storage-block+.storage-block,.preference-profiles {border-top:1px solid var(--line);padding-top:1rem}
+.storage-block h4,.storage-block p {margin:0}
+.storage-block code,.storage-block .muted,.preference-profiles .muted {font-size:.86rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.storage-block code {color:var(--ink-2);user-select:all}
+.storage-block>.row-btns,.backup-row .row-btns,.preference-profiles .row-btns,.preferences .preference-reset {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.storage-block>button,.storage-head button {justify-self:start}
+.storage-settings .make-backup,.preference-save .commit-settings {background:var(--act);color:var(--act-ink);font-weight:650;border-color:transparent}
+.backup-row {border-radius:var(--radius-s);background:var(--surface);padding:.85rem}
+.preferences .preference-reset {margin-top:.35rem}
+.preferences .preference-reset select {flex:0 1 14rem}
+.preferences .preference-reset button,.preferences .reset-key {padding:.4rem .65rem;font-size:.82rem}
+.preferences .keybinds label {min-width:0}
+.preferences .reset-key {align-self:start}
+.preference-profiles .row-btns {margin-bottom:.65rem}
+.preference-profiles .profile-item strong {margin-right:auto;overflow-wrap:anywhere}
+.preference-profiles input[type=file] {display:block;margin-top:.3rem}
+.preference-save [hidden] {display:none}
