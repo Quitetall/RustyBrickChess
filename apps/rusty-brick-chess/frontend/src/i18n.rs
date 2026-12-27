@@ -1048,11 +1048,6 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Modo texto: el tablero de Análisis como texto, para lector de pantalla o teclado",
     ),
     (
-        "study.note_pick",
-        "Pick a move to comment on it.",
-        "Elige una jugada para comentarla.",
-    ),
-    (
         "study.comment_on",
         "Comment on {move}",
         "Comentario a {move}",

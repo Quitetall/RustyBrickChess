@@ -3,6 +3,29 @@ use crate::i18n;
 use leptos::prelude::*;
 use rbc_wire::marks::MARKS;
 
+fn label(code: u32) -> &'static str {
+    match code {
+        1 => "mark.1",
+        2 => "mark.2",
+        3 => "mark.3",
+        4 => "mark.4",
+        5 => "mark.5",
+        6 => "mark.6",
+        7 => "mark.7",
+        10 => "mark.10",
+        13 => "mark.13",
+        14 => "mark.14",
+        15 => "mark.15",
+        16 => "mark.16",
+        17 => "mark.17",
+        18 => "mark.18",
+        19 => "mark.19",
+        22 => "mark.22",
+        146 => "mark.146",
+        _ => "study.marks",
+    }
+}
+
 pub(super) fn palette(
     language: RwSignal<String>,
     locked: Signal<bool>,
@@ -14,8 +37,8 @@ pub(super) fn palette(
             <div class="move-glyphs" role="group" aria-label=move ||i18n::t(&language.get(),"study.marks")>
             {MARKS[range].iter().map(|&(code,glyph)|view!{
                 <button type="button" data-nag=glyph
-                    title=move ||i18n::t(&language.get(),&format!("mark.{code}"))
-                    aria-label=move ||i18n::t(&language.get(),&format!("mark.{code}"))
+                    title=move ||i18n::t(&language.get(),label(code))
+                    aria-label=move ||i18n::t(&language.get(),label(code))
                     aria-pressed=move ||active(code,glyph).to_string()
                     disabled=move ||locked.get()
                     on:click=move |_|choose(code,glyph)>{glyph}</button>
