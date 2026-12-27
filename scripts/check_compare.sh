@@ -21,29 +21,8 @@ for name in comparing_touches_no_table_it_does_not_read a_report_is_a_snapshot_n
     || fail "read-only: $name selected no test ($(echo "$out" | grep 'test result' | head -1))"
 done
 
-step "browser"
-SCRATCH="${RBC_COMPARE_SCRATCH:-/mnt/4tb/tmp/rbc-compare-check}"
-PORT="${RBC_COMPARE_PORT:-8090}"
-BIN="$ROOT/apps/rusty-brick-chess/target/debug/rusty-brick-chess"
-SERVER=""
-cleanup() { [ -n "$SERVER" ] && kill "$SERVER" 2>/dev/null; }
-trap cleanup EXIT
-
-if ! curl -s -o /dev/null -m 2 "http://127.0.0.1:$PORT/api/health"; then
-  rm -rf "$SCRATCH" && mkdir -p "$SCRATCH"
-  (cd "$ROOT/apps/rusty-brick-chess" && cargo build) || fail "build"
-  (cd "$ROOT/apps/rusty-brick-chess/frontend" && ./deploy.sh) || fail "frontend deploy"
-  # A tmpfs database: this runs alongside other builds and the 4 TB disk is the
-  # slowest thing in the room when they do.
-  RBC_DB="/tmp/rbc-compare-check.db" RBC_ADDR="127.0.0.1:$PORT" \
-    "$BIN" >"$SCRATCH/server.log" 2>&1 &
-  SERVER=$!
-  for _ in $(seq 1 60); do
-    curl -s -o /dev/null "http://127.0.0.1:$PORT/api/health" && break
-    sleep 0.5
-  done
-  curl -s -o /dev/null "http://127.0.0.1:$PORT/api/health" || fail "server did not start"
-fi
-(cd "$ROOT/apps/rusty-brick-chess/frontend/tests/cdp" && node cdp_compare.js) || fail "cdp_compare"
-
-printf '\nCOMPARE_SUITE_PASS\n'
+APP="$ROOT/apps/rusty-brick-chess"
+(cd "$APP" && cargo build --locked && cd frontend && ./deploy.sh) || fail "app build"
+python3 -B scripts/check_rbc_browser.py --server "$APP/target/debug/rusty-brick-chess" \
+  --static "$APP/frontend/public" --evidence "$(mktemp -d)/evidence" cdp_compare || fail "browser"
+echo COMPARE_SUITE_PASS

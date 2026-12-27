@@ -11,3 +11,10 @@ pub async fn you(player: &str) -> Result<You, String> {
     };
     get_with("/api/you", &query).json().await
 }
+
+pub async fn record_exercise(attempt: &rbc_wire::ExerciseAttempt) -> Result<(), String> {
+    post("/api/exercises/attempt", attempt)
+        .on_game()
+        .await
+        .map(|_| ())
+}

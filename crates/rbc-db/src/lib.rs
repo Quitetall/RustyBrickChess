@@ -15,10 +15,12 @@ mod ai;
 mod annotations;
 mod approvals;
 mod boards;
+mod bulk;
 mod catalogs;
 mod collections;
 mod compare;
 mod evals;
+mod exercises;
 mod explorer;
 mod games;
 mod import;
@@ -158,6 +160,8 @@ CREATE TABLE IF NOT EXISTS collection_games (
     PRIMARY KEY (collection_id, game_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_collection_games_game ON collection_games(game_id);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -197,6 +201,11 @@ CREATE TABLE IF NOT EXISTS repertoires (
     name       TEXT NOT NULL,
     color      TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS repertoire_books (
+    repertoire_id INTEGER PRIMARY KEY,
+    graph TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS repertoire_cards (

@@ -45,115 +45,167 @@ fn dims(shown: &Option<Result<api::Explorer, String>>) -> bool {
     matches!(shown, Some(Ok(answer)) if !answer.continuations.is_empty())
 }
 
-pub(super) fn explorer(ctx: AppState, tasks: Tasks, shown: RwSignal<Pane>) -> impl IntoView {
-    let play_uci = ctx.analysis.play_uci;
-    let language = ctx.settings.language;
-    let explored = RwSignal::new(None::<Result<api::Explorer, String>>);
-    // The table on screen is the previous position's while the next one loads.
-    let pending = RwSignal::new(false);
-    let seen = StoredValue::new(Seen::default());
-    let explore = Latest::new();
-    // Recorded moves and imported games change the counts of positions seen.
-    Effect::new(move |_| {
-        ctx.analysis.game_detail.track();
-        ctx.library.games.track();
-        seen.set_value(Seen::default());
-    });
-    Effect::new(move |_| {
-        let ticket = explore.ticket();
-        if shown.get() != Pane::Explorer {
+/// Both entry points own separate board cursors. They share the request,
+/// cancellation, source selection, cache and continuation table.
+#[derive(Clone, Copy)]
+pub(crate) struct Explorer {
+    ctx: AppState,
+    tasks: Tasks,
+    latest: Latest,
+    seen: StoredValue<Seen>,
+    result: RwSignal<Option<Result<api::Explorer, String>>>,
+    pending: RwSignal<bool>,
+    position: RwSignal<String>,
+    source: RwSignal<String>,
+}
+
+impl Explorer {
+    pub(crate) fn new(ctx: AppState, tasks: Tasks, source: RwSignal<String>) -> Self {
+        let seen = StoredValue::new(Seen::default());
+        Effect::new(move |_| {
+            ctx.analysis.game_detail.track();
+            ctx.library.games.track();
+            seen.set_value(Seen::default());
+        });
+        Self {
+            ctx,
+            tasks,
+            latest: Latest::new(),
+            seen,
+            result: RwSignal::new(None),
+            pending: RwSignal::new(false),
+            position: RwSignal::new(String::new()),
+            source,
+        }
+    }
+
+    pub(crate) fn request(self, fen: String, refresh: bool) {
+        let ticket = self.latest.ticket();
+        self.position.set(fen.clone());
+        let source = self.source.get_untracked();
+        let key = format!("{source} {fen}");
+        if !refresh
+            && let Some(answer) = self.seen.try_update_value(|seen| seen.get(&key)).flatten()
+        {
+            self.result.set(Some(Ok(answer)));
+            self.pending.set(false);
             return;
         }
-        let fen = ctx
-            .analysis
-            .analysis_position
-            .with(|position| position.fen.clone());
-        if let Some(answer) = seen.try_update_value(|seen| seen.get(&fen)).flatten() {
-            explored.set(Some(Ok(answer)));
-            pending.set(false);
+        if refresh || !self.result.with_untracked(dims) {
+            self.result.set(None);
+        }
+        self.pending.set(!fen.is_empty());
+        if fen.is_empty() {
             return;
         }
-        pending.set(true);
-        if !explored.with_untracked(dims) {
-            explored.set(None);
-        }
-        tasks.spawn(async move {
-            // A position stepped past at once is never asked about.
-            TimeoutFuture::new(150).await;
+        self.tasks.spawn(async move {
+            if !refresh {
+                TimeoutFuture::new(150).await;
+            }
             if !ticket.current() {
                 return;
             }
-            let result = api::explore(&fen, None).await;
+            let result = api::explore(&fen, (source != "local").then_some(source.as_str())).await;
             if ticket.current() {
                 if let Ok(answer) = &result {
-                    seen.update_value(|seen| seen.put(fen, answer.clone()));
+                    self.seen.update_value(|seen| seen.put(key, answer.clone()));
                 }
-                explored.set(Some(result));
-                pending.set(false);
+                self.result.set(Some(result));
+                self.pending.set(false);
             }
         });
-    });
-    move || match explored.get() {
-        None => {
-            view! { <p class="muted">{i18n::t(&language.get(), "analysis.explorer_loading")}</p> }
-                .into_any()
-        }
-        Some(Err(e)) => view! { <p class="muted">{e}</p> }.into_any(),
-        Some(Ok(ex)) if ex.continuations.is_empty() => view! {
-            <p>{i18n::t(&language.get(), "analysis.explorer_empty")}</p>
-            <p class="muted">{i18n::t(&language.get(), "analysis.explorer_empty_hint")}</p>
-        }
-        .into_any(),
-        Some(Ok(ex)) => {
-            let lang = language.get();
-            let name = ex.name.clone().map(|n| match ex.eco.clone() {
-                Some(eco) => format!("{eco} {n}"),
-                None => n,
-            });
-            view! {
-                {name.map(|n| view! { <p class="explorer-name">{n}</p> })}
-                <table
-                    class="explorer-table"
-                    style=move || pending.get().then_some("opacity:.45")
-                    aria-busy=move || pending.get().to_string()
-                >
-                    <thead><tr>
-                        <th scope="col">{i18n::t(&lang, "analysis.explorer_move")}</th>
-                        <th scope="col" class="num">{i18n::t(&lang, "analysis.explorer_games")}</th>
-                        <th scope="col">{i18n::t(&lang, "analysis.explorer_wdl")}</th>
-                    </tr></thead>
-                    <tbody>
-                        {ex.continuations.into_iter().map(|c| {
-                            let total = (c.white + c.draw + c.black).max(1) as f64;
-                            let pct = |x: i64| (x as f64 * 100.0 / total).round();
-                            let (w, d, b) = (pct(c.white), pct(c.draw), pct(c.black));
-                            let uci = c.uci.clone();
-                            let label = format!("{} {}: {w}% / {d}% / {b}%", c.san, c.games);
-                            view! {
-                                <tr data-explorer-move=c.uci.clone()>
-                                    <td>
-                                        <button type="button" class="explorer-move" aria-label=label
-                                            disabled=move || pending.get()
-                                            on:click=move |_| {
-                                                play_uci.set(Some(uci.clone()));
-                                            }>{c.san}</button>
-                                    </td>
-                                    <td class="num">{c.games}</td>
-                                    <td>
-                                        <div class="wdl" aria-hidden="true">
-                                            <i class="w" style=format!("width:{w}%")>{(w >= 12.0).then(|| format!("{w}%"))}</i>
-                                            <i class="d" style=format!("width:{d}%")>{(d >= 12.0).then(|| format!("{d}%"))}</i>
-                                            <i class="b" style=format!("width:{b}%")>{(b >= 12.0).then(|| format!("{b}%"))}</i>
+    }
+
+    pub(crate) fn panel(
+        self,
+        play: impl Fn(String) + Copy + Send + Sync + 'static,
+    ) -> impl IntoView {
+        let lang = self.ctx.settings.language;
+        let t = move |key| move || i18n::t(&lang.get(), key);
+        view! {
+            <div class="explorer-panel">
+                <div class="source-row">
+                    <select class="game-source" aria-label=t("openings.source") prop:value=move ||self.source.get()
+                        on:change=move |ev|{
+                            self.source.set(event_target_value(&ev));
+                            self.request(self.position.get_untracked(),true);
+                        }>
+                        <option value="local">{t("openings.local")}</option>
+                        <option value="lichess">{t("openings.lichess")}</option>
+                        <option value="masters">{t("openings.masters")}</option>
+                    </select>
+                    <button class="explorer-refresh" title=t("approvals.refresh") aria-label=t("approvals.refresh")
+                        on:click=move |_|self.request(self.position.get_untracked(),true)>"↻"</button>
+                </div>
+                <div class="opening" aria-busy=move ||self.pending.get().to_string()>
+                {move ||match self.result.get(){
+                    None=>view!{<p class="muted">{t("analysis.explorer_loading")}</p>}.into_any(),
+                    Some(Err(error))=>view!{<p role="alert" class="error">{error}</p>}.into_any(),
+                    Some(Ok(answer))=>{
+                        let title=format!("{} {}",answer.eco.unwrap_or_default(),answer.name.unwrap_or_default());
+                        let empty=answer.continuations.is_empty();
+                        view!{
+                            <div class="opening-name explorer-name">{title.trim().to_owned()}</div>
+                            {empty.then(||view!{
+                                <p class="explorer-empty">{t("openings.empty")}</p>
+                                {move ||(self.source.get()=="local").then(||view!{
+                                    <p class="muted" title=t("analysis.explorer_empty")>{t("analysis.explorer_empty_hint")}</p>
+                                })}
+                            })}
+                            <div class="table open explorer-table" hidden=empty>
+                                <div class="row head">
+                                    <span>{t("db.move")}</span><span>{t("db.games")}</span>
+                                    <span>{move ||i18n::side(&lang.get(),true)}</span>
+                                    <span>{t("db.draw")}</span>
+                                    <span>{move ||i18n::side(&lang.get(),false)}</span>
+                                </div>
+                                {answer.continuations.into_iter().map(|c|{
+                                    let total=(c.white+c.draw+c.black).max(1) as f64;
+                                    let pct=|n:i64|n as f64*100./total;
+                                    let (w,d,b)=(pct(c.white),pct(c.draw),pct(c.black));
+                                    let uci=c.uci.clone();
+                                    let style=format!("--w:{w:.2}%;--d:{d:.2}%");
+                                    let label=format!("{}: {w:.0}% / {d:.0}% / {b:.0}%",c.san);
+                                    view!{
+                                        <div class="row" style=style data-explorer-move=c.uci.clone()>
+                                            <span><button class="explorer-move" title=label.clone() aria-label=label disabled=move ||self.pending.get()
+                                                on:click=move |_|play(uci.clone())>{c.san}</button>
+                                                <span class="wdl" title=t("analysis.explorer_wdl") aria-hidden="true"><i class="w"></i><i class="d"></i><i class="b"></i></span>
+                                            </span>
+                                            <span>{c.games}</span><span>{c.white}</span><span>{c.draw}</span><span>{c.black}</span>
                                         </div>
-                                    </td>
-                                </tr>
-                            }
-                        }).collect_view()}
-                    </tbody>
-                </table>
-            }.into_any()
+                                    }
+                                }).collect_view()}
+                            </div>
+                        }.into_any()
+                    }
+                }}
+                </div>
+            </div>
         }
     }
+}
+pub(super) fn explorer(
+    ctx: AppState,
+    tasks: Tasks,
+    shown: RwSignal<Pane>,
+    simple: RwSignal<bool>,
+) -> impl IntoView {
+    let query = Explorer::new(ctx, tasks, RwSignal::new("local".to_string()));
+    Effect::new(move |_| {
+        let active = if super::is_detailed(ctx) {
+            shown.get() == Pane::Explorer
+        } else {
+            simple.get()
+        };
+        if active {
+            ctx.library.games.track();
+            query.request(ctx.analysis.fen.get(), false);
+        } else {
+            query.latest.cancel();
+        }
+    });
+    query.panel(move |uci| ctx.analysis.play_uci.set(Some(uci)))
 }
 
 #[cfg(test)]

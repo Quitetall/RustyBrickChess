@@ -22,6 +22,8 @@ withBrowser(async ({ command, evaluate, click, destination, view, open, screensh
   await waitFor(() => evaluate(`[...document.querySelectorAll(".review-open")].some(b => b.offsetParent)`), "Analysis has no Review button");
   await evaluate(`[...document.querySelectorAll(".review-open")].find(b => b.offsetParent).click()`);
   await waitFor(() => evaluate(`!!document.querySelector('[data-accuracy="white"]')`), "the engine's verdict did not arrive");
+  await click('[data-review-tab="chat"]');
+  await click(".quick-switch");
   await waitFor(() => evaluate('!!document.querySelector(".review-ai")'), "no coach box with a model set up");
 
   const explain = '[data-review-ai="explain"]';
@@ -46,8 +48,9 @@ withBrowser(async ({ command, evaluate, click, destination, view, open, screensh
   // With no model, there is nothing to ask.
   await destination("settings");
   await view("settings");
+  await click(".optional-models summary");
   await evaluate(`(() => {
-    const input = [...document.querySelectorAll(".settings-form input")].find(i => i.value.includes("/v1/chat"));
+    const input = [...document.querySelectorAll(".optional-models input")].find(i => i.value.includes("/v1/chat"));
     input.value = "";
     input.dispatchEvent(new Event("input", {bubbles: true}));
     return true;

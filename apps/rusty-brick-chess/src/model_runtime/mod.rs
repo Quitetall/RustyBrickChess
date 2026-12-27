@@ -46,6 +46,7 @@ mod manifest;
 mod python;
 mod python_env;
 mod server;
+mod versions;
 
 pub use download::{sha256_file, verify_file};
 pub use extract::extract_adapter;
@@ -114,6 +115,7 @@ struct Inner {
     activity: Activity,
     /// How often the server was told to stop, so a start can tell that it was overtaken.
     stops: u64,
+    cancel_install: bool,
     python: Option<(Instant, PythonInfo)>,
 }
 
@@ -209,6 +211,7 @@ impl Runtime {
             inner: Mutex::new(Inner {
                 activity: Activity::Idle,
                 stops: 0,
+                cancel_install: false,
                 python: None,
             }),
             starting: Mutex::new(()),
@@ -217,14 +220,6 @@ impl Runtime {
 
     fn root(&self) -> PathBuf {
         self.data_dir.join("knightlm")
-    }
-    fn base_dir(&self) -> PathBuf {
-        self.root().join("base")
-    }
-    fn adapter_dir(&self) -> PathBuf {
-        self.root()
-            .join("adapter")
-            .join(&self.config.manifest.adapter.dir)
     }
     fn marker(&self) -> PathBuf {
         self.root().join("installed.json")
@@ -235,21 +230,6 @@ impl Runtime {
     /// The private Python: an unpacked python-build-standalone tree.
     fn private_python_dir(&self) -> PathBuf {
         self.root().join("python")
-    }
-
-    /// Whether the verified files are in place. The marker is written last, after every hash
-    /// has matched and both directories are renamed in; a partial download has no marker.
-    pub fn files_installed(&self) -> bool {
-        if self.config.fake {
-            return self.marker().is_file();
-        }
-        self.marker().is_file()
-            && self.config.manifest.base.files.iter().all(|f| {
-                std::fs::metadata(self.base_dir().join(&f.name)).is_ok_and(|m| m.len() == f.size)
-            })
-            && self.config.manifest.adapter.files.iter().all(|f| {
-                std::fs::metadata(self.adapter_dir().join(&f.name)).is_ok_and(|m| m.len() == f.size)
-            })
     }
 
     /// The state, after noticing a server that has exited on its own.

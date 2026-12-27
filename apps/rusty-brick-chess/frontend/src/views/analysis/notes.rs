@@ -73,14 +73,14 @@ pub(super) fn notes(ctx: AppState) -> impl IntoView {
                 on:change=move |ev| ann_nag.set(event_target_value(&ev).parse().unwrap_or(0))
             >
                 <option value="0">"—"</option>
-                <option value="1">"!"</option>
-                <option value="2">"?"</option>
-                <option value="3">"!!"</option>
-                <option value="4">"??"</option>
-                <option value="5">"!?"</option>
-                <option value="6">"?!"</option>
+                {rbc_wire::marks::MARKS.into_iter().map(|(code,glyph)|view!{
+                    <option value=code.to_string()>{glyph}</option>
+                }).collect_view()}
             </select>
             <button on:click=save_annotation>{move || i18n::t(&language.get(), "common.save")}</button>
         </div>
+        {super::super::annotation::palette(language,Signal::derive(||false),
+            move |n,_|ann_nag.get()==i64::from(n),
+            move |n,_|ann_nag.update(|v|*v=if *v==i64::from(n){0}else{i64::from(n)}))}
     }
 }

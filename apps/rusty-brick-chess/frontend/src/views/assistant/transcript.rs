@@ -106,7 +106,12 @@ fn tool_names(json: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl IntoView {
+pub(super) fn transcript(
+    chat: Chat,
+    turn: Turn,
+    inspector: Inspector,
+    position: super::coach::Context,
+) -> impl IntoView {
     let Chat {
         tasks,
         language,
@@ -159,7 +164,8 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                 // Ignore a late response for a session the user already left.
                 Ok(list) if selected.get_untracked().as_deref() == Some(id.as_str()) => {
                     inspector.show_stored(&list);
-                    turns.set(list)
+                    // A delayed GET may predate the reply appended by send.
+                    turns.update(|shown| super::turn::merge_turns(shown, list));
                 }
                 Ok(_) => {}
                 Err(e) => error.set(e),
@@ -203,6 +209,7 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                                     </details>
                                 })}
                                 <div>{turn.content.clone()}</div>
+                                {super::coach::reference(&turn,position,language)}
                                 {(!cards.is_empty()).then(|| view! {
                                     <div class="chat-tools">
                                         {cards
@@ -306,8 +313,18 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
             {move || {
                 (turns.get().is_empty() && error.get().is_empty() && !sending_here())
                     .then(|| view! {
-                        <div class="muted">
+                        <div class="chat-empty">
+                            {crate::views::icons::icon("assistant")}
                             {i18n::t(&language.get(), "assistant.no_turns")}
+                            {move ||(!position.fen.with(String::is_empty) && !position.blocked.get() && turn.draft.with(String::is_empty)).then(||view!{
+                                <div class="coach-prompts">
+                                    {["coach.threats","coach.plan"].into_iter().map(|key|view!{
+                                        <button type="button" on:click=move |_|turn.draft.set(i18n::t(&language.get_untracked(),key).to_owned())>
+                                            {move ||i18n::t(&language.get(),key)}
+                                        </button>
+                                    }).collect_view()}
+                                </div>
+                            })}
                         </div>
                     })
             }}
@@ -328,27 +345,32 @@ pub(super) fn transcript(chat: Chat, turn: Turn, inspector: Inspector) -> impl I
                 }
             })
         }}
-        <div class="muted">
-            {move || {
-                sent.with(|sent| {
-                    sent.as_ref().map(|context| {
-                        i18n::tf(
-                            &language.get(),
-                            "assistant.context_sent",
-                            &[("sha", sha8(&context.sha256)), ("tokens", context.tokens.to_string())],
-                        )
-                    })
-                })
-                .unwrap_or_else(|| i18n::t(&language.get(), "assistant.no_context").to_string())
-            }}
-        </div>
-        <label class="muted" style="display:flex;gap:.35rem;align-items:center;font-size:.8rem;">
-            <input
-                type="checkbox"
-                prop:checked=move || show_reasoning.get()
-                on:change=move |ev| show_reasoning.set(event_target_checked(&ev))
-            />
-            {move || i18n::t(&language.get(), "assistant.expand_reasoning")}
-        </label>
+        <details class="chat-options" name="assistant-menu">
+            <summary>{move || i18n::t(&language.get(),"assistant.options")}</summary>
+            <div class="chat-option-body">
+                <div class="muted">
+                    {move || {
+                        sent.with(|sent| {
+                            sent.as_ref().map(|context| {
+                                i18n::tf(
+                                    &language.get(),
+                                    "assistant.context_sent",
+                                    &[("sha", sha8(&context.sha256)), ("tokens", context.tokens.to_string())],
+                                )
+                            })
+                        })
+                        .unwrap_or_else(|| i18n::t(&language.get(), "assistant.no_context").to_string())
+                    }}
+                </div>
+                <label class="muted" style="display:flex;gap:.35rem;align-items:center;font-size:.8rem;">
+                    <input
+                        type="checkbox"
+                        prop:checked=move || show_reasoning.get()
+                        on:change=move |ev| show_reasoning.set(event_target_checked(&ev))
+                    />
+                    {move || i18n::t(&language.get(), "assistant.expand_reasoning")}
+                </label>
+            </div>
+        </details>
     }
 }

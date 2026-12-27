@@ -59,8 +59,10 @@ impl Approvals {
         Effect::new(move |_| {
             let id = selected.get();
             let ticket = session_load.ticket();
-            ai_session_id.set(id.clone());
-            ai_target_board.set(None);
+            if chat.scope.is_none() {
+                ai_session_id.set(id.clone());
+                ai_target_board.set(None);
+            }
             in_app_grants.set(None);
             let Some(id) = id else {
                 return;
@@ -69,7 +71,9 @@ impl Approvals {
                 if let Ok(session) = ai_api::get_ai_session(&id).await
                     && ticket.current()
                 {
-                    ai_target_board.set(session.target_board_id);
+                    if chat.scope.is_none() {
+                        ai_target_board.set(session.target_board_id);
+                    }
                     in_app_grants.set(Some((id, granted(&session.permissions_json))));
                 }
             });

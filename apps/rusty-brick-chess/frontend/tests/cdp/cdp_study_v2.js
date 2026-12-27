@@ -100,6 +100,13 @@ withBrowser(async ({ command, evaluate, click, setField, view, open, clickSquare
   await guessMove("e2", "e4");
   await waitFor(async () => (await guess()) === "waiting" && (await piece("e5")), "the study move was not accepted, or Black did not reply");
   assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /Yes: e4\. Best by test\./, "the move's comment is not shown");
+  await click("[data-destination=train]");
+  await waitFor(()=>evaluate('document.querySelector(".train-start")?.textContent.includes("Resume chapter")'),"study missing");
+  await screenshot("train-chapter");
+  await click(".train-start");
+  await view("study");
+  await waitFor(async () => (await guess()) === "waiting" && (await piece("e5")), "chapter exercise lost progress");
+  await require("./trainer").layouts({evaluate,click,screenshot},"chapter");
   await guessMove("g1", "f3");
   await waitFor(async () => (await guess()) === "done", "the line did not finish");
   assert.match(await evaluate('document.querySelector(".practice-feedback").textContent'), /1 of 2 found first time/);

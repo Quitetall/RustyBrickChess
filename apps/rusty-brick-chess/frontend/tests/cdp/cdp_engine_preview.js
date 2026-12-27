@@ -26,7 +26,8 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, watchFetc
   })()`);
   if (!settings) throw new Error("could not configure fixture engine");
   // Reload loads the fixture depth and engine settings through the app's normal path.
-  await evaluate("location.reload(); true");
+  await evaluate("window.beforePreviewReload = true; location.reload(); true");
+  await waitFor(() => evaluate('!window.beforePreviewReload && performance.getEntriesByType("navigation")[0]?.type === "reload"'), "engine settings reload did not complete");
   await view("home");
   await open("workbench", "database");
   await waitFor(() => evaluate(`!!document.querySelector('[data-game-id="${game}"]')`), "game not listed");
@@ -48,7 +49,16 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, watchFetc
   const origin = await boardFen();
   if (origin === position) throw new Error("fixture did not advance");
   await waitFor(() => evaluate('document.querySelector(".analysis")?.dataset.analysisMode === "simple"'), "review did not open in Simple");
+  await evaluate('window.previewSourceBoard = document.querySelector(".recorded-board .board"); true');
+  await clickText(".simple-analysis button","Analyze");
+  await waitFor(()=>evaluate('!!document.querySelector(".simple-analysis .preview-engine-line")?.offsetWidth'),"simple engine suggestion has no preview");
+  await click(".simple-analysis .preview-engine-line");
+  await waitFor(()=>evaluate('!!document.querySelector(".engine-line-preview .board")?.offsetWidth'),"simple preview did not open");
+  await click(".engine-line-preview button:first-child");
+  await waitFor(async()=>await boardFen()===origin && await evaluate('!document.querySelector(".recorded-board").hidden'),"simple preview changed game");
   await mode("detailed");
+  if (!await evaluate('window.previewSourceBoard === document.querySelector(".recorded-board .board")') || await boardFen() !== origin)
+    throw new Error("switching to Advanced remounted the board or changed the selected ply");
   const analyze = "/api/analyze";
   const held = async route => (await fetched(route)).some(call => call.held);
   const lastAnalyzed = async () => (await fetched(analyze)).at(-1)?.request;

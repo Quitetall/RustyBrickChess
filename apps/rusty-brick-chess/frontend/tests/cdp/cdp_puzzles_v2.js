@@ -53,6 +53,7 @@ withBrowser(async ({ command, evaluate, click, destination, view, open, clickSqu
 
   await click('[data-mine="hint"]');
   await waitFor(() => has(`${board} .shapes circle`), "the hint marked nothing");
+  await require("./trainer").layouts({evaluate,click,screenshot},"mistake");
   await screenshot("puzzles-mine-hint");
   const square = name => clickSquare(board, name);
   // The move you made in the game is always wrong (2.g4 allows mate).

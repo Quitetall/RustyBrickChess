@@ -245,6 +245,20 @@ fn knightlm_move_request(
     .with_max_tokens(20)
     .with_stream(false);
     request.grammar = Some(format!("root ::= \" \"? ({alternatives})"));
+    if crate::provider::is_lamu_knightlm(model) {
+        // The gateway owns backend credentials. Its structured-output API
+        // constrains the move without giving RBC a private engine port.
+        // Allow for JSON punctuation and whitespace around the UCI token.
+        // The 20-token bare-move budget can truncate valid structured replies.
+        request.max_tokens = Some(48);
+        request.response_format = Some(serde_json::json!({
+            "type":"json_schema",
+            "json_schema":{"name":"chess_move","strict":true,"schema":{
+                "type":"object","properties":{"move":{"type":"string","enum":legal}},
+                "required":["move"],"additionalProperties":false
+            }}
+        }));
+    }
     Ok((request, legal))
 }
 
@@ -255,7 +269,15 @@ fn complete_knightlm_move(
     cancel: &Cancellation,
 ) -> Result<String, ErrorInfo> {
     let response = provider.complete(request, cancel, &mut |_| {})?;
-    let raw = response.content.trim();
+    let content = response.content.trim();
+    let structured = request
+        .response_format
+        .as_ref()
+        .and_then(|_| serde_json::from_str::<Value>(content).ok());
+    let raw = structured
+        .as_ref()
+        .and_then(|v| v["move"].as_str())
+        .unwrap_or(content);
     if !legal.iter().any(|mv| mv == raw) {
         return Err(error(
             error_code::PROTOCOL,

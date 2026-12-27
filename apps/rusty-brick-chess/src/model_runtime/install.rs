@@ -5,7 +5,6 @@ use std::panic::UnwindSafe;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use serde_json::json;
 
 use super::extract::extract_adapter;
 use super::{Activity, Code, Phase, Runtime, coded, failed};
@@ -26,6 +25,7 @@ impl Runtime {
             if let Some(reason) = busy {
                 return Err(coded(Code::Busy, reason));
             }
+            inner.cancel_install = false;
             inner.activity = Activity::Installing(Phase::Downloading {
                 bytes: 0,
                 total: self.config.manifest.total_bytes(),
@@ -47,6 +47,11 @@ impl Runtime {
             bail!("The install stopped unexpectedly. Press Get the model again.")
         });
         let mut inner = self.inner();
+        if inner.cancel_install {
+            inner.cancel_install = false;
+            inner.activity = Activity::Idle;
+            return;
+        }
         match result {
             Ok(()) => {
                 inner.activity = Activity::Idle;
@@ -56,14 +61,24 @@ impl Runtime {
         }
     }
 
+    pub(super) fn check_install(&self) -> Result<()> {
+        if self.inner().cancel_install {
+            bail!("Installation cancelled");
+        }
+        Ok(())
+    }
+
     /// Install and wait (tests, and the thread above).
     pub fn run_install(&self) -> Result<()> {
         let manifest = &self.config.manifest;
         if !self.config.unpinned {
             manifest.check_pinned()?;
         }
+        self.check_install()?;
+        self.code_dir()?;
         std::fs::create_dir_all(self.root())?;
-        let _ = std::fs::remove_file(self.marker());
+        let _exclusive = self.install_lock()?;
+        self.config.manifest.check_shape()?;
         // Python first, before the big weights: the private Python download (about 50 MB) and
         // the pip install are the likelier failures, and they are cheap to retry. A system
         // Python that is new enough is used as is; otherwise the pinned standalone one is fetched.
@@ -80,7 +95,9 @@ impl Runtime {
         // Staging: nothing here is ever seen as installed.
         let staging = self.root().join("staging");
         let parts = self.root().join("partial");
-        let _ = std::fs::remove_dir_all(&staging);
+        if staging.exists() {
+            std::fs::remove_dir_all(&staging)?;
+        }
         std::fs::create_dir_all(staging.join("base"))?;
         std::fs::create_dir_all(&parts)?;
         let mut finished = python_bytes;
@@ -137,21 +154,10 @@ impl Runtime {
             )
         })?;
 
-        // Atomic move into place, marker last.
         self.set_phase(Phase::Verifying);
-        for name in ["base", "adapter"] {
-            let live = self.root().join(name);
-            if live.exists() {
-                std::fs::remove_dir_all(&live)?;
-            }
-            std::fs::rename(staging.join(name), &live)?;
-        }
-        let _ = std::fs::remove_dir_all(&staging);
+        self.check_install()?;
+        self.activate(&staging)?;
         let _ = std::fs::remove_dir_all(&parts);
-        std::fs::write(
-            self.marker(),
-            json!({"revision": manifest.base.revision, "adapter_sha256": manifest.adapter.sha256, "fake": self.config.fake}).to_string(),
-        )?;
         Ok(())
     }
 }
@@ -160,6 +166,29 @@ impl Runtime {
 mod tests {
     use super::*;
     use crate::model_runtime::{Config, Manifest};
+
+    #[test]
+    fn cancelling_before_activation_preserves_the_previous_marker() {
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = Runtime::new(
+            temp.path(),
+            Config {
+                manifest: Manifest::pinned(),
+                unpinned: false,
+                fake: true,
+                dev_base_dir: None,
+                python: None,
+                code_dir: None,
+            },
+        );
+        let staging = runtime.root().join("staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(runtime.marker(), b"prior").unwrap();
+        runtime.inner().activity = Activity::Installing(Phase::Verifying);
+        runtime.stop();
+        assert!(runtime.activate(&staging).is_err());
+        assert_eq!(std::fs::read(runtime.marker()).unwrap(), b"prior");
+    }
 
     #[test]
     fn an_install_that_panics_is_a_failure_not_an_endless_install() {

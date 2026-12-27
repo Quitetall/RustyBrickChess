@@ -128,16 +128,21 @@ withBrowser(async (ctx) => {
   await evaluate("window.releaseModel()");
   await waitFor(async () => (await status()) === "Your move", "the machine's reply did not land");
   assert.equal(await selected(), "b1", "the machine's reply dropped the piece you were holding");
-  const before = (await sans()).length;
+  const allBeforeKnight = await sans();
+  const before = allBeforeKnight.length;
   const to = await evaluate(`document.querySelector('.play-board [data-square].target, .play-board [data-square].capture')?.dataset.square || ""`);
   assert.ok(to, "the held knight shows no square to go to");
   await square(to);
-  await waitFor(async () => (await sans()).length === before + 1, "the held knight's move was not played");
-  assert.match((await sans())[before], /^N/, "the move played was not the knight's");
-
-  // A premove made at once after your own move, while that move is still on its
-  // way to the server: the board shows your move played and takes the premove.
+  // The fetch wrapper holds the response after the server has already
+  // committed the bot reply. A poll can skip the intermediate one-ply state.
   await waitFor(async () => (await evaluate("window.held")) === 1, "the machine was not asked after the knight");
+  const committed = await sans();
+  assert.equal(committed.length, before + 2, "expected exactly one human move and one reply");
+  assert.match(committed[before], /^N/, "the move played was not the knight's");
+  assert.deepEqual(committed.slice(0, before), allBeforeKnight, "a prior ply changed");
+  console.log("Held knight and bot reply:", committed.slice(before));
+
+  // Queue while the next human move is still on the way to the server.
   await evaluate("window.releaseModel()");
   await waitFor(async () => (await status()) === "Your move", "the game did not come back to White");
   const legalNow = (await game(id)).legal_moves;

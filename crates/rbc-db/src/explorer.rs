@@ -205,3 +205,18 @@ impl Db {
             .optional()?)
     }
 }
+
+impl Db {
+    pub fn explorer_entries(&self) -> Result<i64> {
+        Ok(self
+            .conn()
+            .query_row("SELECT count(*) FROM explorer_cache", [], |r| r.get(0))?)
+    }
+
+    pub fn clear_explorer(&self) -> Result<()> {
+        self.write(|tx| {
+            tx.execute("DELETE FROM explorer_cache", [])?;
+            Ok(())
+        })
+    }
+}

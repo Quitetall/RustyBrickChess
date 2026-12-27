@@ -111,6 +111,7 @@ withBrowser(async (ctx) => {
     await playing.start();
     await clear();
     await click(".match-resign");
+    await click(".confirm-action");
     await waitFor(async () => (await playing.text(".result-head")) === "You lost", "resigning did not lose the game");
     list = await settled(/\/(Defeat|Victory)\.ogg$/);
     assertAudible(list, /\/sounds\/sfx\/Defeat\.ogg$/, 0.7);

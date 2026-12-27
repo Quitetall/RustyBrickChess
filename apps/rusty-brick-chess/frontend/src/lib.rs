@@ -16,6 +16,7 @@ mod ai_api;
 mod api;
 mod board;
 mod handlers;
+mod handoff;
 mod i18n;
 mod markdown;
 mod sound;
@@ -49,6 +50,7 @@ use views::AppState;
 #[component]
 pub fn App() -> impl IntoView {
     let state = AppState::new();
+    provide_context(state);
     state.assistant.watch_approvals();
     provide_context(board::BoardLook {
         theme: state.settings.settings_theme.into(),
@@ -139,21 +141,7 @@ pub fn App() -> impl IntoView {
     // The startup load; every filter control reloads by itself.
     reload();
 
-    Effect::new(move |_| {
-        spawn_detached(async move {
-            let loaded = api::with_retries(api::get_settings).await;
-            if let Err(error) = &loaded {
-                let lang = language.get_untracked();
-                status.set(format!(
-                    "{} ({error})",
-                    i18n::t(&lang, "status.settings_unloaded")
-                ));
-            }
-            if let Ok(saved) = loaded {
-                state.settings.load(saved);
-            }
-        });
-    });
+    load_settings(state);
 
     Effect::new(move |_| {
         spawn_detached(async move {
@@ -197,7 +185,10 @@ pub fn App() -> impl IntoView {
     // Home, the New tab page and Review's game chooser list the recent games.
     Effect::new(move |_| {
         let request = home_refresh.get();
-        if matches!(tab.get(), Tab::Home | Tab::Blank | Tab::Review) {
+        if matches!(
+            tab.get(),
+            Tab::Home | Tab::Blank | Tab::Review | Tab::Settings
+        ) {
             spawn_detached(async move {
                 if let Ok((list, _)) = api::list_games(&api::Filters::default(), 0).await
                     && home_refresh.get_untracked() == request
@@ -214,6 +205,14 @@ pub fn App() -> impl IntoView {
     let select_board = handlers::select_board(state);
     let activate_workspace = handlers::activate_workspace(state);
     let switch_tab = handlers::switch_tab(state);
+    let active_destination = move || match tab.get() {
+        Tab::Study => state.shell.study_hub.get(),
+        Tab::Openings => state.shell.opening_hub.get(),
+        Tab::Practice if state.practice.practice_mode.get() == PracticeMode::Engine => {
+            Tab::Workbench
+        }
+        page => page.destination(),
+    };
     let reopen_workspace = handlers::reopen_workspace(state);
 
     // A move on a stored board is written to it. The handler decides whether
@@ -262,6 +261,9 @@ pub fn App() -> impl IntoView {
     // it on the next load, so reopening the app returns to the same boards.
     let client = client_id();
     let client_for_restore = client.clone();
+    // Keep loading separate from permission to save. A failed restore must
+    // leave the workstation usable without overwriting the saved session.
+    let restoring = RwSignal::new(true);
     let resume_on_load = web_sys::window()
         .and_then(|window| window.performance())
         .and_then(|performance| {
@@ -439,6 +441,7 @@ pub fn App() -> impl IntoView {
                     i18n::t(&language.get_untracked(), "status.session_unloaded")
                 )),
             }
+            restoring.set(false);
         });
     });
 
@@ -516,9 +519,29 @@ pub fn App() -> impl IntoView {
         on_drop.forget();
     }
 
-    // The displayed score and lines belong to the position used in the request.
+    Effect::new(move |previous: Option<(Tab, u32)>| {
+        let here = (state.shell.tab.get(), state.shell.active_ws.get());
+        if previous.is_some_and(|last| last != here) {
+            if here.0 != Tab::Analysis {
+                handlers::stop_analysis(state);
+            }
+            handlers::cancel_engine_reply(state)();
+        }
+        here
+    });
+    // Reading a lazy memo can flush a pending board change after the
+    // click that started the search. Cancel only work on a different input.
     Effect::new(move |_| {
-        analysis_position.track();
+        let position = analysis_position.get();
+        let profile = state.settings.analysis_profile.get();
+        let searching_here = state.analysis.search_origin.with_value(|origin| {
+            origin
+                .as_ref()
+                .is_some_and(|(p, c)| *p == position && *c == profile)
+        });
+        if !searching_here {
+            handlers::stop_analysis(state);
+        }
         analysis.set(None);
         lines.set(Vec::new());
         engine_results.set(Vec::new());
@@ -619,39 +642,47 @@ pub fn App() -> impl IntoView {
         });
     });
 
-    global_keys(state);
-
-    let home_view = move || views::home::home(state);
-
-    let database_view = move || views::database::database(state);
-
-    let analysis_view = move || views::analysis::analysis(state);
-
-    let assistant_view = move || views::assistant::assistant(state);
-    let play_view = move || views::play::play(state);
-
-    let practice_view = move || views::practice::practice(state);
-    let study_view = move || views::study::study(state);
-    let compare_view = move || {
-        view! { <views::compare::CompareView ctx=state /> }
+    global_keys(state, restoring);
+    let drawer = state.assistant.drawer;
+    let board_query = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        tab.track();
+        drawer.set("");
+        board_query.set(String::new());
+    });
+    Effect::new(move |_| {
+        if drawer.get() == "boards" {
+            crate::focus::focus_soon(|| document().query_selector(".drawer-search").ok().flatten());
+        }
+    });
+    let nav = state.nav;
+    let rail = move || nav.state(state);
+    let label = move || {
+        i18n::t(
+            &language.get(),
+            if rail() == "expanded" {
+                "rail.collapse"
+            } else {
+                "rail.expand"
+            },
+        )
     };
-
-    let opening_view = move || views::opening::opening(state);
-
-    let puzzle_view = move || views::puzzle::puzzle(state);
-
-    let settings_view = move || views::settings::settings(state);
+    Effect::new(move |_| {
+        tab.track();
+        nav.focus.set(false);
+    });
 
     view! {
         <a class="skip-link" href="#app-main">{move || i18n::t(&language.get(), "a11y.skip")}</a>
         {move || (views::text_mode::on().get() && tab.get() == Tab::Analysis).then(|| view! {
             <a class="skip-link" href="#text-move">{move || i18n::t(&language.get(), "text.skip")}</a>
         })}
-        <div class="app">
-            <aside class="sidebar">
+        <div class="app" data-rail=rail class:focused=move ||nav.focus.get() prop:inert=move || restoring.get() aria-busy=move || restoring.get().to_string()>
+            <aside class="sidebar" id="application-navigation">
                 <div class="brand">
                     <span class="brand-mark" aria-hidden="true" inner_html=BRAND_MARK></span>
                     <span>"RustyBrickChess"</span>
+                    <button class="rail-toggle" aria-controls="application-navigation" aria-expanded=move ||(rail()=="expanded").to_string() title=label aria-label=label on:click=move |_|nav.toggle(state)>{views::icons::icon("sidebar")}</button>
                 </div>
                 <nav aria-label=move || i18n::t(&language.get(), "nav.sections")>
                     {[Tab::Home, Tab::Play, Tab::Train, Tab::Workbench, Tab::Settings]
@@ -659,9 +690,11 @@ pub fn App() -> impl IntoView {
                         .map(|destination| {
                             view! {
                                 <button
-                                    class=move || if tab.get().destination() == destination { "nav active" } else { "nav" }
-                                    aria-current=move || (tab.get().destination() == destination).then_some("page")
+                                    class=move || if active_destination() == destination { "nav active" } else { "nav" }
+                                    aria-current=move || (active_destination() == destination).then_some("page")
                                     data-destination=tab_name(destination)
+                                    title=move || i18n::t(&language.get(),destination.label())
+                                    aria-label=move || i18n::t(&language.get(),destination.label())
                                     on:click=move |_| switch_tab(destination)
                                 >
                                     {views::icons::icon(match destination {
@@ -674,7 +707,7 @@ pub fn App() -> impl IntoView {
                                     <span>{move || i18n::t(&language.get(), destination.label())}</span>
                                 </button>
                                 // The open hub lists its pages under it, as in the mockup.
-                                {move || (tab.get().destination() == destination && !hub_pages(destination).is_empty()).then(|| view! {
+                                {move || (active_destination() == destination && !hub_pages(destination).is_empty()).then(|| view! {
                                     <ul class="subnav">
                                         {hub_pages(destination).iter().map(|&page| view! {
                                             <li>
@@ -694,17 +727,46 @@ pub fn App() -> impl IntoView {
                         })
                         .collect_view()}
                 </nav>
-                // The board tree: every workspace and the boards it holds, so a
-                // board can be reached without first switching to its tab.
-                <details class="side-boards">
-                    <summary class="side-boards-title">
-                        {move || i18n::t(&language.get(), "boards.label")}
-                    </summary>
+                <div class="rail-utilities">
+                    <button class="nav" data-drawer="boards" title=move ||i18n::t(&language.get(),"coach.workspace")
+                        aria-label=move ||i18n::t(&language.get(),"coach.workspace") aria-expanded=move ||(!drawer.get().is_empty()).to_string()
+                        on:click=move |_|drawer.update(|v|*v=if v.is_empty(){"boards"}else{""})>
+                        {views::icons::icon("analysis")}<span>{move ||i18n::t(&language.get(),"coach.workspace")}</span>
+                    </button>
+                </div>
+                <button class="cmd-hint" title=move || i18n::t(&language.get(), "cmd.label")
+                    aria-label=move || i18n::t(&language.get(), "cmd.label") on:click=move |_| state.shell.palette_open.set(true)>
+                    {views::icons::icon("search")}<span>{move || i18n::t(&language.get(), "cmd.hint")}</span><kbd>"/"</kbd>
+                </button>
+                <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
+            </aside>
+            <div class="drawer-shade" hidden=move ||drawer.get().is_empty() on:click=move |_|drawer.set("")></div>
+            <aside class="workspace-drawer" hidden=move ||drawer.get().is_empty() aria-label=move ||i18n::t(&language.get(),"coach.workspace")>
+                <div class="drawer-heading"><h2>{move ||i18n::t(&language.get(),"coach.workspace")}</h2>
+                    <button class="drawer-close" aria-label=move ||i18n::t(&language.get(),"common.cancel") on:click=move |_|drawer.set("")>{views::icons::icon("close")}</button>
+                </div>
+                <div class="drawer-shortcuts">
+                    <button type="button" on:click=move |_|{drawer.set("");handlers::new_blank_tab(state)()}>{views::icons::icon("new")}{move ||i18n::t(&language.get(),"ws.new_tab")}</button>
+                    <button type="button" on:click=move |_|{drawer.set("");nav.focus.update(|f|*f= !*f)}>{views::icons::icon("focus")}{move ||i18n::t(&language.get(),"rail.focus")}</button>
+                </div>
+                <div class="drawer-switch">
+                    {[("boards","boards.label"),("chats","coach.chats")].into_iter().map(|(id,key)|view!{
+                        <button hidden=move ||id=="chats" && !state.show_coach() data-drawer-tab=id aria-pressed=move ||(drawer.get()==id).to_string() on:click=move |_|drawer.set(id)>{move ||i18n::t(&language.get(),key)}</button>
+                    }).collect_view()}
+                </div>
+                {move ||(drawer.get()=="chats").then(||views::assistant::drawer(state))}
+                <div class="side-boards" hidden=move ||drawer.get()!="boards">
+
+                    {handoff::bookmarks(state)}
+                    <input class="drawer-search" placeholder=move ||i18n::t(&language.get(),"coach.search") aria-label=move ||i18n::t(&language.get(),"coach.search")
+                        prop:value=move ||board_query.get() on:input=move |e|board_query.set(event_target_value(&e))/>
+                    {move ||matches!(tab.get(),Tab::Analysis|Tab::Assistant).then(||views::boards::boards_bar(state))}
                     <ul class="board-tree">
                         {move || {
                             let list = workspaces.get();
                             let current_ws = active_ws.get();
-                            list.into_iter().map(|ws| {
+                            let needle=board_query.get().trim().to_lowercase();
+                            list.into_iter().filter(|w|w.title.to_lowercase().contains(&needle)||w.boards.iter().any(|b|b.title.to_lowercase().contains(&needle))).map(|ws| {
                                 let ws_key = ws.key;
                                 let ws_active = ws_key == current_ws;
                                 let title = ws.title.clone();
@@ -715,8 +777,11 @@ pub fn App() -> impl IntoView {
                                     <li class=if ws_active { "tree-ws active" } else { "tree-ws" }>
                                         <button
                                             class="tree-ws-name"
-                                            on:click=move |_| if ws_key != active_ws.get_untracked() {
-                                                activate_workspace(ws_key);
+                                            on:click=move |_| {
+                                                if ws_key != active_ws.get_untracked() || tab.get_untracked()!=ws.kind.tab(){
+                                                    activate_workspace(ws_key);
+                                                }
+                                                drawer.set("");
                                             }
                                         >
                                             {title}
@@ -736,7 +801,7 @@ pub fn App() -> impl IntoView {
                                                                 if ws_key != active_ws.get_untracked() {
                                                                     activate_workspace(ws_key);
                                                                 }
-                                                                select(id.clone());
+                                                                select(id.clone());drawer.set("");
                                                             }
                                                         >
                                                             {label}
@@ -793,20 +858,14 @@ pub fn App() -> impl IntoView {
                             }}
                         </ul>
                     </details>
-                </details>
-                <button
-                    class="cmd-hint"
-                    aria-label=move || i18n::t(&language.get(), "cmd.label")
-                    on:click=move |_| state.shell.palette_open.set(true)
-                >
-                    {views::icons::icon("search")}
-                    <span>{move || i18n::t(&language.get(), "cmd.hint")}</span>
-                    <kbd>"/"</kbd>
-                </button>
-                <div class="side-foot">"AGPL-3.0 · BrickChess"</div>
+                </div>
             </aside>
-            <main class="main" id="app-main" tabindex="-1" data-view=move || tab_name(tab.get())>
-                <header class="topbar">
+            <main class="main" id="app-main" data-screen=move || views::screens::current(state).key() tabindex="-1" data-view=move || if restoring.get() { "restoring" } else { tab_name(tab.get()) }>
+                <button class="rail-restore" hidden=move || rail()!="hidden" aria-label=label title=label on:click=move |_|{
+                    if nav.focus.get_untracked(){nav.focus.set(false)}else{nav.toggle(state)}
+                }>{views::icons::icon("sidebar")}</button>
+                // WebKit can leave a :has(:empty) ancestor hidden after a native event.
+                <header class="topbar" hidden=move ||status.with(String::is_empty) && pending_approvals.with(Vec::is_empty)>
                     <span class="status" aria-live="polite">{move || status.get()}</span>
                     // Writes waiting for a person, from the Assistant or an MCP client.
                     {move || {
@@ -848,52 +907,10 @@ pub fn App() -> impl IntoView {
                     })
                 }}
                 {views::workspaces::workspaces_bar(state)}
-                // Stored boards belong to the analysis workspace, so the strip
-                // appears where a board is on screen: Analysis, and the
-                // Assistant, which writes to them.
-                {move || {
-                    if matches!(tab.get(), Tab::Analysis | Tab::Assistant) {
-                        views::boards::boards_bar(state).into_any()
-                    } else {
-                        ().into_any()
-                    }
-                }}
-                {move || match tab.get() {
-                    Tab::Home => home_view().into_any(),
-                    Tab::Train => views::home::hub(
-                        state, Tab::Train, &[Tab::Puzzles, Tab::Openings, Tab::Study, Tab::Practice],
-                    ).into_any(),
-                    Tab::Workbench => views::home::hub(
-                        state, Tab::Workbench, &[Tab::Review, Tab::Analysis, Tab::Database, Tab::Engines, Tab::Tournaments, Tab::Assistant, Tab::Compare, Tab::Stats],
-                    ).into_any(),
-                    Tab::Engines => view! {
-                        <section class="panel">
-                            <div class="panel-head">
-                                <h2>{move || i18n::t(&language.get(), "settings.engines")}</h2>
-                            </div>
-                            <div class="settings-form">{views::settings::engine_card(state)}</div>
-                        </section>
-                    }.into_any(),
-                    Tab::Tournaments => views::tournaments::tournaments(state).into_any(),
-                    Tab::Database => database_view().into_any(),
-                    Tab::Analysis => view! {
-                        {move || views::text_mode::on().get().then(|| views::text_mode::panel(state))}
-                        {analysis_view()}
-                    }.into_any(),
-                    Tab::Review => views::review::review(state).into_any(),
-                    Tab::Assistant => assistant_view().into_any(),
-                    Tab::Play => play_view().into_any(),
-                    Tab::Study => study_view().into_any(),
-                    Tab::Compare => compare_view().into_any(),
-                    Tab::Practice => practice_view().into_any(),
-                    Tab::Openings => opening_view().into_any(),
-                    Tab::Puzzles => puzzle_view().into_any(),
-                    Tab::Stats => views::stats::stats_view(state).into_any(),
-                    Tab::Settings => settings_view().into_any(),
-                    Tab::Blank => views::newtab::new_tab(state).into_any(),
-                }}
+                {move || views::screens::render(state,tab.get())}
             </main>
         </div>
+        {handoff::comparison(state)}
         {views::command::command_bar(state)}
         {views::command::shortcut_sheet(state)}
     }
@@ -905,7 +922,7 @@ const BRAND_MARK: &str = r#"<svg viewBox="0 0 32 32" width="26" height="26"><rec
 /// The keys that work everywhere: the command bar, the shortcut sheet and the
 /// workspace tabs. Ctrl is the desktop app's key; a browser keeps Ctrl+T/W/1-9
 /// for itself, so Alt does the same there.
-fn global_keys(state: AppState) {
+fn global_keys(state: AppState, restoring: RwSignal<bool>) {
     let new_blank_tab = handlers::new_blank_tab(state);
     let request_close = handlers::request_close(state);
     let cycle = handlers::cycle_workspace(state);
@@ -915,6 +932,14 @@ fn global_keys(state: AppState) {
             return;
         }
         let key = ev.key();
+        if key == "Escape" && !state.assistant.drawer.get_untracked().is_empty() {
+            state.assistant.drawer.set("");
+            ev.prevent_default();
+            return;
+        }
+        if restoring.get_untracked() {
+            return;
+        }
         let ctrl = ev.ctrl_key() || ev.meta_key();
         let alt = ev.alt_key();
         let typing = focus::typing(&ev);
@@ -928,6 +953,20 @@ fn global_keys(state: AppState) {
         }
         if key == "Escape" && state.shell.tab_menu.get_untracked().is_some() {
             state.shell.tab_menu.set(None);
+            return;
+        }
+        if key == "Escape" && state.nav.focus.get_untracked() {
+            state.nav.focus.set(false);
+            ev.prevent_default();
+            return;
+        }
+        if ctrl && !alt && !typing && state.nav.shortcut(&key) {
+            ev.prevent_default();
+            if ev.shift_key() {
+                state.nav.focus.update(|v| *v = !*v)
+            } else {
+                state.nav.toggle(state)
+            }
             return;
         }
         let plain = !ctrl && !alt;
@@ -1014,8 +1053,31 @@ fn crash_notice() {
 /// The pages a hub lists under it in the sidebar while it is open.
 fn hub_pages(hub: Tab) -> &'static [Tab] {
     match hub {
-        Tab::Train => &[Tab::Puzzles, Tab::Study, Tab::Openings, Tab::Practice],
-        Tab::Workbench => &[Tab::Review, Tab::Analysis, Tab::Database],
+        Tab::Train => views::screens::TRAIN,
+        Tab::Workbench => views::screens::WORKBENCH,
         _ => &[],
     }
+}
+
+fn load_settings(state: AppState) {
+    let ticket = state.settings.load_request.ticket();
+    spawn_detached(async move {
+        let loaded = api::with_retries(api::get_settings).await;
+        if !ticket.current() {
+            return;
+        }
+        match loaded {
+            Ok(saved) => {
+                api::remember_settings(&saved);
+                state.settings.load(saved);
+            }
+            Err(error) => state.shell.status.set(format!(
+                "{} ({error})",
+                i18n::t(
+                    &state.settings.language.get_untracked(),
+                    "status.settings_unloaded"
+                )
+            )),
+        }
+    });
 }

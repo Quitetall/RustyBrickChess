@@ -10,9 +10,11 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open }) => {
   const original = await selected();
   const names = () => evaluate('[...document.querySelectorAll("[data-game-id]")].map(row => row.children[1].textContent).sort().join(",")');
   const pgn = (name, move) => `[White "${name}"]\n[Black "Opponent"]\n[Result "*"]\n\n1. ${move} *`;
+  await click('[data-library-tools="import"]');
   await setField(".import textarea", pgn("Pasted", "e4"));
   await clickText(".import-actions button", "Import");
   await waitFor(async () => await names() === "Pasted", "pasted import did not appear");
+  await click(".import-close");
   await setField('input[placeholder="New database…"]', "Parity second");
   await clickText('.dbs:has(input[placeholder="New database…"]) button', "Create");
   await waitFor(async () => !!await selected() && (await selected()) !== original && await names() === "", "new database was not selected and empty");

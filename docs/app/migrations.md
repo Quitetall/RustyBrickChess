@@ -47,11 +47,33 @@ The client id that names that server row is kept in localStorage *and* in an
 `rbc_client` cookie. Clearing site data wipes one of them; holding both means
 "clear localStorage and reload" still finds the session the server is holding.
 
+## Personal exercises in schema v17
+
+Opening an older library builds exercises from its saved game reports once.
+The migration replays reviewed games locally and needs no engine or provider.
+It leaves unreviewed games alone. Allow extra time on first open if the file
+contains many reports.
+
+Reviewing a game replaces its generated positions in the same transaction as
+the new report. Train → Puzzles → From your games shows mistakes and blunders
+for You, the selected profile and linked accounts. Games between two of your
+names are excluded. Only legal recommendations that differ from the played move
+qualify. The opening label uses the latest recognised position up to ply 30.
+For filtering, positions with at most twelve pieces are endgames. Otherwise
+moves one through ten are opening positions and later moves are middlegames.
+
+The library shares practice history for the same player, variant, position and
+answer. Changing the recommended answer creates a fresh exercise. Removing a
+source game hides its exercises unless another game still supplies them.
+Restoring the game restores its exercises. Browser-only solve receipts from
+older versions lack a library or position identifier and are left untouched.
+Previously solved positions may therefore appear again after upgrading.
+
 ## Checking a database
 
 ```bash
 rusty-brick-chess --help          # the commands
-curl -s 127.0.0.1:8090/api/health # {"schema":16,...}
+curl -s 127.0.0.1:8090/api/health # {"schema":17,...}
 ```
 
 `/api/health` reports the version the running binary sees. A number lower than

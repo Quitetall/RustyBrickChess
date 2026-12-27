@@ -90,10 +90,18 @@ fn main() {
             "new_window" => open_window(app),
             "open_browser" => open_in_browser(app),
             "reload" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.eval("window.location.reload()");
+                if let Some(window) = active_window(app) {
+                    let _ = window.reload();
                 }
             }
+            #[cfg(target_os = "linux")]
+            "close_window" => {
+                if let Some(window) = active_window(app) {
+                    let _ = window.close();
+                }
+            }
+            #[cfg(target_os = "linux")]
+            "quit" => app.exit(0),
             _ => {}
         })
         .build(tauri::generate_context!())
@@ -360,10 +368,77 @@ fn build_window(
         local
     })
     .build()?;
+    #[cfg(windows)]
+    windows_shortcuts(&window)?;
     if let Some(icon) = app.default_window_icon() {
         let _ = window.set_icon(icon.clone());
     }
     Ok(())
+}
+
+/// WebView2 receives the focused child window's keys before the native
+/// menu loop. Use the same actions as File and View for those accelerators.
+#[cfg(windows)]
+fn windows_shortcuts(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webview2_com::{AcceleratorKeyPressedEventHandler, Microsoft::Web::WebView2::Win32::*};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_MENU, VK_N, VK_O, VK_R, VK_SHIFT,
+    };
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    window.with_webview(move |view| {
+        // SAFETY: the controller and its callback stay on the WebView2 UI thread.
+        // Only inspect this event and pass valid out parameters to COM. Queue
+        // app work off the callback stack before calling back into WebView2.
+        unsafe {
+            let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                    || GetKeyState(VK_CONTROL.0 as i32) >= 0
+                    || GetKeyState(VK_MENU.0 as i32) < 0
+                {
+                    return Ok(());
+                }
+                let mut key = 0;
+                args.VirtualKey(&mut key)?;
+                let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                let open = key == VK_O.0 as u32;
+                if !open && (shift || (key != VK_N.0 as u32 && key != VK_R.0 as u32)) {
+                    return Ok(());
+                }
+                let mut state = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+                args.PhysicalKeyStatus(&mut state)?;
+                args.SetHandled(true)?;
+                if !state.WasKeyDown.as_bool() {
+                    let handle = app.clone();
+                    let target = label.clone();
+                    std::thread::spawn(move || {
+                        if open {
+                            if shift {
+                                open_database(&handle);
+                            } else {
+                                open_pgn(&handle);
+                            }
+                        } else if key == VK_N.0 as u32 {
+                            open_window(&handle);
+                        } else if let Some(window) = handle.get_webview_window(&target) {
+                            let _ = window.reload();
+                        }
+                    });
+                }
+                Ok(())
+            }));
+            let mut token = 0;
+            if let Err(error) = view
+                .controller()
+                .add_AcceleratorKeyPressed(&handler, &mut token)
+            {
+                eprintln!("rbc-desktop: cannot register webview shortcuts: {error}");
+            }
+        }
+    })
 }
 
 /// Another window onto the same running server.
@@ -403,6 +478,16 @@ fn open_in_browser(app: &AppHandle) {
     if let Err(error) = app.opener().open_url(&url, None::<&str>) {
         notify(app, &format!("could not open a browser: {error}"));
     }
+}
+
+/// A menu can temporarily take keyboard focus. In that case only fall back
+/// to a single remaining window, never close a different window by guess.
+fn active_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    let mut windows = app.webview_windows().into_values();
+    if windows.len() == 1 {
+        return windows.next();
+    }
+    windows.find(|window| window.is_focused().unwrap_or(false))
 }
 
 fn focus_main(app: &AppHandle) {
@@ -459,10 +544,24 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&open_db)
         .separator()
         .item(&engine)
-        .separator()
-        .item(&PredefinedMenuItem::close_window(app, None)?);
-    if !cfg!(target_os = "macos") {
-        file = file.item(&PredefinedMenuItem::quit(app, None)?);
+        .separator();
+    // GTK renders the predefined Close and Quit entries disabled in muda 0.20.
+    #[cfg(target_os = "linux")]
+    {
+        let close = MenuItemBuilder::with_id("close_window", "Close Window")
+            .accelerator("Ctrl+W")
+            .build(app)?;
+        let quit = MenuItemBuilder::with_id("quit", "Quit")
+            .accelerator("Ctrl+Q")
+            .build(app)?;
+        file = file.item(&close).item(&quit);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        file = file.item(&PredefinedMenuItem::close_window(app, None)?);
+        if !cfg!(target_os = "macos") {
+            file = file.item(&PredefinedMenuItem::quit(app, None)?);
+        }
     }
     let edit = SubmenuBuilder::new(app, "Edit")
         .item(&PredefinedMenuItem::undo(app, None)?)

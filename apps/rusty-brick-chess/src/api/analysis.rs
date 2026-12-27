@@ -1,17 +1,28 @@
+pub mod backlog;
 use super::*;
+use knightlm_engine::SearchLimit;
 use rbc_wire::{
     AnalyzeBody, AnalyzeReply, CloudQuery, EngineAnalysis, EngineLine, Engines, GameOver,
     OpeningQuery, ReportQuery,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use scheduler::{Kind, Scheduler};
+use std::sync::atomic::Ordering;
 
 /// What the engines say about a position.
 pub async fn analyze(
+    headers: axum::http::HeaderMap,
     State(state): State<AppState>,
     Json(body): Json<AnalyzeBody>,
 ) -> Result<Json<AnalyzeReply>, ApiError> {
     let settings = effective(&state).await?;
     let variant = rbc_db::normalize_variant(body.variant.as_deref());
+    if variant_uci(&variant).is_some()
+        && matches!(&body.engines,Engines::Named(id) if id.starts_with("profile:"))
+    {
+        return Err(ApiError::BadRequest(
+            "Use the configured variant engine".into(),
+        ));
+    }
     let position = matches!(variant.as_str(), "standard" | "chess960")
         .then(|| knightlm_core::state::parse_chess(&body.fen).ok())
         .flatten()
@@ -23,8 +34,12 @@ pub async fn analyze(
             engines: Vec::new(),
         }));
     }
+    let named = match &body.engines {
+        Engines::Named(name) => Some(configured(&settings, name)?),
+        _ => None,
+    };
     let entries: Vec<Option<&EngineEntry>> = match &body.engines {
-        Engines::Named(name) => vec![Some(configured(&settings, name)?)],
+        Engines::Named(_) => vec![named.as_ref().map(|(entry, _)| entry)],
         // A variant has one engine that plays it; chess has every configured one.
         Engines::All if variant_uci(&variant).is_none() => settings
             .engines
@@ -37,13 +52,56 @@ pub async fn analyze(
     if entries.is_empty() {
         return Err(ApiError::Unavailable(crate::engine_locate::NO_ENGINE));
     }
-    let engines = entries
+    let engines: Vec<Chosen> = entries
         .into_iter()
         .map(|entry| choose(&settings, &body.fen, &variant, entry))
         .collect::<Result<_, _>>()?;
-    let depth = depth(&settings, body.depth);
-    let lines = body.lines.unwrap_or(1).clamp(1, MAX_LINES);
-    let engines = answers(engines, body.fen, depth, lines).await?;
+    let depth = depth(
+        &settings,
+        body.depth
+            .or_else(|| named.as_ref().map(|(_, d)| d.unwrap_or(settings.depth))),
+    );
+    let lines = body
+        .lines
+        .or_else(|| named.as_ref()?.0.options.get("MultiPV")?.parse().ok())
+        .unwrap_or(1)
+        .clamp(1, MAX_LINES);
+    let kind = if engines.len() > 1 {
+        Kind::Compare
+    } else if headers.get("x-rbc-engine").is_some_and(|h| h == "play") {
+        Kind::Play
+    } else {
+        Kind::Analysis
+    };
+    let limit = match headers.get("x-rbc-limit") {
+        None => SearchLimit::Depth(depth),
+        Some(value) => {
+            let parsed = value
+                .to_str()
+                .ok()
+                .and_then(|v| v.split_once('='))
+                .and_then(|(unit, n)| Some((unit, n.parse::<u32>().ok()?)));
+            match parsed {
+                Some(("ms", n @ 50..=30000)) => SearchLimit::MoveTime(n),
+                Some(("nodes", n @ 1..=100_000_000)) => SearchLimit::Nodes(n),
+                _ => return Err(ApiError::BadRequest("Invalid search limit".into())),
+            }
+        }
+    };
+    let input = backlog::Input {
+        fen: body.fen,
+        variant,
+        limit,
+        lines,
+    };
+    let engines = answers(
+        kind,
+        state,
+        engines,
+        input,
+        headers.get("x-rbc-cache").is_some_and(|v| v == "refresh"),
+    )
+    .await?;
     Ok(Json(AnalyzeReply { game_over, engines }))
 }
 
@@ -55,7 +113,17 @@ const SEARCH_TIMEOUT_S: u64 = 60;
 
 /// The depth to search: the one asked for, else the saved one.
 fn depth(settings: &Settings, asked: Option<u32>) -> u32 {
-    asked.unwrap_or(settings.depth).clamp(1, MAX_DEPTH)
+    asked
+        .or_else(|| {
+            settings
+                .engines
+                .iter()
+                .find(|e| Some(&e.path) == settings.engine_path.as_ref())?
+                .active()
+                .map(|p| p.depth)
+        })
+        .unwrap_or(settings.depth)
+        .clamp(1, MAX_DEPTH)
 }
 
 /// An engine chosen to answer, and the options it starts with.
@@ -66,12 +134,25 @@ struct Chosen {
 }
 
 /// The configured engine called `name`, by its name or its path.
-fn configured<'a>(settings: &'a Settings, name: &str) -> Result<&'a EngineEntry, ApiError> {
-    settings
+pub(crate) fn configured(
+    settings: &Settings,
+    name: &str,
+) -> Result<(EngineEntry, Option<u32>), ApiError> {
+    if let Some(id) = name.strip_prefix("profile:") {
+        for entry in &settings.engines {
+            if let Some(p) = entry.profiles.iter().find(|p| p.id == id && p.valid()) {
+                return Ok((entry.configured(p), Some(p.depth)));
+            }
+        }
+        return Err(ApiError::BadRequest("Unknown engine profile".into()));
+    }
+    let entry = settings
         .engines
         .iter()
-        .find(|e| e.path == name || e.name == name)
-        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))
+        .find(|e| e.path == name)
+        .or_else(|| settings.engines.iter().find(|e| e.name == name))
+        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))?;
+    Ok((entry.clone(), entry.active().map(|p| p.depth)))
 }
 
 /// The engine that answers about `fen`: `entry`, else the variant engine for a
@@ -102,34 +183,42 @@ fn choose(
 
 /// `lines` lines from `engine` at `depth`, in an engine slot.
 async fn search(
+    scheduler: &Scheduler,
+    kind: Kind,
     engine: &Chosen,
     fen: String,
-    depth: u32,
+    limit: SearchLimit,
     lines: u32,
 ) -> anyhow::Result<Vec<knightlm_engine::Analysis>> {
-    run_engine(
-        engine.path.clone(),
-        SEARCH_TIMEOUT_S,
-        engine.options.clone(),
-        move |engine| engine.analyse_lines(&fen, depth, lines),
-    )
-    .await
+    let path = engine.path.clone();
+    scheduler
+        .run(kind, engine.options.clone(), move |options, cancel| {
+            knightlm_engine::Engine::spawn_cancellable(&path, SEARCH_TIMEOUT_S, options, cancel)?
+                .analyse_limited(&fen, limit, lines)
+        })
+        .await
 }
 
 /// Each engine's lines, in the order given. The searches take their slots
 /// in turn and run at once as slots allow; an engine that fails costs only its
 /// own entry.
 async fn answers(
+    kind: Kind,
+    state: AppState,
     engines: Vec<Chosen>,
-    fen: String,
-    depth: u32,
-    lines: u32,
+    input: backlog::Input,
+    refresh: bool,
 ) -> Result<Vec<EngineAnalysis>, ApiError> {
     let mut searches = tokio::task::JoinSet::new();
     for (index, engine) in engines.into_iter().enumerate() {
-        let fen = fen.clone();
+        let scheduler = state.scheduler.clone();
+        let store = state.backlog.clone();
+        let input = input.clone();
         searches.spawn(async move {
-            let (lines, error) = match search(&engine, fen, depth, lines).await {
+            let (lines, error) = match store
+                .resolve(&scheduler, kind, &engine, &input, refresh)
+                .await
+            {
                 Ok(lines) => (lines, None),
                 Err(error) => {
                     // The reply carries the outermost message; the log keeps the causes.
@@ -140,7 +229,7 @@ async fn answers(
             let answer = EngineAnalysis {
                 name: engine.name,
                 path: engine.path,
-                lines: lines.into_iter().map(wire_line).collect(),
+                lines,
                 error,
             };
             (index, answer)
@@ -185,6 +274,7 @@ fn wire_line(line: knightlm_engine::Analysis) -> EngineLine {
         multipv,
     } = line;
     EngineLine {
+        source: None,
         engine,
         version,
         depth,
@@ -195,16 +285,6 @@ fn wire_line(line: knightlm_engine::Analysis) -> EngineLine {
         nodes,
         nps,
         multipv,
-    }
-}
-
-/// Set when the request it belongs to is dropped, as it is when the client
-/// leaves, so the engine work it started stops and frees its slot.
-struct Abandoned(Arc<AtomicBool>);
-
-impl Drop for Abandoned {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Relaxed);
     }
 }
 
@@ -240,92 +320,94 @@ pub async fn game_report(
     }
     let (path, options) = engine_for(&settings, &game.fen, &variant, None)?;
     let (start, moves) = (game.fen.clone(), game.moves.clone());
-    let abandoned = Abandoned(Arc::new(AtomicBool::new(false)));
-    let left = abandoned.0.clone();
-    let (report, eval_rows) = engine_task(move || {
-        let variant_type = knightlm_core::state::variant_for_name(&variant);
-        let mode = if variant_type == shakmaty::variant::Variant::Chess {
-            if variant == "chess960" {
-                shakmaty::CastlingMode::Chess960
+    let (report, eval_rows) = state
+        .scheduler
+        .run(Kind::Review, options, move |options, left| {
+            let variant_type = knightlm_core::state::variant_for_name(&variant);
+            let mode = if variant_type == shakmaty::variant::Variant::Chess {
+                if variant == "chess960" {
+                    shakmaty::CastlingMode::Chess960
+                } else {
+                    shakmaty::CastlingMode::Standard
+                }
             } else {
                 shakmaty::CastlingMode::Standard
+            };
+            let (mut pos, mode) =
+                knightlm_core::state::parse_variant_fen(&start, variant_type, mode)?;
+            let white_first = pos.turn() == shakmaty::Color::White;
+            let sans: Vec<String> = moves.split_whitespace().map(str::to_owned).collect();
+            let mut ucis = Vec::new();
+            let mut fens = vec![fen_of(&pos)];
+            for san in &sans {
+                let mv = SanPlus::from_ascii(san.as_bytes())?.san.to_move(&pos)?;
+                ucis.push(UciMove::from_move(mv, mode).to_string());
+                pos = pos.play(mv)?;
+                fens.push(fen_of(&pos));
             }
-        } else {
-            shakmaty::CastlingMode::Standard
-        };
-        let (mut pos, mode) = knightlm_core::state::parse_variant_fen(&start, variant_type, mode)?;
-        let white_first = pos.turn() == shakmaty::Color::White;
-        let sans: Vec<String> = moves.split_whitespace().map(str::to_owned).collect();
-        let mut ucis = Vec::new();
-        let mut fens = vec![fen_of(&pos)];
-        for san in &sans {
-            let mv = SanPlus::from_ascii(san.as_bytes())?.san.to_move(&pos)?;
-            ucis.push(UciMove::from_move(mv, mode).to_string());
-            pos = pos.play(mv)?;
-            fens.push(fen_of(&pos));
-        }
-        let mut engine = knightlm_engine::Engine::spawn_with(&path, 120, options)?;
-        let mut evals = Vec::with_capacity(fens.len());
-        for f in &fens {
-            anyhow::ensure!(!left.load(Ordering::Relaxed), "the review was left");
-            let terminal = knightlm_core::state::parse_variant_fen(f, variant_type, mode)
-                .ok()
-                .filter(|(pos, _)| pos.legal_moves().is_empty())
-                .map(|(pos, _)| pos.is_checkmate());
-            if let Some(mated) = terminal {
-                // No move for the engine to play: mated (the side to move has lost)
-                // or stalemated (a draw).
-                evals.push(knightlm_engine::Analysis {
-                    engine: String::new(),
-                    version: String::new(),
-                    depth,
-                    best_move: "-".into(),
-                    score_cp: (!mated).then_some(0),
-                    mate: mated.then_some(0),
-                    pv: Vec::new(),
-                    nodes: None,
-                    nps: None,
-                    multipv: None,
-                });
-            } else {
-                evals.push(engine.analyse(f, depth)?);
-            }
-        }
-        let eval_rows: Vec<(i64, Option<i32>, Option<i32>)> = evals
-            .iter()
-            .enumerate()
-            .map(|(i, a)| (i as i64, a.score_cp, a.mate))
-            .collect();
-        let mut inputs = Vec::with_capacity(sans.len());
-        for i in 0..ucis.len() {
-            inputs.push(MoveInput {
-                san: sans[i].clone(),
-                uci: ucis[i].clone(),
-                eval_before: to_eval(&evals[i]),
-                // The eval after the move is from the opponent's point of view. A
-                // mated opponent (mate 0) has lost: for the mover that is a won
-                // position, which negating mate 0 would not say.
-                eval_after: if evals[i + 1].mate == Some(0) {
-                    Eval::Mate(1)
+            let mut engine =
+                knightlm_engine::Engine::spawn_cancellable(&path, 120, options, left.clone())?;
+            let mut evals = Vec::with_capacity(fens.len());
+            for f in &fens {
+                anyhow::ensure!(!left.load(Ordering::Relaxed), "the review was left");
+                let terminal = knightlm_core::state::parse_variant_fen(f, variant_type, mode)
+                    .ok()
+                    .filter(|(pos, _)| pos.legal_moves().is_empty())
+                    .map(|(pos, _)| pos.is_checkmate());
+                if let Some(mated) = terminal {
+                    // No move for the engine to play: mated (the side to move has lost)
+                    // or stalemated (a draw).
+                    evals.push(knightlm_engine::Analysis {
+                        engine: String::new(),
+                        version: String::new(),
+                        depth,
+                        best_move: "-".into(),
+                        score_cp: (!mated).then_some(0),
+                        mate: mated.then_some(0),
+                        pv: Vec::new(),
+                        nodes: None,
+                        nps: None,
+                        multipv: None,
+                    });
                 } else {
-                    negate(to_eval(&evals[i + 1]))
-                },
-                best_move: Some(evals[i].best_move.clone()),
-            });
-        }
-        Ok((
-            brick_chess_analysis::analyze(
-                &inputs,
-                &AnalysisConfig {
-                    white_first,
-                    ..AnalysisConfig::default()
-                },
-            ),
-            eval_rows,
-        ))
-    })
-    .await?;
-    drop(abandoned);
+                    evals.push(engine.analyse(f, depth)?);
+                }
+            }
+            let eval_rows: Vec<(i64, Option<i32>, Option<i32>)> = evals
+                .iter()
+                .enumerate()
+                .map(|(i, a)| (i as i64, a.score_cp, a.mate))
+                .collect();
+            let mut inputs = Vec::with_capacity(sans.len());
+            for i in 0..ucis.len() {
+                inputs.push(MoveInput {
+                    san: sans[i].clone(),
+                    uci: ucis[i].clone(),
+                    eval_before: to_eval(&evals[i]),
+                    // The eval after the move is from the opponent's point of view. A
+                    // mated opponent (mate 0) has lost: for the mover that is a won
+                    // position, which negating mate 0 would not say.
+                    eval_after: if evals[i + 1].mate == Some(0) {
+                        Eval::Mate(1)
+                    } else {
+                        negate(to_eval(&evals[i + 1]))
+                    },
+                    best_move: Some(evals[i].best_move.clone()),
+                });
+            }
+            Ok((
+                brick_chess_analysis::analyze(
+                    &inputs,
+                    &AnalysisConfig {
+                        white_first,
+                        ..AnalysisConfig::default()
+                    },
+                ),
+                eval_rows,
+            ))
+        })
+        .await?;
+
     let report_json = serde_json::to_string(&report)?;
     let kept = state
         .with_db(move |db| db.save_report_if(&game, depth, &eval_rows, &report_json))
@@ -362,6 +444,7 @@ pub(crate) fn strength_options(elo: Option<u32>) -> Vec<(String, String)> {
 /// One move for an engine seat in a match: the named engine (or the default
 /// one when `engine` is empty), limited to `elo` when given.
 pub(crate) async fn engine_seat_move(
+    kind: Kind,
     state: &AppState,
     fen: &str,
     engine: &str,
@@ -371,18 +454,33 @@ pub(crate) async fn engine_seat_move(
     let entry = (!engine.trim().is_empty())
         .then(|| configured(&settings, engine))
         .transpose()?;
-    let mut chosen = choose(&settings, fen, "standard", entry)?;
+    let mut chosen = choose(&settings, fen, "standard", entry.as_ref().map(|(e, _)| e))?;
     // The seat's strength wins over any strength option the entry carries.
-    chosen
-        .options
-        .extra
-        .retain(|(name, _)| name != "UCI_LimitStrength" && name != "UCI_Elo");
-    chosen.options.extra.extend(strength_options(elo));
-    let depth = match elo {
-        Some(_) => depth(&settings, None).min(LIMITED_DEPTH),
-        None => depth(&settings, None),
+    if elo.is_some() {
+        chosen.options.extra.retain(|(name, _)| {
+            !matches!(
+                name.as_str(),
+                "UCI_LimitStrength" | "UCI_Elo" | "Skill Level"
+            )
+        });
+        chosen.options.extra.extend(strength_options(elo));
+    }
+    let requested = entry.as_ref().map(|(_, d)| d.unwrap_or(settings.depth));
+    let depth = depth(&settings, requested);
+    let depth = if elo.is_some() {
+        depth.min(LIMITED_DEPTH)
+    } else {
+        depth
     };
-    let best = search(&chosen, fen.to_owned(), depth, 1).await?;
+    let best = search(
+        &state.scheduler,
+        kind,
+        &chosen,
+        fen.to_owned(),
+        SearchLimit::Depth(depth),
+        1,
+    )
+    .await?;
     Ok(best
         .into_iter()
         .next()
@@ -482,8 +580,15 @@ pub async fn cloud_eval(Query(q): Query<CloudQuery>) -> Result<Json<serde_json::
     Ok(Json(value))
 }
 
-pub async fn test_engine(Json(body): Json<rbc_wire::EngineTest>) -> Json<rbc_wire::EngineInfo> {
-    let info = tokio::task::spawn_blocking(move || crate::console::probe(&body.path))
+pub async fn test_engine(
+    State(state): State<AppState>,
+    Json(body): Json<rbc_wire::EngineTest>,
+) -> Json<rbc_wire::EngineInfo> {
+    let info = state
+        .scheduler
+        .run(Kind::Probe, Default::default(), move |_, cancel| {
+            Ok(crate::console::probe(&body.path, cancel))
+        })
         .await
         .unwrap_or_else(|e| rbc_wire::EngineInfo {
             ok: false,
@@ -505,15 +610,31 @@ pub async fn console_start(
         .filter(|p| !p.trim().is_empty())
         .or_else(|| settings.engines.first().map(|e| e.path.clone()))
         .ok_or(ApiError::Unavailable("no engine is configured"))?;
+    let (path, mut options) = if path.starts_with("profile:") {
+        let (entry, _) = configured(&settings, &path)?;
+        let mut options = knightlm_engine::EngineOptions::default();
+        apply_entry_options(&mut options, Some(&entry));
+        (entry.path, options)
+    } else {
+        (path, Default::default())
+    };
     let slot = state.console.clone();
+    let _ = console_stop(State(state.clone())).await?;
+    let lease = state
+        .scheduler
+        .admit(Kind::Console, &mut options)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let commands = options.commands();
     let name = tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         let mut guard = lock(&slot);
-        if let Some(old) = guard.take() {
-            old.stop();
+        anyhow::ensure!(!lease.cancel.load(Ordering::Relaxed), "Console cancelled");
+        let mut console = crate::console::Console::spawn(&path, lease.cancel.clone())?;
+        for command in commands {
+            console.send(&command)?;
         }
-        let console = crate::console::Console::spawn(&path)?;
         let name = console.name.clone();
-        *guard = Some(console);
+        *guard = Some((console, lease));
         Ok(name)
     })
     .await??;
@@ -534,9 +655,10 @@ pub async fn console_command(
     let slot = state.console.clone();
     let output = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
         let mut guard = lock(&slot);
-        let console = guard
+        let (console, lease) = guard
             .as_mut()
             .ok_or_else(|| anyhow::anyhow!("engine console is not running"))?;
+        lease.reserve_command(&body.command)?;
         console.command(&body.command, body.wait_ms.unwrap_or(500))
     })
     .await??;
@@ -549,7 +671,7 @@ pub async fn console_stop(
     let slot = state.console.clone();
     tokio::task::spawn_blocking(move || {
         let mut guard = lock(&slot);
-        if let Some(console) = guard.take() {
+        if let Some((console, _lease)) = guard.take() {
             console.stop();
         }
     })

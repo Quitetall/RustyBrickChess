@@ -6,7 +6,7 @@ withBrowser(async ({ evaluate, click, clickText, setField, destination, view }) 
   await setField(".ws-new","analysis","change");
   await view("analysis");
   await click('[data-analysis-view="detailed"]');
-  await clickText(".detailed-analysis button","AI chat");
+  await click(".analysis .coach-launch");await click(".analysis .coach-tools");
   const action = text => clickText(".engine-dock button",text);
   const fen = () => evaluate('document.querySelector(".recorded-board .fen-line code")?.textContent');
   const before = await fen();
@@ -41,7 +41,7 @@ withBrowser(async ({ evaluate, click, clickText, setField, destination, view }) 
   assert.equal(await evaluate('document.querySelectorAll(".engine-dock .chat-msg.assistant").length'),3);
   await click(".dock-close");
   assert.equal(await evaluate('!!document.querySelector(".engine-dock")'),false);
-  await clickText(".detailed-analysis button","AI chat");
+  await click(".analysis .coach-launch");await click(".analysis .coach-tools");
   assert.equal(await evaluate('document.querySelectorAll(".engine-dock .chat-msg.assistant").length'),3);
 
   await evaluate("window.delayChat = true");

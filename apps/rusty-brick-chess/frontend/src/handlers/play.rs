@@ -99,6 +99,7 @@ pub(crate) fn cancel_engine_reply(s: AppState) -> impl Fn() + Copy + 'static {
     } = s.analysis;
     move || {
         engine_reply.cancel();
+        s.analysis.reply_search.cancel();
         thinking.set(false);
     }
 }
@@ -121,17 +122,18 @@ pub(crate) fn ask_engine(s: AppState) -> impl Fn(String) + Copy + 'static {
         tab,
         ..
     } = s.shell;
-    let SettingsState { settings_depth, .. } = s.settings;
+    let selected = s.settings.analysis_profile;
     move |position: String| {
         let ticket = engine_reply.ticket();
         thinking.set(true);
-        let depth = settings_depth.get_untracked();
+        let choice = selected.get_untracked();
         let workspace = active_ws.get_untracked();
         let game = selected_game_id.get_untracked();
         let variant = board_variant.get_untracked();
         let side = play_as.get_untracked();
-        spawn_detached(async move {
-            let reply = api::analyze(&position, depth, &variant).await;
+        s.analysis.reply_search.start(async move {
+            let reply =
+                crate::views::profiles::analyze(true, false, s, &position, &variant, &choice).await;
             if !ticket.current() {
                 return;
             }
@@ -359,6 +361,7 @@ fn normalize_san(san: &str) -> String {
 
 /// Guessing `game`'s moves starts again from its first move.
 pub(crate) fn reset_guess(s: AppState, game: &api::Game) {
+    s.training.touch(crate::views::trainer::Exercise::Guess);
     s.practice.practice_step.set(0);
     s.practice.practice_hits.set(0);
     s.practice.practice_misses.set(0);
@@ -431,7 +434,10 @@ pub(crate) fn on_practice_move(s: AppState) -> impl Fn((String, String, String))
         if normalize_san(&san) == normalize_san(&sans[step]) {
             let hits = practice_hits.get_untracked() + 1;
             practice_hits.set(hits);
+            s.training.touch(crate::views::trainer::Exercise::Guess);
             practice_step.set(step + 1);
+            // Rebuild only the answered prefix when returning from another tab.
+            practice_goto.set(Some(step + 1));
             if step + 1 >= sans.len() {
                 practice_feedback.set(i18n::tf(
                     &language.get(),
@@ -470,11 +476,7 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         spar_thinking,
         ..
     } = s.practice;
-    let SettingsState {
-        language,
-        settings_depth,
-        ..
-    } = s.settings;
+    let SettingsState { language, .. } = s.settings;
     move |position: String| {
         let board = match brick_chess::Widget::from_fen(&position) {
             Ok(board) => board,
@@ -503,9 +505,11 @@ pub(crate) fn advance_spar(s: AppState) -> impl Fn(String) + Copy + 'static {
         spar_thinking.set(true);
         spar_status.set(i18n::t(&language.get_untracked(), "analysis.engine_thinking").into());
         let epoch = spar_epoch.get_untracked();
-        let depth = settings_depth.get_untracked();
-        spawn_detached(async move {
-            let reply = api::analyze(&position, depth, "standard").await;
+        let choice = s.settings.spar_profile.get_untracked();
+        s.practice.spar_search.start(async move {
+            let reply =
+                crate::views::profiles::analyze(true, false, s, &position, "standard", &choice)
+                    .await;
             if spar_epoch.get_untracked() != epoch {
                 return;
             }
@@ -551,7 +555,9 @@ pub(crate) fn start_spar(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
             spar_status.set(error.to_string());
             return;
         }
+        s.practice.spar_search.cancel();
         spar_epoch.update(|epoch| *epoch += 1);
+        s.training.touch(crate::views::trainer::Exercise::Spar);
         spar_player.set(spar_color.get_untracked());
         spar_finished.set(false);
         spar_play.set(None);
@@ -563,6 +569,8 @@ pub(crate) fn start_spar(s: AppState) -> impl Fn(MouseEvent) + Copy + 'static {
 pub(crate) fn on_spar_move(s: AppState) -> impl Fn((String, String, String)) + Copy + 'static {
     let advance_spar = crate::handlers::advance_spar(s);
     move |(_uci, _san, position): (String, String, String)| {
+        s.training.touch(crate::views::trainer::Exercise::Spar);
+        s.practice.spar_play.set(None);
         advance_spar(position);
     }
 }
@@ -587,33 +595,42 @@ pub(crate) fn request_match_move(s: AppState) -> impl Fn(String, u32) + Copy + '
             return;
         }
         let white_moves = white_to_move(&board_fen);
-        let list = engines.get_untracked();
-        let index = if white_moves {
-            match_white.get_untracked()
+        let list = crate::views::profiles::choices(&engines.get_untracked());
+        let selected = if white_moves {
+            match_white
         } else {
-            match_black.get_untracked()
+            match_black
         };
-        let Some(entry) = list.get(index).cloned() else {
+        let id = selected.get_untracked();
+        let choice = if id.is_empty() {
+            list.get(usize::from(!white_moves))
+        } else {
+            list.iter().find(|(key, _)| *key == id)
+        };
+        let Some((key, name)) = choice.cloned() else {
             match_status.set(i18n::t(&language.get(), "status.m04").into());
             match_running.set(false);
             return;
         };
+        if id.is_empty() {
+            selected.set(key.clone());
+        }
         let depth = match_depth.get_untracked().clamp(1, 30);
 
         match_status.set(i18n::tf(
             &language.get(),
             "play.is_thinking",
-            &[("name", entry.name.clone())],
+            &[("name", name)],
         ));
-        spawn_detached(async move {
+        s.practice.match_search.start(async move {
             let body = api::AnalyzeBody {
                 fen: board_fen.clone(),
                 variant: Some("standard".into()),
                 depth: Some(depth),
                 lines: Some(1),
-                engines: api::Engines::Named(entry.path.clone()),
+                engines: api::Engines::Named(key),
             };
-            let reply = api::ask_engines(&body).await;
+            let reply = api::engine_post::<api::AnalyzeReply>(&body, true, false).await;
             if !match_running.get_untracked() || match_epoch.get_untracked() != epoch {
                 return;
             }
@@ -686,8 +703,8 @@ pub(crate) fn on_match_play(s: AppState) -> impl Fn((String, String, String)) + 
 }
 
 pub(crate) fn start_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy + 'static {
-    let AnalysisState { fen, .. } = s.analysis;
     let PracticeState {
+        match_position: fen,
         match_epoch,
         match_moves,
         match_pgn,
@@ -750,6 +767,7 @@ pub(crate) fn pause_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy
     } = s.practice;
     let SettingsState { language, .. } = s.settings;
     move |_: leptos::ev::MouseEvent| {
+        s.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         match_running.set(false);
         if match_result.get_untracked().is_empty() {
@@ -771,6 +789,7 @@ pub(crate) fn reset_match(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy
         ..
     } = s.practice;
     move |_: leptos::ev::MouseEvent| {
+        s.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         match_running.set(false);
         match_play.set(None);

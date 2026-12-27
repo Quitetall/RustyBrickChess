@@ -30,12 +30,48 @@ pub(super) fn column(page: Page) -> impl IntoView {
         ..
     } = page;
     let language = page.ctx.settings.language;
+    let training = page.ctx.training;
+    let resume = page.resume;
+
     let message = page.ctx.shell.status;
     let t = move |key: &'static str| page.t(key);
     let notes_locked = move || page.notes_locked();
     let reload_after =
         move |study_id: String, result: Result<(), String>| page.reload_after(study_id, result);
-    let open_in_analysis = crate::handlers::open_study_board(page.ctx);
+    let flipped = RwSignal::new(false);
+    let capture = move |b: &api::Board| {
+        let ply = board_ply.get_untracked();
+        let (text, glyph) = move_notes
+            .content
+            .with_untracked(|v| study_moves::at(v, ply));
+        let mut marks = board_arrows.get_untracked();
+        marks.extend(
+            move_notes
+                .content
+                .with_untracked(|v| study_moves::shapes_at(v, ply)),
+        );
+        crate::handoff::Document {
+            source: crate::handoff::Source::Study {
+                study: open_id.get_untracked().unwrap_or_default(),
+                chapter: active_chapter.get_untracked().unwrap_or_default(),
+                board: b.id.clone(),
+                revision: move_notes.revision.get_untracked(),
+            },
+            title: b.title.clone(),
+            database: page
+                .ctx
+                .library
+                .db_list
+                .with_untracked(|l| crate::model::open_database(l)),
+            start: b.start_fen.clone(),
+            moves: board_moves.get_untracked(),
+            ply,
+            fen: page.board_fen.get_untracked(),
+            variant: b.variant.clone(),
+            flipped: flipped.get_untracked(),
+            note: crate::handoff::Note { text, glyph, marks },
+        }
+    };
 
     // The middle column follows the selected board. One effect keeps the board,
     // its moves, its shapes and its annotations together, so the tree and the
@@ -46,12 +82,14 @@ pub(super) fn column(page: Page) -> impl IntoView {
     let refused = RwSignal::new(false);
     // Set by a move played by hand, until the line it made is taken.
     let played = StoredValue::new(false);
+    let board_options = NodeRef::<leptos::html::Details>::new();
     Effect::new(move |_| {
         board_tick.track();
         refused.set(false);
         played.set_value(false);
         let ticket = board_load.ticket();
         let Some(id) = active_board.get() else {
+            page.board_fen.set(String::new());
             board.set(None);
             board_moves.set(Vec::new());
             board_arrows.set(Vec::new());
@@ -78,7 +116,14 @@ pub(super) fn column(page: Page) -> impl IntoView {
                         .unwrap_or_default();
                     let shapes = crate::board::shapes_from_content(&content);
                     move_notes.load(&loaded, content);
-                    practising.set(false);
+                    let requested = resume.try_update_value(Option::take).flatten();
+                    let continuing = requested
+                        .is_some_and(|(id, rev)| id == loaded.id && rev == loaded.revision);
+                    practising.set(continuing && !moves.is_empty());
+                    page.inspector.set("lesson");
+                    if page.ctx.shell.study_hub.get_untracked() == crate::model::Tab::Train {
+                        training.touch(crate::views::trainer::Exercise::Chapter);
+                    }
                     board_moves.set(moves);
                     board_arrows.set(shapes);
                     board.set(Some(loaded));
@@ -131,7 +176,8 @@ pub(super) fn column(page: Page) -> impl IntoView {
             goto_ply.set(Some(at));
             return;
         }
-        if notes_locked() {
+        if notes_locked() || page.preview.get_untracked() {
+            page.split.right.set(true);
             refused.set(true);
             put_back();
             return;
@@ -159,7 +205,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
         let mut kept = stored;
         kept.truncate(at);
         kept.extend(line.into_iter().skip(at));
-        move_notes.change(|content| study_moves::set_line(content, &kept, at));
+        move_notes.replace_line(&kept, at);
         board_moves.set(kept);
     };
 
@@ -173,6 +219,10 @@ pub(super) fn column(page: Page) -> impl IntoView {
                     let frozen = page.frozen(published);
                     view! {
                         <div class="board-strip">
+                            <button class="study-options" title=move ||t("board.tools") aria-label=move ||t("board.tools")
+                                on:click=move |_|{
+                                    if let Some(menu)=board_options.get_untracked(){menu.set_open(!menu.open());}
+                                }>{crate::views::icons::icon("settings")}</button>
                             // Only the strip follows a chapters load: the board
                             // below, its position and a practice run stay.
                             {move || {
@@ -250,15 +300,6 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             >{move || t("study.set_primary")}</button>
                         </div>
                         {position::field(page, new_board_fen, frozen)}
-                        {move || refused.get().then(|| view! {
-                            <p class="study-refusal" role="alert">
-                                {move || t("study.moves_refused")}
-                                " "
-                                <button type="button" class="study-refusal-copy" on:click=move |_| page.copy_open_study()>
-                                    {move || t("study.copy")}
-                                </button>
-                            </p>
-                        })}
                         <div class="study-board-slot">
                             {move || match board.get() {
                                 Some(loaded) => {
@@ -269,6 +310,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     if practising.get() {
                                         let on_done = Callback::new(mark_practised);
                                         return practice::practice(
+                                            (page.ctx,loaded.id.clone(),move_notes.revision.get_untracked()),
                                             language,
                                             board_moves,
                                             Signal::derive(move || start_fen.clone()),
@@ -278,12 +320,16 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                         ).into_any();
                                     }
                                     view! {
-                                        <crate::board::Board
+                                        <crate::board::Board position_menu=board_options
+                                            document=Signal::derive(move ||capture(&loaded))
+                                            orientation=Signal::derive(move ||if flipped.get(){"black".to_string()}else{"white".to_string()})
+                                            on_flip=Callback::new(move |v|flipped.set(v))
                                             pgn=Signal::derive(move || {
                                                 // A refused or declined line is put back on the board.
                                                 restore.track();
                                                 crate::board::pgn_for(&for_pgn, &board_moves.get())
                                             })
+                                            interaction_disabled=Signal::derive(move ||page.preview.get())
                                             on_move=Callback::new(move |_| played.set_value(true))
                                             on_moves=Callback::new(move |(line, _): (Vec<String>, String)| {
                                                 if played.get_value() {
@@ -293,6 +339,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                             })
                                             title=Signal::derive(move || title.clone())
                                             goto=Signal::derive(move || goto_ply.get())
+                                            on_position=Callback::new(move |fen| page.board_fen.set(fen))
                                             on_ply=Callback::new(move |ply| board_ply.set(ply))
                                             shapes=Signal::derive(move || {
                                                 let mut shapes = board_arrows.get();
@@ -300,9 +347,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                                 shapes
                                             })
                                             on_shape=Callback::new(move |shape| {
-                                                if !notes_locked() {
+                                                if !notes_locked() && !page.preview.get_untracked() {
                                                     let at = board_ply.get_untracked();
-                                                    move_notes.change(|c| study_moves::toggle_shape(c, at, shape));
+                                                    move_notes.annotate(|c| study_moves::toggle_shape(c, at, shape));
                                                 }
                                             })
                                             animate_last=Signal::derive(|| true)
@@ -314,6 +361,21 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     <p class="board-hint">{t("study.no_board")}</p>
                                 }.into_any(),
                             }}
+                            <aside class="study-inspector" hidden=move ||practising.get()>
+                            {super::workspace::inspector(page)}
+                        {move || refused.get().then(|| view! {
+                            <p class="study-refusal" role="alert">
+                                {move || t("study.moves_refused")}
+                                " "
+                                <button type="button" class="study-refusal-copy" on:click=move |_| page.copy_open_study()>
+                                    {move || t("study.copy")}
+                                </button>
+                            </p>
+                        })}
+
+                            <div class="study-content">
+                            {super::notes::column(page)}
+                            {super::workspace::current_note(page)}
                             <ol class="move-tree">
                                 {move || {
                                     let moves = board_moves.get();
@@ -370,35 +432,22 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                 let start_fen = Signal::derive(move || board.with(|b| b.as_ref().map(|b| b.start_fen.clone()).unwrap_or_default()));
                                 study_moves::editor(language, move_notes, board_moves, start_fen, board_ply, Signal::derive(notes_locked))
                             })}
-                            <ul class="annotation-rows" aria-label=move || t("study.comments")>
-                                {move || {
-                                    let moves = board_moves.get();
-                                    let start = board.with(|b| b.as_ref().map(|b| b.start_fen.clone()).unwrap_or_default());
-                                    move_notes.content.with(|c| {
-                                        c.get("annotations").and_then(|a| a.as_array()).cloned().unwrap_or_default()
-                                    }).into_iter().filter_map(|item| {
-                                        let index = item.get("ply")?.as_u64()? as usize;
-                                        let comment = item.get("comment")?.as_str()?.to_owned();
-                                        let label = moves.get(index).map(|san| study_moves::move_label(&start, index, san));
-                                        let target = idx_of(&moves, index);
-                                        Some(view! {
-                                            <li class="annotation-row">
-                                                {label.map(|label| view! {
-                                                    <button type="button" class="link annotation-move"
-                                                        on:click=move |_| goto_ply.set(Some(target))>{label}</button>
-                                                })}
-                                                <span class="annotation-text">{comment}</span>
-                                            </li>
-                                        })
-                                    }).collect_view()
-                                }}
-                            </ul>
+                            {study_moves::index_view(page)}
+                            </div>
+                            </aside>
+                            <div class="study-actions">
                             <button
                                 type="button"
                                 class="study-practise"
                                 aria-pressed=move || practising.get().to_string()
                                 disabled=move || board_moves.with(Vec::is_empty)
-                                on:click=move |_| practising.update(|p| *p = !*p)
+                                on:click=move |_| {
+                                    page.split.right.set(true);
+                                    page.inspector.set("lesson");
+                                    training.chapter.set(None);
+                                    if practising.get_untracked(){page.preview.set(false);}
+                                    practising.update(|p| *p = !*p)
+                                }
                             >
                                 {move || t(if practising.get() { "study.stop_practice" } else { "study.practise" })}
                             </button>
@@ -409,12 +458,14 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     if let Some(loaded) = board.get_untracked()
                                         && active_board.get_untracked().as_deref() == Some(&loaded.id)
                                     {
-                                        open_in_analysis(loaded, board_moves.get_untracked(), board_ply.get_untracked());
+                                        capture(&loaded).analyze(page.ctx,true);
                                     }
                                 }
                             >
                                 {move || t("study.open_board")}
                             </button>
+                            {super::workspace::next(page)}
+                            </div>
                         </div>
                     }.into_any()
                 }

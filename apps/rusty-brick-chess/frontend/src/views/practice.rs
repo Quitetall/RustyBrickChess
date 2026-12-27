@@ -57,6 +57,9 @@ pub fn practice(ctx: AppState) -> impl IntoView {
         ..
     } = ctx.settings;
     let tasks = Tasks::new();
+    // A training move must not replace the position supplied by Analysis.
+    let analysis_start = StoredValue::new(fen.get_untracked());
+    let fen = RwSignal::new(fen.get_untracked());
     let on_match_play = crate::handlers::on_match_play(ctx);
     let on_practice_move = crate::handlers::on_practice_move(ctx);
     let on_spar_move = crate::handlers::on_spar_move(ctx);
@@ -92,6 +95,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
             return;
         }
         // The engine move asked for after the last one is no longer wanted.
+        ctx.practice.match_search.cancel();
         match_epoch.update(|epoch| *epoch = epoch.wrapping_add(1));
         let lang = language.get_untracked();
         let over = match over_key(&reason) {
@@ -113,170 +117,34 @@ pub fn practice(ctx: AppState) -> impl IntoView {
     ];
     view! {
         <section class="practice">
-            <div class="panel practice-controls">
-                <div class="row-btns practice-modes" role="tablist" aria-label=move || i18n::t(&language.get(), "nav.practice")>
-                    {modes
-                        .into_iter()
-                        .map(|(mode, label)| view! {
-                            <button
-                                class=move || if practice_mode.get() == mode { "mode active" } else { "mode" }
-                                role="tab"
-                                aria-selected=move || if practice_mode.get() == mode { "true" } else { "false" }
-                                on:click=move |_| practice_mode.set(mode)
-                            >
-                                {move || i18n::t(&language.get(), label)}
-                            </button>
-                        })
-                        .collect_view()}
-                </div>
-                {move || {
-                    if practice_mode.get() == PracticeMode::Guess {
-                        view! {
-                            <div class="practice-row">
-                                <input
-                                    type="text"
-                                    placeholder=move || i18n::t(&language.get(), "practice.filter")
-                                    prop:value=move || practice_query.get()
-                                    on:input=move |ev| practice_query.set(event_target_value(&ev))
-                                />
-                                <select
-                                    prop:value=move || practice_pick.get().to_string()
-                                    on:change=move |ev| {
-                                        practice_pick
-                                            .set(event_target_value(&ev).parse().unwrap_or(0))
-                                    }
-                                >
-                                    <option value="0">{move || i18n::t(&language.get(), "practice.choose_game")}</option>
-                                    {move || {
-                                        practice_games
-                                            .get()
-                                            .into_iter()
-                                            .map(|g| {
-                                                let players = i18n::tf(
-                                                    &language.get(),
-                                                    "db.vs",
-                                                    &[("white", g.white), ("black", g.black)],
-                                                );
-                                                view! {
-                                                    <option value=g.id.to_string()>
-                                                        {format!("{players} · {}", g.result)}
-                                                    </option>
-                                                }
-                                            })
-                                            .collect_view()
-                                    }}
-                                </select>
-                                <button on:click=move |_| start_guess(practice_pick.get_untracked())>
-                                    {move || i18n::t(&language.get(), "practice.practise")}
-                                </button>
-                                <button
-                                    disabled=move || selected_game_id.get().is_none()
-                                    on:click=move |_| {
-                                        if let Some(id) = selected_game_id.get_untracked() {
-                                            start_guess(id);
-                                        }
-                                    }
-                                >
-                                    {move || i18n::t(&language.get(), "practice.use_analysis")}
-                                </button>
-                            </div>
-                        }
-                            .into_any()
-                    } else if practice_mode.get() == PracticeMode::Spar {
-                        view! {
-                            <div class="practice-row">
-                                <input
-                                    type="text"
-                                    placeholder=move || i18n::t(&language.get(), "practice.start_fen_long")
-                                    prop:value=move || spar_fen.get()
-                                    on:input=move |ev| spar_fen.set(event_target_value(&ev))
-                                />
-                                <select
-                                    prop:value=move || spar_color.get()
-                                    on:change=move |ev| spar_color.set(event_target_value(&ev))
-                                >
-                                    <option value="white">{move || i18n::t(&language.get(), "practice.play_white")}</option>
-                                    <option value="black">{move || i18n::t(&language.get(), "practice.play_black")}</option>
-                                </select>
-                                <button on:click=start_spar>{move || i18n::t(&language.get(), "common.start")}</button>
-                            </div>
-                        }
-                            .into_any()
-                    } else {
-                        view! {
-                            <div class="practice-row">
-                                <select
-                                    prop:value=move || match_white.get().to_string()
-                                    on:change=move |ev| {
-                                        match_white.set(event_target_value(&ev).parse().unwrap_or(0))
-                                    }
-                                >
-                                    {move || {
-                                        engines
-                                            .get()
-                                            .into_iter()
-                                            .enumerate()
-                                            .map(|(i, engine)| {
-                                                view! {
-                                                    <option value=i.to_string()>
-                                                        {i18n::tf(&language.get(), "practice.white_engine", &[("name", engine.name)])}
-                                                    </option>
-                                                }
-                                            })
-                                            .collect_view()
-                                    }}
-                                </select>
-                                <select
-                                    prop:value=move || match_black.get().to_string()
-                                    on:change=move |ev| {
-                                        match_black.set(event_target_value(&ev).parse().unwrap_or(0))
-                                    }
-                                >
-                                    {move || {
-                                        engines
-                                            .get()
-                                            .into_iter()
-                                            .enumerate()
-                                            .map(|(i, engine)| {
-                                                view! {
-                                                    <option value=i.to_string()>
-                                                        {i18n::tf(&language.get(), "practice.black_engine", &[("name", engine.name)])}
-                                                    </option>
-                                                }
-                                            })
-                                            .collect_view()
-                                    }}
-                                </select>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="30"
-                                    title=move || i18n::t(&language.get(), "settings.depth_label")
-                                    style="max-width:6rem"
-                                    prop:value=move || match_depth.get().to_string()
-                                    on:input=on_number_input(match_depth)
-                                    on:change=on_number_commit(match_depth, 1, 30)
-                                />
-                                <input
-                                    type="text"
-                                    placeholder=move || i18n::t(&language.get(), "practice.start_fen")
-                                    prop:value=move || match_start_fen.get()
-                                    on:input=move |ev| match_start_fen.set(event_target_value(&ev))
-                                />
-                                <button on:click=start_match>{move || i18n::t(&language.get(), "common.start")}</button>
-                                <button on:click=pause_match>{move || i18n::t(&language.get(), "common.pause")}</button>
-                                <button on:click=reset_match>{move || i18n::t(&language.get(), "common.reset")}</button>
-                            </div>
-                        }
-                            .into_any()
-                    }
-                }}
-            </div>
-
-            <div class="analysis practice-board">
-                <div class="board-pane">
+            <div class="analysis practice-board" data-layout="board">
+                {super::trainer::practice_board(ctx,practice_mode,view!{
+                    {move ||if practice_mode.get()==PracticeMode::Guess {
+                        view!{
+                            <h2>{i18n::t(&language.get(),"train.games")}</h2>
+                            {practice_games.get().into_iter().map(|g|{
+                                let id=g.id;
+                                view!{<button class="guess-source" on:click=move |_|{
+                                    practice_pick.set(id);start_guess(id);
+                                }><b>{g.white}</b><small>{g.black}</small></button>}
+                            }).collect_view()}
+                        }.into_any()
+                    }else{
+                        view!{
+                            <h2>{i18n::t(&language.get(),"play.start_position")}</h2>
+                            <button on:click=move |_|spar_fen.set(String::new())>{i18n::t(&language.get(),"trainer.start")}</button>
+                            <button on:click=move |_|spar_fen.set(analysis_start.get_value())>{i18n::t(&language.get(),"trainer.from")}</button>
+                            <button on:click=move |_|practice_mode.set(PracticeMode::Engine)>{i18n::t(&language.get(),"practice.match")}</button>
+                        }.into_any()
+                    }}
+                },view!{
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
+                            if let Some(game) = practice_game.get_untracked() {
+                                let step = practice_step.get_untracked();
+                                let sans = practice_sans.get_untracked();
+                                practice_pgn.set(line_pgn(&game.fen, &sans[..step.min(sans.len())], game.variant_name()));
+                            }
                             let side = practice_game
                                 .get()
                                 .map(|g| i18n::tf(&language.get(), "db.vs", &[("white", g.white), ("black", g.black)]))
@@ -296,6 +164,11 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                             view! {
                                 <Board
                                     pgn=spar_pgn
+                                    on_moves=Callback::new(move |(_,pgn): (Vec<String>,String)| {
+                                        if !spar_pgn.with_untracked(String::is_empty) {
+                                            spar_pgn.set(pgn);
+                                        }
+                                    })
                                     title=Signal::derive(move || i18n::t(&language.get(), "practice.spar").to_string())
                                     orientation=Signal::derive(move || spar_player.get())
                                     play=Signal::derive(move || spar_play.get())
@@ -319,7 +192,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                     play=Signal::derive(move || match_play.get())
                                     on_play=Callback::new(on_match_play)
                                     on_game_over=Callback::new(on_match_over)
-                                    on_position=Callback::new(move |f: String| fen.set(f))
+                                    on_position=Callback::new(move |f: String| ctx.practice.match_position.set(f))
                                     read_only=true
                                     keybinds=Signal::derive(move || keybinds.get())
                                 />
@@ -327,9 +200,183 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 .into_any()
                         }
                     }}
-                </div>
-                <aside class="engine-pane">
-                    <div class="panel-head"><h2>{move || i18n::t(&language.get(), "nav.practice")}</h2></div>
+                },view!{
+                    <div class="panel practice-controls" class:has-session=move ||match practice_mode.get(){
+                        PracticeMode::Guess=>practice_game.with(Option::is_some),
+                        PracticeMode::Spar=>!spar_pgn.with(String::is_empty),
+                        PracticeMode::Engine=>false,
+                    }>
+                        <div class="row-btns practice-modes" role="tablist" aria-label=move || i18n::t(&language.get(), "nav.practice")>
+                            {modes
+                                .into_iter()
+                                .map(|(mode, label)| view! {
+                                    <button
+                                        class=move || if practice_mode.get() == mode { "mode active" } else { "mode" }
+                                        role="tab"
+                                        aria-selected=move || if practice_mode.get() == mode { "true" } else { "false" }
+                                        on:click=move |_| practice_mode.set(mode)
+                                    >
+                                        {move || i18n::t(&language.get(), label)}
+                                    </button>
+                                })
+                                .collect_view()}
+                        </div>
+                        {move || (practice_mode.get()==PracticeMode::Engine).then(|| view!{
+                            <div class="section-links">
+                                {super::layouts::link(ctx,Tab::Tournaments,"play.tournaments")}
+                                {super::layouts::link(ctx,Tab::Engines,"settings.engines")}
+                            </div>
+                        })}
+                        {move || {
+                            if practice_mode.get() == PracticeMode::Guess {
+                                view! {
+                                    <div class="practice-row">
+                                        <input
+                                            type="text"
+                                            placeholder=move || i18n::t(&language.get(), "practice.filter")
+                                            prop:value=move || practice_query.get()
+                                            on:input=move |ev| practice_query.set(event_target_value(&ev))
+                                        />
+                                        <select
+                                            prop:value=move || practice_pick.get().to_string()
+                                            on:change=move |ev| {
+                                                practice_pick
+                                                    .set(event_target_value(&ev).parse().unwrap_or(0))
+                                            }
+                                        >
+                                            <option value="0">{move || i18n::t(&language.get(), "practice.choose_game")}</option>
+                                            {move || {
+                                                practice_games
+                                                    .get()
+                                                    .into_iter()
+                                                    .map(|g| {
+                                                        let players = i18n::tf(
+                                                            &language.get(),
+                                                            "db.vs",
+                                                            &[("white", g.white), ("black", g.black)],
+                                                        );
+                                                        view! {
+                                                            <option value=g.id.to_string()>
+                                                                {format!("{players} · {}", g.result)}
+                                                            </option>
+                                                        }
+                                                    })
+                                                    .collect_view()
+                                            }}
+                                        </select>
+                                        <button on:click=move |_| start_guess(practice_pick.get_untracked())>
+                                            {move || i18n::t(&language.get(), "practice.practise")}
+                                        </button>
+                                        <button
+                                            disabled=move || selected_game_id.get().is_none()
+                                            on:click=move |_| {
+                                                if let Some(id) = selected_game_id.get_untracked() {
+                                                    start_guess(id);
+                                                }
+                                            }
+                                        >
+                                            {move || i18n::t(&language.get(), "practice.use_analysis")}
+                                        </button>
+                                    </div>
+                                }
+                                    .into_any()
+                            } else if practice_mode.get() == PracticeMode::Spar {
+                                view! {
+                                    <div class="practice-row">
+                                        <input
+                                            type="text"
+                                            placeholder=move || i18n::t(&language.get(), "practice.start_fen_long")
+                                            prop:value=move || spar_fen.get()
+                                            on:input=move |ev| spar_fen.set(event_target_value(&ev))
+                                        />
+                                        <select
+                                            prop:value=move || spar_color.get()
+                                            on:change=move |ev| spar_color.set(event_target_value(&ev))
+                                        >
+                                            <option value="white">{move || i18n::t(&language.get(), "practice.play_white")}</option>
+                                            <option value="black">{move || i18n::t(&language.get(), "practice.play_black")}</option>
+                                        </select>
+                                        {super::profiles::picker(ctx,ctx.settings.spar_profile)}
+                                        <button on:click=start_spar>{move || i18n::t(&language.get(), "common.start")}</button>
+                                    </div>
+                                }
+                                    .into_any()
+                            } else {
+                                view! {
+                                    <div class="practice-row">
+                                        <select
+                                            disabled=move ||match_running.get()
+                                            prop:value=move || {
+                                                let key=match_white.get();
+                                                if key.is_empty(){"0".to_owned()}else{super::profiles::choices(&engines.get()).iter().position(|(id,_)|id==&key).map(|n|n.to_string()).unwrap_or_default()}
+                                            }
+                                            on:change=move |ev| {
+                                                if let Ok(i)=event_target_value(&ev).parse::<usize>() && let Some((key,_))=super::profiles::choices(&engines.get_untracked()).get(i){match_white.set(key.clone());}
+                                            }
+                                        >
+                                            {move || {
+                                                super::profiles::choices(&engines.get())
+                                                    .into_iter()
+                                                    .enumerate()
+                                                    .map(|(i, (_,name))| {
+                                                        view! {
+                                                            <option value=i.to_string()>
+                                                                {i18n::tf(&language.get(), "practice.white_engine", &[("name", name)])}
+                                                            </option>
+                                                        }
+                                                    })
+                                                    .collect_view()
+                                            }}
+                                        </select>
+                                        <select
+                                            disabled=move ||match_running.get()
+                                            prop:value=move || {
+                                                let key=match_black.get();
+                                                if key.is_empty(){"1".to_owned()}else{super::profiles::choices(&engines.get()).iter().position(|(id,_)|id==&key).map(|n|n.to_string()).unwrap_or_default()}
+                                            }
+                                            on:change=move |ev| {
+                                                if let Ok(i)=event_target_value(&ev).parse::<usize>() && let Some((key,_))=super::profiles::choices(&engines.get_untracked()).get(i){match_black.set(key.clone());}
+                                            }
+                                        >
+                                            {move || {
+                                                super::profiles::choices(&engines.get())
+                                                    .into_iter()
+                                                    .enumerate()
+                                                    .map(|(i, (_,name))| {
+                                                        view! {
+                                                            <option value=i.to_string()>
+                                                                {i18n::tf(&language.get(), "practice.black_engine", &[("name", name)])}
+                                                            </option>
+                                                        }
+                                                    })
+                                                    .collect_view()
+                                            }}
+                                        </select>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="30"
+                                            title=move || i18n::t(&language.get(), "settings.depth_label")
+                                            style="max-width:6rem"
+                                            prop:value=move || match_depth.get().to_string()
+                                            on:input=on_number_input(match_depth)
+                                            on:change=on_number_commit(match_depth, 1, 30)
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder=move || i18n::t(&language.get(), "practice.start_fen")
+                                            prop:value=move || match_start_fen.get()
+                                            on:input=move |ev| match_start_fen.set(event_target_value(&ev))
+                                        />
+                                        <button on:click=start_match>{move || i18n::t(&language.get(), "common.start")}</button>
+                                        <button on:click=pause_match>{move || i18n::t(&language.get(), "common.pause")}</button>
+                                        <button on:click=reset_match>{move || i18n::t(&language.get(), "common.reset")}</button>
+                                    </div>
+                                }
+                                    .into_any()
+                            }
+                        }}
+                    </div>
                     {move || {
                         if practice_mode.get() == PracticeMode::Guess {
                             let total = practice_sans.get().len();
@@ -337,6 +384,8 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                             let lang = language.get();
                             view! {
                                 <div class="engine-body">
+                                    <h3 class="exercise-question">{i18n::t(&lang,if total>0 && step>=total{"trainer.complete"}else{"trainer.predict"})}</h3>
+                                    <progress class="exercise-progress" max=total.max(1) value=step></progress>
                                     <div class="practice-stats">
                                         {i18n::tf(&lang, "practice.move_of", &[
                                             ("n", (step + 1).min(total).to_string()),
@@ -381,7 +430,12 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                         } else if practice_mode.get() == PracticeMode::Spar {
                             view! {
                                 <div class="engine-body">
-                                    <div class="best">{move || spar_status.get()}</div>
+                                    <h3 class="exercise-question">{move ||i18n::t(&language.get(),"trainer.ending")}</h3>
+                                    <div class="best" role="status">{move || spar_status.get()}</div>
+                                    <button class="swap-spar" on:click=move |e|{
+                                        spar_color.set(if spar_color.get_untracked()=="white"{"black"}else{"white"}.into());
+                                        start_spar(e);
+                                    }>{move ||i18n::t(&language.get(),"trainer.side")}</button>
                                     <div class="row-btns">
                                         <button on:click=start_spar>{move || i18n::t(&language.get(), "practice.new_game")}</button>
                                     </div>
@@ -433,7 +487,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 .into_any()
                         }
                     }}
-                </aside>
+                })}
             </div>
         </section>
     }

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::Db;
 use crate::catalogs::{game_names, refresh_catalogs};
-use crate::explorer::adjust_opening_index;
+
 use rbc_wire::{Game, GameQuery, QueryResponse};
 
 /// A player's results over all their stored games.
@@ -26,8 +26,47 @@ pub struct PlayerRecord {
 
 impl Db {
     pub fn query(&self, q: &GameQuery) -> Result<QueryResponse> {
+        let trash = q.trash == Some(true);
+        let table = if trash { "trash_games" } else { "games" };
         let mut filters: Vec<String> = Vec::new();
         let mut args: Vec<Value> = Vec::new();
+        if let Some(n) = q.min_plies {
+            filters.push("ply_count >= ?".into());
+            args.push(Value::Integer(n.into()));
+        }
+        if let Some(n) = q.max_plies {
+            filters.push("ply_count <= ?".into());
+            args.push(Value::Integer(n.into()));
+        }
+        if let Some(tag) = q.tag.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            crate::bulk::validate_tag(tag)?;
+            filters.push("instr(',' || COALESCE(json_extract(CASE WHEN json_valid(other) THEN other END, '$.RBCTags'),'') || ',', ',' || ? || ',') > 0".into());
+            args.push(Value::Text(tag.to_owned()));
+        }
+        if let Some(reviewed) = q.reviewed {
+            let test = if reviewed { "IN" } else { "NOT IN" };
+            filters.push(format!("id {test} (SELECT game_id FROM game_reviews)"));
+        }
+        if q.duplicates == Some(true) {
+            filters.push(
+                "(white,black,result,fen,moves,COALESCE(variant,'')) IN
+              (SELECT white,black,result,fen,moves,COALESCE(variant,'') FROM games WHERE ply_count>0
+               GROUP BY white,black,result,fen,moves,COALESCE(variant,'') HAVING count(*)>1)"
+                    .into(),
+            );
+        }
+        if let Some(fen) = &q.position {
+            let variant = crate::normalize_variant(q.position_variant.as_deref());
+            let key = if matches!(variant.as_str(), "standard" | "chess960") {
+                crate::positions::normalize_key(fen)?
+            } else {
+                let (pos, _) = crate::tree::variant_start(fen, Some(&variant))
+                    .map_err(crate::refusal::invalid)?;
+                crate::positions::position_key_variant(&pos, &variant)
+            };
+            filters.push("id IN (SELECT game_id FROM positions WHERE key=?)".into());
+            args.push(Value::Text(key));
+        }
         if let Some(v) = &q.white {
             filters.push("white = ?".into());
             args.push(Value::Text(v.clone()));
@@ -107,9 +146,12 @@ impl Db {
         // them cannot leave a page that disagrees with its total. A savepoint,
         // not BEGIN, because the writer may be inside a bulk load.
         let conn = reader.savepoint()?;
+        if trash && !conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='trash_games')",[],|r|r.get::<_,bool>(0))? {
+            return Ok(QueryResponse{games:vec![],total:0});
+        }
         let total: i64 = conn.query_row(
             &format!(
-                "SELECT COUNT(*) FROM games {}",
+                "SELECT COUNT(*) FROM {table} {}",
                 where_sql("(variant IS NULL OR variant = '' OR variant = 'standard')")
             ),
             params_from_iter(args.clone()),
@@ -120,6 +162,7 @@ impl Db {
             Some("date") => "date DESC, id DESC",
             Some("white") => "white ASC, id DESC",
             Some("black") => "black ASC, id DESC",
+            Some("shortest") => "ply_count ASC, id ASC",
             Some("length") => "ply_count DESC, id DESC",
             _ => "id DESC",
         };
@@ -127,7 +170,7 @@ impl Db {
         let offset = q.offset.unwrap_or(0) as i64;
         let sql = format!(
             "SELECT {GAME_COLUMNS}, NULL
-             FROM games {} ORDER BY {order} LIMIT ? OFFSET ?",
+             FROM {table} {} ORDER BY {order} LIMIT ? OFFSET ?",
             where_sql("(+variant IS NULL OR +variant IN ('', 'standard'))")
         );
         let mut stmt = conn.prepare(&sql)?;
@@ -194,23 +237,12 @@ impl Db {
 
     pub fn delete_game(&self, id: i64) -> Result<bool> {
         self.write(|tx| {
-            let names = game_names(tx, id)?;
-            adjust_opening_index(tx, id, -1)?;
-            for table in [
-                "positions",
-                "annotations",
-                "evals",
-                "game_reviews",
-                "collection_games",
-            ] {
-                tx.execute(
-                    &format!("DELETE FROM {table} WHERE game_id = ?1"),
-                    params![id],
-                )?;
-            }
-            let removed = tx.execute("DELETE FROM games WHERE id = ?1", params![id])?;
-            refresh_catalogs(tx, names)?;
-            Ok(removed > 0)
+            let Some(names) = game_names(tx, id)? else {
+                return Ok(false);
+            };
+            crate::bulk::archive(tx, id)?;
+            refresh_catalogs(tx, [names])?;
+            Ok(true)
         })
     }
 }

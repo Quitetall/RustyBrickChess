@@ -115,49 +115,36 @@ impl Db {
         clock: Option<&str>,
     ) -> Result<(Game, String)> {
         self.edit_movetext(id, Start::Stored, |nodes, (start, _)| {
-            let position = position_after(nodes, parent_path, start)?;
-            let mv = SanPlus::from_ascii(san.as_bytes())?
-                .san
-                .to_move(&position)
-                .with_context(|| format!("illegal move: {san}"))?;
-            let canonical = SanPlus::from_move(position, mv).to_string();
-            let (line, at) = if parent_path.is_empty() {
-                (nodes, 0)
-            } else {
-                let (line, parent) = resolve_tree_path(nodes, parent_path)?;
-                (line, parent + 1)
-            };
-            let path = match parent_path.rsplit_once('.') {
-                Some((variation, _)) => format!("{variation}.{at}"),
-                None => at.to_string(),
-            };
-            match line.get_mut(at) {
-                None => line.push(new_node(&canonical, clock)),
-                Some(next) if next.san == canonical => {
-                    if let Some(clock) = clock {
-                        set_clock_comment(next, clock);
-                    }
-                }
-                // Another move is recorded here: this one is an alternative to it.
-                Some(next) => {
-                    let known = next
-                        .variations
-                        .iter()
-                        .position(|line| line.first().is_some_and(|first| first.san == canonical));
-                    let j = match known {
-                        Some(j) => {
-                            if let Some(clock) = clock {
-                                set_clock_comment(&mut next.variations[j][0], clock);
-                            }
-                            j
-                        }
-                        None => {
-                            next.variations.push(vec![new_node(&canonical, clock)]);
-                            next.variations.len() - 1
-                        }
-                    };
-                    return Ok(format!("{path}~{j}.0"));
-                }
+            insert_move(nodes, start, parent_path, san, clock)
+        })?
+        .map(|(path, game)| (game, path))
+        .ok_or_else(|| Refusal::NotFound("game not found".into()).into())
+    }
+
+    /// Insert the complete line atomically, rejecting stale board cursors.
+    pub fn add_engine_line(
+        &self,
+        id: i64,
+        parent: &str,
+        fen: &str,
+        moves: &[String],
+    ) -> Result<(Game, String)> {
+        self.edit_movetext(id, Start::Stored, |nodes, (start, _)| {
+            anyhow::ensure!((1..=128).contains(&moves.len()), "Expected 1 to 128 moves");
+            let position = position_after(nodes, parent, start)?;
+            let actual =
+                shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Legal)
+                    .to_string();
+            let always =
+                shakmaty::fen::Fen::from_position(&position, shakmaty::EnPassantMode::Always)
+                    .to_string();
+            anyhow::ensure!(
+                fen == actual || fen == always,
+                "The game position changed. Select the position again."
+            );
+            let mut path = parent.to_owned();
+            for san in moves {
+                path = insert_move(nodes, start, &path, san, None)?;
             }
             Ok(path)
         })?
@@ -223,7 +210,7 @@ impl Db {
                 "UPDATE games SET moves = ?2, movetext = ?3, ply_count = ?4 WHERE id = ?1",
                 params![id, game.moves, game.movetext, game.ply_count],
             )?;
-            for table in ["positions", "evals", "game_reviews"] {
+            for table in ["positions", "evals", "game_reviews", "review_exercises"] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE game_id = ?1"),
                     params![id],
@@ -264,79 +251,83 @@ impl Db {
             };
             (game, game_annotations(&conn, id)?)
         };
-        let mut tags: BTreeMap<String, String> = BTreeMap::new();
-        let pairs = [
-            ("Event", &game.event),
-            ("Site", &game.site),
-            ("Date", &game.date),
-            ("Round", &game.round),
-            ("TimeControl", &game.time_control),
-        ];
-        for (k, v) in pairs {
-            if let Some(v) = v {
-                tags.insert(k.to_owned(), v.clone());
-            }
-        }
-        tags.insert("White".into(), game.white.clone());
-        tags.insert("Black".into(), game.black.clone());
-        tags.insert("Result".into(), game.result.clone());
-        if let Some(elo) = game.white_elo {
-            tags.insert("WhiteElo".into(), elo.to_string());
-        }
-        if let Some(elo) = game.black_elo {
-            tags.insert("BlackElo".into(), elo.to_string());
-        }
-        if game.fen != START_FEN {
-            tags.insert("FEN".into(), game.fen.clone());
-            tags.insert("SetUp".into(), "1".into());
-        }
-        if let Some(other) = &game.other {
-            for (k, v) in other {
-                tags.insert(k.clone(), v.clone());
-            }
-        }
-        let mut movetext = readable_tree(&game);
-        for annotation in annotations {
-            let node = match annotation.path.as_deref().filter(|path| !path.is_empty()) {
-                Some(path) => resolve_tree_path(&mut movetext, path)
-                    .ok()
-                    .map(|(line, index)| &mut line[index]),
-                None => usize::try_from(annotation.ply)
-                    .ok()
-                    .and_then(|index| movetext.get_mut(index)),
-            };
-            let Some(node) = node else { continue };
-            if let Some(nag) = annotation.nag.and_then(|nag| u8::try_from(nag).ok())
-                && nag > 0
-                && !node.nags.contains(&u32::from(nag))
-            {
-                node.nags.push(u32::from(nag));
-            }
-            let mut additions = Vec::new();
-            if let Some(comment) = annotation
-                .comment
-                .filter(|comment| !comment.trim().is_empty())
-            {
-                additions.push(comment.replace('{', "(").replace('}', ")"));
-            }
-            if let Some(shapes) = annotation.shapes {
-                additions.extend(pgn_shape_comments(&shapes));
-            }
-            if !additions.is_empty() {
-                let comment = node.post_comment.get_or_insert_with(String::new);
-                if !comment.is_empty() {
-                    comment.push(' ');
-                }
-                comment.push_str(&additions.join(" "));
-            }
-        }
-        let out = knightlm_notation::pgn::PgnGame {
-            tags,
-            movetext,
-            result: Some(game.result.clone()),
-        };
-        Ok(Some(knightlm_notation::pgn::write(&out)))
+        Ok(Some(render_pgn(&game, annotations)))
     }
+}
+
+pub(crate) fn render_pgn(game: &Game, annotations: Vec<rbc_wire::Annotation>) -> String {
+    let mut tags: BTreeMap<String, String> = BTreeMap::new();
+    let pairs = [
+        ("Event", &game.event),
+        ("Site", &game.site),
+        ("Date", &game.date),
+        ("Round", &game.round),
+        ("TimeControl", &game.time_control),
+    ];
+    for (k, v) in pairs {
+        if let Some(v) = v {
+            tags.insert(k.to_owned(), v.clone());
+        }
+    }
+    tags.insert("White".into(), game.white.clone());
+    tags.insert("Black".into(), game.black.clone());
+    tags.insert("Result".into(), game.result.clone());
+    if let Some(elo) = game.white_elo {
+        tags.insert("WhiteElo".into(), elo.to_string());
+    }
+    if let Some(elo) = game.black_elo {
+        tags.insert("BlackElo".into(), elo.to_string());
+    }
+    if game.fen != START_FEN {
+        tags.insert("FEN".into(), game.fen.clone());
+        tags.insert("SetUp".into(), "1".into());
+    }
+    if let Some(other) = &game.other {
+        for (k, v) in other {
+            tags.insert(k.clone(), v.clone());
+        }
+    }
+    let mut movetext = readable_tree(game);
+    for annotation in annotations {
+        let node = match annotation.path.as_deref().filter(|path| !path.is_empty()) {
+            Some(path) => resolve_tree_path(&mut movetext, path)
+                .ok()
+                .map(|(line, index)| &mut line[index]),
+            None => usize::try_from(annotation.ply)
+                .ok()
+                .and_then(|index| movetext.get_mut(index)),
+        };
+        let Some(node) = node else { continue };
+        if let Some(nag) = annotation.nag.and_then(|nag| u8::try_from(nag).ok())
+            && nag > 0
+            && !node.nags.contains(&u32::from(nag))
+        {
+            node.nags.push(u32::from(nag));
+        }
+        let mut additions = Vec::new();
+        if let Some(comment) = annotation
+            .comment
+            .filter(|comment| !comment.trim().is_empty())
+        {
+            additions.push(comment.replace('{', "(").replace('}', ")"));
+        }
+        if let Some(shapes) = annotation.shapes {
+            additions.extend(pgn_shape_comments(&shapes));
+        }
+        if !additions.is_empty() {
+            let comment = node.post_comment.get_or_insert_with(String::new);
+            if !comment.is_empty() {
+                comment.push(' ');
+            }
+            comment.push_str(&additions.join(" "));
+        }
+    }
+    let out = knightlm_notation::pgn::PgnGame {
+        tags,
+        movetext,
+        result: Some(game.result.clone()),
+    };
+    knightlm_notation::pgn::write(&out)
 }
 
 /// A game's movetext tree. An archive game has only its main line.
@@ -388,6 +379,60 @@ fn set_clock_comment(node: &mut PgnNode, clock: &str) {
 
 /// The position after the node at `path` (empty = the start). A variation on a
 /// node replaces that node's move, so it continues from the moves before it.
+fn insert_move(
+    nodes: &mut Vec<PgnNode>,
+    start: &VariantPosition,
+    parent_path: &str,
+    san: &str,
+    clock: Option<&str>,
+) -> Result<String> {
+    let position = position_after(nodes, parent_path, start)?;
+    let mv = SanPlus::from_ascii(san.as_bytes())?
+        .san
+        .to_move(&position)
+        .with_context(|| format!("illegal move: {san}"))?;
+    let canonical = SanPlus::from_move(position, mv).to_string();
+    let (line, at) = if parent_path.is_empty() {
+        (nodes, 0)
+    } else {
+        let (line, parent) = resolve_tree_path(nodes, parent_path)?;
+        (line, parent + 1)
+    };
+    let path = match parent_path.rsplit_once('.') {
+        Some((variation, _)) => format!("{variation}.{at}"),
+        None => at.to_string(),
+    };
+    match line.get_mut(at) {
+        None => line.push(new_node(&canonical, clock)),
+        Some(next) if next.san == canonical => {
+            if let Some(clock) = clock {
+                set_clock_comment(next, clock);
+            }
+        }
+        // Another move is recorded here: this one is an alternative to it.
+        Some(next) => {
+            let known = next
+                .variations
+                .iter()
+                .position(|line| line.first().is_some_and(|first| first.san == canonical));
+            let j = match known {
+                Some(j) => {
+                    if let Some(clock) = clock {
+                        set_clock_comment(&mut next.variations[j][0], clock);
+                    }
+                    j
+                }
+                None => {
+                    next.variations.push(vec![new_node(&canonical, clock)]);
+                    next.variations.len() - 1
+                }
+            };
+            return Ok(format!("{path}~{j}.0"));
+        }
+    }
+    Ok(path)
+}
+
 fn position_after(
     nodes: &[PgnNode],
     path: &str,

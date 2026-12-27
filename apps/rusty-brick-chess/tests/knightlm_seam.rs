@@ -430,3 +430,70 @@ async fn a_generic_openai_provider_keeps_the_generic_prompts() {
     let coach_prompt = seen[1]["messages"][0]["content"].as_str().unwrap();
     assert!(coach_prompt.starts_with(rbc_ai::model_turn::COACH_INSTRUCTION));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shared_gateway_selects_the_chess_protocol_per_model() {
+    let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let requests = seen.clone();
+    let app = axum::Router::new()
+        .route(
+            "/v1/models",
+            get(|| async {
+                axum::Json(json!({"data":[
+                    {"id":"knightlm","capabilities":{"knightlm_contract":1}},
+                    {"id":"regular"},
+                    {"id":"future","capabilities":{"knightlm_contract":999}}
+                ]}))
+            }),
+        )
+        .route(
+            "/v1/chat/completions",
+            post(move |axum::Json(body): axum::Json<Value>| async move {
+                let mut response: Value = serde_json::from_str(include_str!(
+                    "../../../crates/contract/schemas/chat_completion_example.json"
+                ))
+                .unwrap();
+                response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] =
+                    json!({"reasoning":"mirror","move":"e7e5"})
+                        .to_string()
+                        .into();
+                requests.lock().unwrap().push(body);
+                axum::Json(response)
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let state = state();
+    let (_, row) = call(
+        &state,
+        "POST",
+        "/api/providers",
+        Some(json!({"preset":"lamu","base_url":base})),
+    )
+    .await;
+    assert_eq!(row["kind"], "lamu");
+    let id = row["id"].as_str().unwrap();
+    let (_, catalog) = call(&state, "POST", &format!("/api/providers/{id}/models"), None).await;
+    assert_eq!(catalog["models"][0]["knightlm_contract"], 1);
+    assert!(catalog["models"][1]["knightlm_contract"].is_null());
+    let seat = format!("provider:{id}");
+    let game = new_match(&state, &seat).await;
+    let (status, turn) = model_move(&state, &game, json!({"chat":false})).await;
+    assert_eq!(status, StatusCode::OK, "{turn}");
+    assert_eq!(turn["move"]["uci"], "e7e5");
+    assert_eq!(seen.lock().unwrap()[0]["knightlm"]["turn"], "play");
+    let future = common::new_match(
+        &state,
+        json!({
+            "white":{"kind":"human","name":"You"},
+            "black":{"kind":"model","provider":seat,"model":"future"}
+        }),
+    )
+    .await;
+    human_moves(&state, &future, "e2e4").await;
+    let (status, _) = model_move(&state, &future, json!({"chat":false})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(plies(&state, &future).await, 1);
+}

@@ -382,6 +382,7 @@ impl Workspace {
             kind,
             game_id: None,
             game_database: None,
+            origin: None,
             title,
             pgn: String::new(),
             ply: 0,
@@ -520,6 +521,8 @@ fn default_draft() -> String {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Workspace {
     pub key: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Box<crate::handoff::Document>>,
     #[serde(default)]
     pub kind: WorkspaceKind,
     /// A game id is a rowid of one database file, and names another game in

@@ -173,8 +173,11 @@ pub async fn evals(id: i64, depth: Option<u32>) -> Result<Vec<EvalRow>, String> 
         .await
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Filters {
+    pub extra: Extra,
+    pub position: Option<(String, String)>,
+    pub trash: bool,
     pub player: String,
     pub event: Option<String>,
     pub collection: Option<i64>,
@@ -187,6 +190,17 @@ pub struct Filters {
     pub sort: String,
 }
 
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Extra {
+    pub white: String,
+    pub black: String,
+    pub tag: String,
+    pub review: String,
+    pub min: String,
+    pub max: String,
+    pub duplicates: bool,
+}
+
 impl Filters {
     /// What `GET /api/games` is asked for: the page of 100 games these filters
     /// keep that starts at `offset`. A blank field, `any` variant and `newest`
@@ -194,6 +208,20 @@ impl Filters {
     pub(super) fn query(&self, offset: usize) -> GameQuery {
         let filled = |text: &str| Some(text.trim().to_owned()).filter(|text| !text.is_empty());
         GameQuery {
+            white: filled(&self.extra.white),
+            black: filled(&self.extra.black),
+            tag: filled(&self.extra.tag),
+            min_plies: self.extra.min.parse().ok(),
+            max_plies: self.extra.max.parse().ok(),
+            reviewed: match self.extra.review.as_str() {
+                "yes" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            },
+            duplicates: self.extra.duplicates.then_some(true),
+            trash: self.trash.then_some(true),
+            position: self.position.as_ref().map(|(fen, _)| fen.clone()),
+            position_variant: self.position.as_ref().map(|(_, variant)| variant.clone()),
             player: filled(&self.player),
             event: self.event.clone().filter(|event| !event.is_empty()),
             collection_id: self.collection,
@@ -206,7 +234,6 @@ impl Filters {
             sort: filled(&self.sort).filter(|_| self.sort != "newest"),
             limit: Some(PAGE as u32),
             offset: (offset > 0).then_some(offset as u32),
-            ..GameQuery::default()
         }
     }
 }
@@ -269,13 +296,51 @@ pub async fn events() -> Result<Vec<EventRow>, String> {
     get("/api/events").json().await
 }
 
-pub async fn search_position(fen: &str, partial: bool, variant: &str) -> Result<Vec<Game>, String> {
+pub use rbc_wire::bulk::{Action as BulkAction, Receipt as BulkReceipt};
+
+pub async fn library_page(
+    filters: &Filters,
+    offset: usize,
+) -> Result<(QueryResponse, String), String> {
+    let response = get_with("/api/games", &filters.query(offset))
+        .send()
+        .await?;
+    let file = response.headers().get(DATABASE_HEADER).unwrap_or_default();
+    Ok((response.json().await.map_err(|e| e.to_string())?, file))
+}
+
+pub async fn partial_page(fen: &str, variant: &str) -> Result<(QueryResponse, String), String> {
     let query = PositionQuery {
         fen: fen.into(),
-        partial,
+        partial: true,
         variant: Some(variant.into()),
     };
-    get_with("/api/positions", &query).json().await
+    let response = get_with("/api/positions", &query).send().await?;
+    let file = response.headers().get(DATABASE_HEADER).unwrap_or_default();
+    let games: Vec<Game> = response.json().await.map_err(|e| e.to_string())?;
+    Ok((
+        QueryResponse {
+            total: games.len() as i64,
+            games,
+        },
+        file,
+    ))
+}
+
+pub async fn bulk(ids: Vec<i64>, action: BulkAction, file: &str) -> Result<BulkReceipt, String> {
+    let request = post("/api/games/bulk", &rbc_wire::bulk::Request { ids, action })
+        .0
+        .map_err(|e| e.to_string())?;
+    request.headers().set(DATABASE_HEADER, file);
+    let response = request.send().await.map_err(|e| e.to_string())?;
+    if response.status() == 409 {
+        return Err(i18n::t(&page_lang(), "api.database_switched").into());
+    }
+    checked(response)
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
 }
 
 pub async fn save_tags(id: i64, tags: &GameTags) -> Result<Game, String> {
@@ -318,6 +383,17 @@ pub async fn promote_variation(id: i64, path: &str) -> Result<Game, String> {
     .await
 }
 
+pub async fn insert_engine_line(
+    id: i64,
+    body: rbc_wire::AddEngineLine,
+) -> Result<TreeMoveAdded, String> {
+    post(&format!("/api/games/{id}/tree/line"), &body)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
 pub async fn add_tree_move(
     id: i64,
     parent: &str,

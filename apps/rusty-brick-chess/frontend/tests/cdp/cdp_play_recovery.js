@@ -63,6 +63,7 @@ withBrowser(async (ctx) => {
   await waitFor(async () => (await game()).moves.length === 2 && (await status()) === "Your move", "takeback did not return to your move");
   assert.ok((await game()).pgn.includes("1. e4 e5 *"));
   await click(".match-resign");
+  await click(".confirm-action");
   await waitFor(async () => (await game()).result?.score === "0-1" && (await text(".result-head")) === "You lost"
     && (await text(".result-why"))?.includes("resignation"), "resignation did not finish the game");
   const ended = await game();

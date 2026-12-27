@@ -35,6 +35,9 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, view, open, 
   await gesture("d2", "d4", 2);
   await setField(".ann-editor input", "Main line note");
   await setField(".ann-editor select", "1", "change");
+  await click('.ann-editor + .annotation-palette [data-nag="!"]');
+  if (await evaluate('document.querySelector(".ann-editor select").value') !== "0") throw new Error("palette did not clear the selected mark");
+  await click('.ann-editor + .annotation-palette [data-nag="!"]');
   await clickText(".ann-editor button", "Save");
   await waitFor(async () => (await annotationRows()).some(row => row.comment === "Main line note"), "main annotation was not saved");
   const primary = (await annotationRows()).find(row => row.comment === "Main line note");

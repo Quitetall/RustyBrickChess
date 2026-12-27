@@ -18,6 +18,9 @@ impl Db {
                  SELECT id, ?2, ?3 FROM games WHERE id = ?1",
                 params![game_id, depth, report_json],
             )?;
+            if let Some(game) = crate::games::get_game(tx, game_id)? {
+                crate::exercises::extract(tx, &game, depth, report_json)?;
+            }
             Ok(())
         })
     }
@@ -86,6 +89,7 @@ impl Db {
                  VALUES (?1, ?2, ?3)",
                 params![read.id, depth, report_json],
             )?;
+            crate::exercises::extract(tx, read, depth, report_json)?;
             Ok(true)
         })
     }

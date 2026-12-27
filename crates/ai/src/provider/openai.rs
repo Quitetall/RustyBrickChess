@@ -83,7 +83,9 @@ impl OpenAiProvider {
         {
             body["max_tokens"] = json!(max_tokens);
         }
-        if let Some(grammar) = &request.grammar {
+        if let Some(format) = &request.response_format {
+            body["response_format"] = format.clone();
+        } else if let Some(grammar) = &request.grammar {
             body["grammar"] = json!(grammar);
         }
         if let Some(extension) = &request.knightlm {

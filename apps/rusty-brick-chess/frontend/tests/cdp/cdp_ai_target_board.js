@@ -12,7 +12,8 @@ let context = "";
 
 // Writes to whatever board the context names, at the revision it names: a
 // model that had to guess either would fail here.
-function reply(say, { url, messages, sawTool }) {
+let lateWrite;
+function reply(say, { url, messages, sawTool, user }) {
   if (url.endsWith("/models")) return say.json(200, { object: "list", data: [{ id: "fixture-target" }] });
   if (sawTool) {
     say.text("Played d5 on your board.");
@@ -24,6 +25,14 @@ function reply(say, { url, messages, sawTool }) {
   if (!id) {
     say.text("I see no board.");
     return say.end("stop");
+  }
+  if (user === "stall before write") {
+    say.text("waiting to write");
+    lateWrite = () => {
+      say.toolCall("play_move", { board_id: id, move: "d5", expected_revision: revision }, "late");
+      say.end("tool_calls");
+    };
+    return;
   }
   say.toolCall("play_move", { board_id: id, move: "d5", expected_revision: revision }, "call_target");
   say.end("tool_calls");
@@ -73,6 +82,15 @@ withProvider(0, reply, port => withBrowser(async ({
   })()`);
   await waitFor(() => evaluate('document.querySelector(".model-override").value === "fixture-target"'), "picking the provider did not choose its model");
 
+  await setField(".chat-input textarea", "stall before write");
+  await press(".chat-input button", "Send");
+  await waitFor(() => evaluate('document.querySelector(".chat-msg.streaming")?.textContent.includes("waiting to write")'), "stall did not start");
+  const stopped = Date.now();
+  await press(".chat-input button", "Stop");
+  await waitFor(() => evaluate('document.querySelector(".chat-input button")?.textContent.trim() === "Send"'), "Stop did not release the composer", 2000);
+  assert.ok(Date.now() - stopped < 2000);
+  lateWrite();
+  assert.equal((await api("GET", "/api/boards/" + board.id)).revision, board.revision);
   await setField(".chat-input textarea", "play d5 here");
   await press(".chat-input button", "Send");
   await waitFor(() => evaluate('[...document.querySelectorAll(".chat-msg.assistant")].some(m => m.textContent.includes("Played d5"))'), "the turn did not finish");

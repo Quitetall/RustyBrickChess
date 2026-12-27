@@ -87,3 +87,22 @@ so a rebuild cannot change an in-flight browser check. It uses a fixture
 model provider and disables LAMU startup. Suites that use a real UCI engine
 use `STOCKFISH_PATH` or resolve `stockfish` on `PATH`. Keep native packages, live providers, vision, and sound evidence
 separate from these browser runs in the parity ledger.
+
+### Packaged gate
+
+Run from the checkout root against an extracted candidate with the server,
+frontend/public and model-runtime under one directory. Use a Python with
+FastAPI and uvicorn for the scripted model. Stockfish and Chrome must be on
+PATH. Supply a fresh evidence directory on every run.
+
+```sh
+RBC_CHECK_PACKAGE=/path/to/extracted-web-package \
+RBC_KNIGHTLM_PYTHON=/path/to/serve-env/bin/python \
+RBC_CHECK_SCRATCH=/path/to/new-evidence ./scripts/check_all.sh --cdp
+```
+
+Set TMPDIR to a short local temporary directory for browser profiles. The
+gate runs both MCP transports and discovers every cdp_* suite. It records
+runtime and frontend file hashes and checks the served entry point, JavaScript
+and WASM. Keep the full run when retrying a failed suite. The live_* checks,
+packaged native interactions and manual playtest are separate evidence.

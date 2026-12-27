@@ -43,7 +43,12 @@ pub fn verify_file(path: &Path, spec_size: u64, spec_sha: &str) -> Result<()> {
 
 /// Fetch `url` into `part`, resuming at the bytes already there when the server allows it.
 /// `progress` is told the number of bytes of this file now on disk.
-fn fetch(url: &str, part: &Path, expected: u64, progress: &mut dyn FnMut(u64)) -> Result<()> {
+fn fetch(
+    url: &str,
+    part: &Path,
+    expected: u64,
+    progress: &mut dyn FnMut(u64) -> Result<()>,
+) -> Result<()> {
     if let Some(path) = url.strip_prefix("file://") {
         // Dev and tests only (`check_pinned` refuses it for the real runtime).
         let mut source = std::fs::File::open(path).with_context(|| format!("open {path}"))?;
@@ -76,7 +81,7 @@ fn copy_progress(
     from: &mut dyn Read,
     to: &mut dyn Write,
     start: u64,
-    progress: &mut dyn FnMut(u64),
+    progress: &mut dyn FnMut(u64) -> Result<()>,
 ) -> Result<()> {
     let mut buffer = vec![0u8; 256 * 1024];
     let mut done = start;
@@ -87,7 +92,7 @@ fn copy_progress(
         }
         to.write_all(&buffer[..n])?;
         done += n as u64;
-        progress(done);
+        progress(done)?;
     }
     to.flush()?;
     Ok(())
@@ -117,12 +122,14 @@ impl Runtime {
             )
         };
         // A complete part from an earlier run still has to pass the hash below.
+        self.check_install()?;
         let mut progress = |bytes: u64| {
             self.set_phase(Phase::Downloading {
                 bytes: done_before + bytes,
                 total,
                 file: label.to_string(),
             });
+            self.check_install()
         };
         if std::fs::metadata(part).map(|m| m.len()).unwrap_or(0) != size {
             fetch(url, part, size, &mut progress).map_err(fail)?;

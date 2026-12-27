@@ -1,6 +1,6 @@
 //! Puzzles made from your own reviewed games: the positions where you went
-//! wrong, asking for the engine's move. Home and Puzzles both solve them, by
-//! the same rules, and share the solved set kept on this device.
+//! wrong. Database progress drives Home and Train. The in-session set also
+//! updates the trainer immediately while an attempt is being committed.
 
 use std::collections::BTreeSet;
 
@@ -14,17 +14,17 @@ use crate::latest::{Latest, Tasks, Ticket};
 use crate::review;
 use crate::views::AppState;
 
-/// Mistakes you have since found the answer to, remembered on this device.
+/// Compatibility receipt for older builds. Database records decide completion.
 const SOLVED_KEY: &str = "rbc.home.solved";
 
 pub(crate) type Solved = BTreeSet<(i64, usize)>;
 
-pub(crate) fn read_solved() -> Solved {
-    crate::store::get_json(SOLVED_KEY).unwrap_or_default()
-}
-
 fn save_solved(solved: &Solved) {
-    crate::store::set_json(SOLVED_KEY, solved);
+    // Preserve the old device receipt for older clients. It has no database
+    // identity and cannot determine whether a current exercise is solved.
+    let mut legacy: Solved = crate::store::get_json(SOLVED_KEY).unwrap_or_default();
+    legacy.extend(solved);
+    crate::store::set_json(SOLVED_KEY, &legacy);
 }
 
 /// Your mistakes not yet solved, in the order the server ranks them.
@@ -33,7 +33,10 @@ pub(crate) fn unsolved(you: &Option<Result<You, String>>, solved: &Solved) -> Ve
         Some(Ok(you)) => you
             .mistakes
             .iter()
-            .filter(|m| !solved.contains(&(m.game_id, m.ply)))
+            .filter(|m| {
+                !m.exercise.as_ref().is_some_and(|e| e.solved)
+                    && !solved.contains(&(m.game_id, m.ply))
+            })
             .cloned()
             .collect(),
         _ => Vec::new(),
@@ -46,6 +49,7 @@ pub(crate) fn unsolved(you: &Option<Result<You, String>>, solved: &Solved) -> Ve
 pub(crate) fn fetch_you(ctx: AppState, tasks: Tasks, you: RwSignal<Option<Result<You, String>>>) {
     let asked = Latest::new();
     Effect::new(move |_| {
+        ctx.settings.database_epoch.track();
         ctx.library.home_refresh.track();
         ctx.accounts.accounts.track();
         let player = ctx.settings.profile_player.get();
@@ -80,12 +84,14 @@ fn close_enough(best: f64, mine: f64) -> bool {
 }
 
 /// The winning chance, 0 to 100, of the side to move in an analysed position.
-fn mover_win(a: &api::EngineLine) -> f64 {
-    match a.mate {
-        Some(moves) => Eval::Mate(moves),
-        None => Eval::Cp(a.score_cp.unwrap_or(0)),
-    }
-    .win_percent()
+fn mover_win(a: &api::EngineLine) -> Option<f64> {
+    Some(
+        match a.mate {
+            Some(moves) => Eval::Mate(moves),
+            None => Eval::Cp(a.score_cp?),
+        }
+        .win_percent(),
+    )
 }
 
 /// The winning chance, 0 to 100, of the side that just moved, from the
@@ -103,26 +109,26 @@ fn mover_win_after(after: api::AnalyzeReply) -> Option<f64> {
         });
     }
     let reply = after.lines().ok()?.into_iter().next()?;
-    Some(100.0 - mover_win(&reply))
+    Some(100.0 - mover_win(&reply)?)
 }
 
 /// Whether the move that led from `root` to `after` is about as good as the
-/// engine's best in `root`. An engine failure counts as no.
-async fn near_best(root: &str, after: &str) -> bool {
+/// engine's best in `root`. No verdict is available if either search fails.
+pub(super) async fn near_best(root: &str, after: &str, variant: &str) -> Option<bool> {
     let body = api::AnalyzeBody {
         fen: after.into(),
-        variant: Some("standard".into()),
+        variant: Some(variant.into()),
         depth: Some(12),
         lines: Some(1),
         engines: api::Engines::Default,
     };
     let (Ok(best), Ok(after)) = (
-        api::analyze(root, 12, "standard").await,
+        api::analyze(root, 12, variant).await,
         api::ask_engines(&body).await,
     ) else {
-        return false;
+        return None;
     };
-    mover_win_after(after).is_some_and(|mine| close_enough(mover_win(&best), mine))
+    Some(close_enough(mover_win(&best)?, mover_win_after(after)?))
 }
 
 /// How the try at the open mistake is going.
@@ -132,6 +138,7 @@ pub(crate) enum Try {
     Wrong,
     /// The engine is checking a move that is not its own.
     Checking,
+    Unavailable,
     Found,
     /// Not the engine's move, but as good as it for winning chances.
     Close,
@@ -144,6 +151,7 @@ impl Try {
         match self {
             Self::Waiting => "waiting",
             Self::Wrong => "wrong",
+            Self::Unavailable => "unavailable",
             Self::Checking => "checking",
             Self::Found => "found",
             Self::Close => "close",
@@ -163,11 +171,14 @@ pub(crate) struct Solver {
     tasks: Tasks,
     language: RwSignal<String>,
     solved: RwSignal<Solved>,
+    pub(super) feedback: RwSignal<String>,
+    refresh: RwSignal<u64>,
     /// The mistake on the board, if any.
     pub current: RwSignal<Option<YourMistake>>,
     pub state: RwSignal<Try>,
     /// The position to show; loading it again takes a wrong move back.
     pub load: RwSignal<String>,
+    pub variant: RwSignal<String>,
     /// The engine's check of a move. Another mistake, closing or giving up
     /// leaves its answer with nothing to apply to.
     check: Latest,
@@ -184,15 +195,28 @@ impl Solver {
             tasks,
             language: ctx.settings.language,
             solved,
+            feedback: RwSignal::new(String::new()),
+            refresh: ctx.library.home_refresh,
             current,
             state: RwSignal::new(Try::Waiting),
             load: RwSignal::new(String::new()),
+            variant: RwSignal::new("standard".to_owned()),
             check: Latest::new(),
         }
     }
 
     pub(crate) fn start(self, mistake: YourMistake) {
+        let variant = mistake
+            .exercise
+            .as_ref()
+            .map(|e| e.variant.clone())
+            .unwrap_or_else(|| "standard".into());
+        self.start_variant(mistake, variant);
+    }
+    pub(crate) fn start_variant(self, mistake: YourMistake, variant: String) {
         self.check.cancel();
+        self.feedback.set(String::new());
+        self.variant.set(variant);
         self.load.set(mistake.fen.clone());
         self.state.set(Try::Waiting);
         self.current.set(Some(mistake));
@@ -206,7 +230,7 @@ impl Solver {
     pub(crate) fn best(self) -> Option<(String, String)> {
         self.current.with(|m| {
             let m = m.as_ref()?;
-            let san = review::san_of(&m.fen, &m.best, "standard")?;
+            let san = review::san_of(&m.fen, &m.best, &self.variant.get())?;
             Some((m.best.clone(), format!("{}{san}", number(&m.fen))))
         })
     }
@@ -221,7 +245,8 @@ impl Solver {
         let Some(mistake) = self.current.get_untracked() else {
             return;
         };
-        let best = review::san_of(&mistake.fen, &mistake.best, "standard").unwrap_or_default();
+        let best = review::san_of(&mistake.fen, &mistake.best, &self.variant.get_untracked())
+            .unwrap_or_default();
         // The check and mate marks may differ between the two spellings.
         let plain = |s: &str| s.trim_end_matches(['+', '#']).to_owned();
         if plain(&san) == plain(&best) {
@@ -235,8 +260,13 @@ impl Solver {
             self.state.set(Try::Checking);
             let ticket = self.check.ticket();
             self.tasks.spawn(async move {
-                let close = near_best(&mistake.fen, &after).await;
-                self.checked(ticket, mistake, after, close);
+                let variant = self.variant.get_untracked();
+                if let Some(close) = near_best(&mistake.fen, &after, &variant).await {
+                    self.checked(ticket, mistake, after, close);
+                } else if ticket.current() {
+                    self.state.set(Try::Unavailable);
+                    self.load.set(mistake.fen);
+                }
             });
         }
     }
@@ -254,7 +284,48 @@ impl Solver {
         }
     }
 
+    fn record(self, result: rbc_wire::ExerciseResult) {
+        let Some(m) = self.current.get_untracked() else {
+            return;
+        };
+        if m.exercise.is_none() {
+            return;
+        }
+        let attempt = rbc_wire::ExerciseAttempt {
+            game_id: m.game_id,
+            ply: m.ply,
+            fen: m.fen,
+            best: m.best,
+            variant: self.variant.get_untracked(),
+            played: m.played,
+            result,
+        };
+        crate::latest::spawn_detached(async move {
+            match api::record_exercise(&attempt).await {
+                Ok(()) => {
+                    let _ = self.refresh.try_update(|n| *n = n.wrapping_add(1));
+                }
+                Err(e) => {
+                    let _ = self.feedback.try_set(e);
+                    if matches!(
+                        result,
+                        rbc_wire::ExerciseResult::Solved | rbc_wire::ExerciseResult::Close
+                    ) {
+                        let _ = self
+                            .solved
+                            .try_update(|s| s.remove(&(attempt.game_id, attempt.ply)));
+                    }
+                }
+            }
+        });
+    }
+
     fn solve(self, mistake: &YourMistake, state: Try) {
+        self.record(if state == Try::Found {
+            rbc_wire::ExerciseResult::Solved
+        } else {
+            rbc_wire::ExerciseResult::Close
+        });
         self.state.set(state);
         self.solved.update(|solved| {
             solved.insert((mistake.game_id, mistake.ply));
@@ -264,10 +335,12 @@ impl Solver {
 
     /// A wrong move: say so, then put the puzzle back.
     fn missed(self, fen: String) {
+        self.record(rbc_wire::ExerciseResult::Wrong);
         self.state.set(Try::Wrong);
+        let ticket = self.check.ticket();
         set_timeout(
             move || {
-                if self.state.try_get_untracked() == Some(Try::Wrong) {
+                if ticket.current() && self.state.try_get_untracked() == Some(Try::Wrong) {
                     self.load.set(fen);
                 }
             },
@@ -278,6 +351,7 @@ impl Solver {
     /// Give up: the position again, with the engine's move drawn on it.
     pub(crate) fn show(self) {
         self.check.cancel();
+        self.record(rbc_wire::ExerciseResult::Revealed);
         self.load.notify();
         self.state.set(Try::Shown);
     }
@@ -285,6 +359,8 @@ impl Solver {
     /// Put the mistake away, back to the list.
     pub(crate) fn close(self) {
         self.check.cancel();
+        self.load.set(String::new());
+        self.feedback.set(String::new());
         self.current.set(None);
     }
 
@@ -318,6 +394,7 @@ impl Solver {
         match self.state.get() {
             Try::Waiting => i18n::tf(&lang, "you.puzzle_ask", &[("move", shown.to_owned())]),
             Try::Wrong => i18n::t(&lang, "you.wrong").to_owned(),
+            Try::Unavailable => i18n::t(&lang, "guide.unavailable").to_owned(),
             Try::Checking => i18n::t(&lang, "puzzles.checking").to_owned(),
             Try::Found => i18n::tf(&lang, "you.found", &[("move", answer())]),
             Try::Close => i18n::tf(&lang, "puzzles.close", &[("move", answer())]),
@@ -359,6 +436,7 @@ mod tests {
                 name: "Engine".into(),
                 path: "/engine".into(),
                 lines: vec![api::EngineLine {
+                    source: None,
                     engine: "Engine".into(),
                     version: "Engine".into(),
                     best_move: "d8h4".into(),
@@ -379,6 +457,13 @@ mod tests {
             "the reply mates, so the move lost"
         );
         assert_eq!(mover_win_after(answer(Some("spawn /engine"))), None);
+        let mut unscored = answer(None);
+        unscored.engines[0].lines[0].mate = None;
+        assert_eq!(
+            mover_win_after(unscored),
+            None,
+            "No score must not count as a draw"
+        );
     }
 
     #[test]
@@ -391,6 +476,7 @@ mod tests {
     #[test]
     fn solved_mistakes_are_left_out_in_the_server_order() {
         let mistake = |game_id, ply| YourMistake {
+            exercise: None,
             game_id,
             ply,
             fen: String::new(),
@@ -421,6 +507,7 @@ mod tests {
         let owner = Owner::new();
         owner.with(|| {
             let mistake = YourMistake {
+                exercise: None,
                 game_id: 1,
                 ply: 4,
                 fen: "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2".into(),
@@ -434,9 +521,12 @@ mod tests {
                 tasks: Tasks::new(),
                 language: RwSignal::new("en".into()),
                 solved: RwSignal::new(Solved::new()),
+                feedback: RwSignal::new(String::new()),
+                refresh: RwSignal::new(0),
                 current: RwSignal::new(None),
                 state: RwSignal::new(Try::Waiting),
                 load: RwSignal::new(String::new()),
+                variant: RwSignal::new("standard".to_owned()),
                 check: Latest::new(),
             };
             let checking = || {

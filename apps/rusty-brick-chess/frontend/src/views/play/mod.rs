@@ -37,7 +37,26 @@ pub fn play(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let alive = crate::latest::alive();
     let play = Play::new(ctx, tasks, alive);
-    play.models.load(play.setup);
+    // Discover providers only for model and custom seats, including resumed games.
+    Effect::new(move |loaded: Option<bool>| {
+        if loaded == Some(true) {
+            return true;
+        }
+        let needed = matches!(
+            play.setup.opponent.get(),
+            seats::Opponent::Ai | seats::Opponent::Watch
+        ) || play.detail.with(|m| {
+            m.as_ref().is_some_and(|game| {
+                matches!(game.white, rbc_wire::Player::Model { .. })
+                    || matches!(game.black, rbc_wire::Player::Model { .. })
+            })
+        });
+        if needed {
+            play.models.runtime.poll();
+            play.models.load(play.setup);
+        }
+        needed
+    });
     play.reload_list();
     // The first queued premove plays as soon as it is your turn, if it is still
     // legal there; if it is not, the whole queue goes, as on Chess.com.
@@ -72,7 +91,20 @@ pub fn play(ctx: AppState) -> impl IntoView {
         }
     });
     play_keys(play);
-    play.resume();
+    let material = Memo::new(move |_| board::material(play));
+    if let Some(doc) = ctx.shell.play_origin.get_untracked() {
+        ctx.shell.play_origin.set(None);
+        play.new_game();
+        play.setup.opponent.set(seats::Opponent::Person);
+        play.setup.position_side(doc.flipped);
+        play.origin.set(Some(doc));
+    } else if ctx.shell.custom_setup.get_untracked() {
+        ctx.shell.custom_setup.set(false);
+        play.new_game();
+        play.setup.opponent.set(seats::Opponent::Watch);
+    } else {
+        play.resume();
+    }
     // KnightLM is the default AI once it is on this computer.
     Effect::new(move |_| {
         if !play.setup.ai_chosen.get_untracked() && play.models.runtime.installed() {
@@ -101,19 +133,27 @@ pub fn play(ctx: AppState) -> impl IntoView {
     let game_key = Memo::new(move |_| (play.detail.with(Option::is_some), play.selected.get()));
     view! {
         // data-match-id names the game on the board (empty in setup), for tests and tools.
-        <section class="play play-screen" data-match-id=move || play.selected.get().unwrap_or_default()>
-            <div class="play-stage">
-                {move || player_bar(play, true)}
+        <section class="play play-screen" data-layout="board" data-match-id=move || play.selected.get().unwrap_or_default()>
+            {crate::views::layouts::board("play-stage","play-panel",view!{
+                {move || player_bar(play, true, material)}
                 {move || {
                     // A new board only for another game (or the setup): within a
                     // game the board follows it through signals.
                     let _ = game_key.get();
                     untrack(move || board(play))
                 }}
-                {move || player_bar(play, false)}
-            </div>
-            <aside class="play-panel" aria-label=move || i18n::t(&language.get(), "nav.play")>
+                {move || player_bar(play, false, material)}
+            },view!{
+                <span id="play-heading" class="sr-only">{move || i18n::t(&language.get(), "nav.play")}</span>
                 {move || match play.detail.get() {
+                    None if play.selected.get().is_some() => view! {
+                        <div class="play-resuming">
+                            <p role="status">{move || i18n::t(&language.get(), "play.resuming")}</p>
+                            <button class="btn quiet play-leave" on:click=move |_| play.new_game()>
+                                {move || i18n::t(&language.get(), "play.new_game")}
+                            </button>
+                        </div>
+                    }.into_any(),
                     None => setup_panel(play).into_any(),
                     Some(payload) => {
                         play.shown(&payload);
@@ -124,7 +164,7 @@ pub fn play(ctx: AppState) -> impl IntoView {
                         }
                     }
                 }}
-            </aside>
+            })}
         </section>
     }
 }

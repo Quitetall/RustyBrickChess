@@ -25,27 +25,7 @@ use crate::studies::{NewBoard, NewChapter, NewStudy, study_variant};
 use crate::tree::{check_variation_depth, variant_start};
 use rbc_wire::{Arrow, Board, Circle, PlyAnnotation, PlyShape};
 
-/// The marks the study editor shows for PGN's NAGs. Any other NAG is kept as
-/// `$n`, which reads back as the same NAG.
-const MARKS: [(u32, &str); 17] = [
-    (1, "!"),
-    (2, "?"),
-    (3, "!!"),
-    (4, "??"),
-    (5, "!?"),
-    (6, "?!"),
-    (7, "□"),
-    (10, "="),
-    (13, "∞"),
-    (14, "+="),
-    (15, "=+"),
-    (16, "±"),
-    (17, "∓"),
-    (18, "+-"),
-    (19, "-+"),
-    (22, "⨀"),
-    (146, "N"),
-];
+use rbc_wire::marks::MARKS;
 
 /// The colours `[%cal]` and `[%csl]` name by letter.
 const COLORS: [(char, &str); 4] = [('G', "green"), ('R', "red"), ('B', "blue"), ('Y', "yellow")];

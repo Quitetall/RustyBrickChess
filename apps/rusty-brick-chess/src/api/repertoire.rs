@@ -72,3 +72,36 @@ pub async fn review_repertoire_card(
             .await?,
     ))
 }
+
+use rbc_wire::book::{Book, Edit};
+
+pub async fn repertoire_book(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    on: OnOpenDatabase,
+) -> Result<Json<Book>, ApiError> {
+    Ok(Json(
+        state
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                db.repertoire_book(id)
+            })
+            .await?,
+    ))
+}
+
+pub async fn edit_repertoire(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    on: OnOpenDatabase,
+    Json(edit): Json<Edit>,
+) -> Result<Json<Book>, ApiError> {
+    Ok(Json(
+        state
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                db.edit_repertoire(id, edit)
+            })
+            .await?,
+    ))
+}

@@ -17,8 +17,16 @@ use crate::api;
 use crate::i18n;
 use crate::review;
 
-/// The marks the palette offers: move marks, then position marks.
-pub const GLYPHS: [&str; 9] = ["!!", "!", "!?", "?!", "?", "??", "+=", "=", "∞"];
+/// Starting comments live in the board PGN, separate from chapter prose.
+pub fn at(content: &Value, ply: usize) -> (String, String) {
+    match ply.checked_sub(1) {
+        Some(i) => note(content, i),
+        None => (
+            content["notes_md"].as_str().unwrap_or_default().to_owned(),
+            String::new(),
+        ),
+    }
+}
 
 /// The comment and mark on move `index`.
 pub fn note(content: &Value, index: usize) -> (String, String) {
@@ -57,18 +65,24 @@ pub fn set_note(content: &mut Value, index: usize, comment: &str, nag: &str) {
     let Some(items) = items.as_array_mut() else {
         return;
     };
-    items.retain(|item| item.get("ply").and_then(Value::as_u64) != Some(index as u64));
-    let comment = comment.trim();
-    if !comment.is_empty() || !nag.is_empty() {
-        let mut item = json!({ "ply": index });
-        if !comment.is_empty() {
-            item["comment"] = json!(comment);
+    let matching = |item: &Value| item.get("ply").and_then(Value::as_u64) == Some(index as u64);
+    let mut item = items
+        .iter()
+        .position(matching)
+        .map(|i| items.remove(i))
+        .unwrap_or_else(|| json!({"ply":index}));
+    if let Some(fields) = item.as_object_mut() {
+        for (key, value) in [("comment", comment.trim()), ("nag", nag)] {
+            if value.is_empty() {
+                fields.remove(key);
+            } else {
+                fields.insert(key.into(), json!(value));
+            }
         }
-        if !nag.is_empty() {
-            item["nag"] = json!(nag);
+        if fields.len() > 1 {
+            items.push(item);
+            items.sort_by_key(|item| item.get("ply").and_then(Value::as_u64).unwrap_or(0));
         }
-        items.push(item);
-        items.sort_by_key(|item| item.get("ply").and_then(Value::as_u64).unwrap_or(0));
     }
 }
 
@@ -173,6 +187,9 @@ pub struct Notes {
     pub revision: RwSignal<i64>,
     pub message: RwSignal<String>,
     saving: StoredValue<bool>,
+    status: RwSignal<&'static str>,
+    undo: RwSignal<Vec<Value>>,
+    redo: RwSignal<Vec<Value>>,
     again: StoredValue<bool>,
     /// Bumped by every `load`: a save's answer applies only to the load it was
     /// sent from.
@@ -187,6 +204,9 @@ impl Notes {
             revision: RwSignal::new(0),
             message,
             saving: StoredValue::new(false),
+            status: RwSignal::new(""),
+            undo: RwSignal::new(vec![]),
+            redo: RwSignal::new(vec![]),
             again: StoredValue::new(false),
             loads: StoredValue::new(0),
         }
@@ -200,6 +220,41 @@ impl Notes {
         self.board_id.set(Some(board.id.clone()));
         self.revision.set(board.revision);
         self.content.set(content);
+        self.reset_history();
+        self.status.set("");
+    }
+
+    fn reset_history(self) {
+        self.undo.update(Vec::clear);
+        self.redo.update(Vec::clear);
+    }
+
+    // History never crosses a line edit, a board change or a new revision load.
+    fn checkpoint(self, stack: RwSignal<Vec<Value>>) {
+        stack.update(|history| {
+            if history.len() >= 32 {
+                history.remove(0);
+            }
+            history.push(self.content.get_untracked());
+        });
+    }
+
+    fn restore(self, from: RwSignal<Vec<Value>>, to: RwSignal<Vec<Value>>) {
+        if let Some(previous) = from.try_update(Vec::pop).flatten() {
+            self.checkpoint(to);
+            self.change(|content| *content = previous);
+        }
+    }
+
+    pub fn annotate(self, edit: impl FnOnce(&mut Value)) {
+        self.checkpoint(self.undo);
+        self.redo.update(Vec::clear);
+        self.change(edit);
+    }
+
+    pub fn replace_line(self, line: &[String], keep: usize) {
+        self.reset_history();
+        self.change(|c| set_line(c, line, keep));
     }
 
     /// Changes the content and saves it. Saves run one at a time; a change
@@ -207,6 +262,7 @@ impl Notes {
     /// open, at that board's revision.
     pub fn change(self, edit: impl FnOnce(&mut Value)) {
         self.content.update(edit);
+        self.status.set("author.saving");
         if self.saving.get_value() {
             self.again.set_value(true);
             return;
@@ -241,10 +297,18 @@ impl Notes {
             // its own revision, and a change made on it still has to be sent.
             let reloaded = self.loads.try_get_value() != Some(load);
             match answer {
-                Ok(saved) if !reloaded => self.revision.set(saved.revision),
+                Ok(saved) if !reloaded => {
+                    self.revision.set(saved.revision);
+                    if !self.again.get_value() {
+                        self.status.set("author.saved");
+                    }
+                }
                 Ok(_) => {}
                 Err(error) => {
-                    self.message.set(error);
+                    let _ = self.message.try_set(error);
+                    if !reloaded {
+                        self.status.set("author.failed");
+                    }
                     // Sent again at the same revision, it would fail the same way.
                     if !reloaded {
                         break;
@@ -275,61 +339,140 @@ pub fn editor(
             .checked_sub(1)
             .filter(|i| *i < moves.with(Vec::len))
     };
-    let current = move || {
-        index()
-            .map(|i| notes.content.with(|c| note(c, i)))
-            .unwrap_or_default()
-    };
-    view! {
-        <div class="move-note" data-move-index=move || index().map(|i| i.to_string()).unwrap_or_default()>
-            {move || match index() {
-                None => view! { <p class="muted move-note-start">{t("study.note_pick")}</p> }.into_any(),
-                Some(i) => {
-                    let san = moves.with(|m| m.get(i).cloned().unwrap_or_default());
-                    let label = move_label(&start_fen.get_untracked(), i, &san);
-                    view! {
-                        <label class="move-note-label">
-                            {move || i18n::tf(&language.get(), "study.comment_on", &[("move", label.clone())])}
-                            <textarea
-                                class="move-comment"
-                                rows="3"
-                                placeholder=move || t("study.comment_placeholder")
-                                prop:value=move || current().0
-                                disabled=move || read_only.get()
-                                on:change=move |ev| {
-                                    let text = event_target_value(&ev);
-                                    notes.change(|c| {
-                                        let (_, nag) = note(c, i);
-                                        set_note(c, i, &text, &nag);
-                                    });
-                                }
-                            ></textarea>
-                        </label>
-                        <div class="move-glyphs" role="group" aria-label=move || t("study.marks")>
-                            {GLYPHS.iter().map(|glyph| {
-                                let glyph = *glyph;
-                                view! {
-                                    <button
-                                        type="button"
-                                        data-nag=glyph
-                                        aria-pressed=move || (current().1 == glyph).to_string()
-                                        disabled=move || read_only.get()
-                                        on:click=move |_| {
-                                            notes.change(|c| {
-                                                let (comment, nag) = note(c, i);
-                                                let next = if nag == glyph { "" } else { glyph };
-                                                set_note(c, i, &comment, next);
-                                            });
-                                        }
-                                    >{glyph}</button>
-                                }
-                            }).collect_view()}
-                        </div>
-                    }.into_any()
-                }
-            }}
-            <p class="muted move-note-hint">{move || t("study.shapes_hint")}</p>
+    let current = move || notes.content.with(|c| at(c, ply.get()));
+    let disabled = move || read_only.get();
+    view!{
+        <div class="move-note" data-move-index=move ||index().map(|i|i.to_string()).unwrap_or_default()>
+            <div class="annotation-actions">
+                <button class="note-undo" disabled=move ||disabled() || notes.undo.with(Vec::is_empty)
+                    on:click=move |_|notes.restore(notes.undo,notes.redo)>{move ||t("author.undo")}</button>
+                <button class="note-redo" disabled=move ||disabled() || notes.redo.with(Vec::is_empty)
+                    on:click=move |_|notes.restore(notes.redo,notes.undo)>{move ||t("author.redo")}</button>
+                <span role="status" class="annotation-state">{move ||t(notes.status.get())}</span>
+            </div>
+            <label class="move-note-label">
+                {move ||match index(){
+                    None=>t("author.start").to_owned(),
+                    Some(i)=>{
+                        let san=moves.with(|m|m.get(i).cloned().unwrap_or_default());
+                        i18n::tf(&language.get(),"study.comment_on",&[("move",move_label(&start_fen.get(),i,&san))])
+                    }
+                }}
+                <textarea class="move-comment" rows="3"
+                    placeholder=move ||t("study.comment_placeholder")
+                    prop:value=move ||current().0
+                    disabled=disabled
+                    on:change=move |ev|{
+                        if disabled(){return;}
+                        let text=event_target_value(&ev);
+                        let pos=ply.get_untracked();
+                        notes.annotate(|c|match pos.checked_sub(1){
+                            Some(i)=>{let (_,nag)=note(c,i);set_note(c,i,&text,&nag);}
+                            None=>{c["notes_md"]=json!(text.trim());}
+                        });
+                    }></textarea>
+            </label>
+            {move ||index().map(|i|crate::views::annotation::palette(language,read_only,
+                move |_,g|current().1.split_whitespace().any(|m|m==g),
+                move |n,g|notes.annotate(|c|{
+                    let (comment,nag)=note(c,i);
+                    set_note(c,i,&comment,&crate::views::annotation::toggle(&nag,n,g));
+                })))}
+            <div class="annotation-actions">
+                <span class="muted move-note-hint">{move ||t("study.shapes_hint")}</span>
+                <button class="clear-diagram" disabled=disabled
+                    hidden=move ||notes.content.with(|c|shapes_at(c,ply.get()).is_empty())
+                    on:click=move |_|{
+                        let key=ply.get_untracked().to_string();
+                        notes.annotate(|c|{if let Some(map)=c["ply_shapes"].as_object_mut(){map.remove(&key);}});
+                    }>{move ||t("author.clear")}</button>
+            </div>
         </div>
+    }.into_any()
+}
+
+/// One entry per annotated position, including diagrams without text.
+pub(super) fn index_view(page: super::Page) -> impl IntoView {
+    let query = RwSignal::new(String::new());
+    let t = move |key| page.t(key);
+    let rows = Memo::new(move |_| {
+        let moves = page.board_moves.get();
+        let start = page
+            .board
+            .with(|b| b.as_ref().map(|b| b.start_fen.clone()).unwrap_or_default());
+        page.move_notes.content.with(|c| {
+            let mut entries = std::collections::BTreeMap::new();
+            let intro = at(c, 0).0;
+            if !intro.is_empty() {
+                entries.insert(0, (intro, String::new(), false));
+            }
+            for item in c["annotations"].as_array().into_iter().flatten() {
+                if let Some(i) = item["ply"]
+                    .as_u64()
+                    .and_then(|i| usize::try_from(i).ok())
+                    .filter(|i| *i < moves.len())
+                {
+                    let field = |key: &str| item[key].as_str().unwrap_or_default().to_owned();
+                    entries.insert(i + 1, (field("comment"), field("nag"), false));
+                }
+            }
+            if let Some(shapes) = c["ply_shapes"].as_object() {
+                for (key, items) in shapes {
+                    if let Ok(pos) = key.parse::<usize>()
+                        && pos <= moves.len()
+                        && items.as_array().is_some_and(|a| !a.is_empty())
+                    {
+                        entries.entry(pos).or_default().2 = true;
+                    }
+                }
+            }
+            entries
+                .into_iter()
+                .map(|(pos, (text, nag, diagram))| {
+                    let label = pos
+                        .checked_sub(1)
+                        .map(|i| move_label(&start, i, &moves[i]))
+                        .unwrap_or_else(|| t("author.start").to_owned());
+                    (pos, label, text, nag, diagram)
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    view!{
+        <section class="annotation-index" hidden=move ||rows.with(Vec::is_empty)>
+            <input class="annotation-search" type="search" placeholder=move ||t("author.search")
+                aria-label=move ||t("author.search") on:input=move |ev|query.set(event_target_value(&ev))/>
+            <ul class="annotation-rows" aria-label=move ||t("study.comments")>
+                {move ||{
+                    let needle=query.get().trim().to_lowercase();
+                    rows.get().into_iter().filter_map(|(pos,label,text,nag,diagram)|{
+                        let badge=if diagram{t("author.diagram")}else{""};
+                        if !format!("{label} {nag} {text} {badge}").to_lowercase().contains(&needle){return None;}
+                        Some(view!{
+                            <li class="annotation-row">
+                                <button type="button" class="link annotation-move" data-position=pos
+                                    aria-current=move ||(page.board_ply.get()==pos).to_string()
+                                    on:click=move |_|page.goto_ply.set(Some(pos))>{label}" "{nag}" "{badge}</button>
+                                <span class="annotation-text">{text}</span>
+                            </li>
+                        })
+                    }).collect_view()
+                }}
+            </ul>
+        </section>
+    }.into_any()
+}
+
+#[cfg(test)]
+mod annotation_tests {
+    use super::*;
+    #[test]
+    fn editing_keeps_unmodelled_fields_and_the_intro() {
+        let mut c = json!({"notes_md":"Plan","annotations":[{"ply":0,"comment":"old","clock":60}]});
+        set_note(&mut c, 0, "new", "! +=");
+        assert_eq!(at(&c, 0).0, "Plan");
+        assert_eq!(at(&c, 1), ("new".into(), "! +=".into()));
+        assert_eq!(c["annotations"][0]["clock"], 60);
     }
 }
 

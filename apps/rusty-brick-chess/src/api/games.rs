@@ -34,8 +34,35 @@ pub async fn profile(
 pub async fn list_games(
     State(state): State<AppState>,
     Query(q): Query<GameQuery>,
-) -> Result<Json<QueryResponse>, ApiError> {
-    Ok(Json(state.with_db(move |db| db.query(&q)).await?))
+) -> Result<Response, ApiError> {
+    let _guard = hold_off_switches().await;
+    let (path, page) = state
+        .with_db(move |db| Ok((db.path(), db.query(&q)?)))
+        .await?;
+    Ok(library_response(&path, Json(page)))
+}
+
+pub(super) fn library_response(path: &str, body: impl IntoResponse) -> Response {
+    let file = databases::canonical(std::path::Path::new(path));
+    ([(DATABASE_HEADER, databases::percent_encoded(&file))], body).into_response()
+}
+
+pub async fn bulk_games(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::bulk::Request>,
+) -> Result<Json<rbc_wire::bulk::Receipt>, ApiError> {
+    let receipt = state
+        .with_db(move |db| {
+            let _guard = on.require(db)?;
+            if matches!(body.action, rbc_wire::bulk::Action::Export) {
+                db.export_selection(&body.ids)
+            } else {
+                db.bulk_games(body)
+            }
+        })
+        .await?;
+    Ok(Json(receipt))
 }
 
 pub async fn get_game(
@@ -75,6 +102,20 @@ pub async fn update_game(
     edited(&state, id, on, move |db| db.update_tags(id, &tags)).await
 }
 
+pub async fn add_engine_line(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::AddEngineLine>,
+) -> Result<Json<TreeMoveAdded>, ApiError> {
+    let (game, path) = state
+        .with_db(move |db| {
+            let _on = on.hold(db)?;
+            db.add_engine_line(id, &body.parent, &body.fen, &body.moves)
+        })
+        .await?;
+    Ok(Json(TreeMoveAdded { game, path }))
+}
 pub async fn add_tree_move(
     State(state): State<AppState>,
     Path(id): Path<i64>,

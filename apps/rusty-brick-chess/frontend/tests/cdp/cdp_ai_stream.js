@@ -59,10 +59,10 @@ withProvider(Number(process.env.RBC_CDP_PROVIDER_PORT || 8100), reply, () => wit
   // Stop also ends a turn whose provider has gone quiet, and promptly.
   await send("stall please");
   await waitFor(async () => (await streaming()).includes("one chunk, then stalled"), "the stalled provider's first chunk did not show");
-  await clickText(".chat-input button", "Stop");
   const stopped = Date.now();
+  await clickText(".chat-input button", "Stop");
   await idle("Stop did not cancel a stalled provider stream");
-  assert.ok(Date.now() - stopped < 8000, "Stop took more than 8 seconds to cancel a stalled stream");
+  assert.ok(Date.now() - stopped < 2000, "Stop took more than 2 seconds to cancel a stalled stream");
 
   // Stop with a steer the turn never read gives it back to the box; it does
   // not start another turn.
@@ -102,12 +102,28 @@ withProvider(Number(process.env.RBC_CDP_PROVIDER_PORT || 8100), reply, () => wit
   await evaluate('document.querySelector(".chat-reasoning").open = true');
   assert.match(await evaluate('document.querySelector(".chat-reasoning").textContent'), /legal alternatives/, "stored reasoning did not render");
 
+  // Force the stored transcript to arrive before the POST completes its
+  // session refresh. Neither delivery may duplicate a turn.
+  await evaluate(`(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (response.url && new URL(response.url).pathname === "/api/ai/sessions/"+localStorage.getItem("rbc.ai.session")) {
+        await new Promise(resolve=>setTimeout(resolve,350));
+      }
+      return response;
+    };
+    window.restoreSessionFetch = () => { window.fetch = original; };
+  })()`);
   const before = await replies();
   await press(".composer-controls button", "Regenerate");
   const done = count => async () => await replies() === count
     && await evaluate('document.querySelector(".composer-send")?.textContent.trim() === "Send"');
   await waitFor(done(before + 1), "Regenerate did not add a reply");
 
+  await evaluate("window.restoreSessionFetch()");
+  const stored=await evaluate('fetch("/api/ai/sessions/" + localStorage.getItem("rbc.ai.session") + "/turns").then(r=>r.json()).then(rows=>rows.filter(row=>row.role==="assistant").length)');
+  assert.equal(await replies(), stored, "duplicate reply after stream and POST");
   // The composer's model and temperature go with the request. Shift+Enter is a
   // new line, Enter sends.
   const sendRoute = "/api/ai/sessions/{id}/send";

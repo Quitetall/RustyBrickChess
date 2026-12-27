@@ -22,11 +22,12 @@ withBrowser(async ({ base, command, evaluate, click, clickText, setField, destin
   await view("home");
   await destination("settings");
   await view("settings");
+  await click(".optional-models summary");
   const metadata = await get("vision");
   assert.equal(metadata.installed, false);
   assert.match(metadata.sha256, /^[a-f0-9]{64}$/);
-  await waitFor(() => evaluate(`document.querySelector(".settings-form")?.textContent.includes(${JSON.stringify(metadata.sha256)})
-    && document.querySelector(".settings-form")?.textContent.includes(${JSON.stringify(metadata.license)})`), "vision metadata missing");
+  await waitFor(() => evaluate(`document.querySelector(".optional-models")?.textContent.includes(${JSON.stringify(metadata.sha256)})
+    && document.querySelector(".optional-models")?.textContent.includes(${JSON.stringify(metadata.license)})`), "vision metadata missing");
   await evaluate(`(() => {
     const original = window.fetch.bind(window);
     window.fetch = async (...args) => {
@@ -38,17 +39,17 @@ withBrowser(async ({ base, command, evaluate, click, clickText, setField, destin
       return original(...args);
     };
   })()`);
-  await clickText(".settings-form button", "Download model");
-  await waitFor(() => evaluate('document.querySelector(".settings-form")?.textContent.includes("fixture download unavailable")'), "download failure feedback missing");
+  await clickText(".optional-models button", "Download model");
+  await waitFor(() => evaluate('document.querySelector(".optional-models")?.textContent.includes("fixture download unavailable")'), "download failure feedback missing");
   assert.equal((await get("vision")).installed, false);
-  await clickText(".settings-form button", "Download model");
+  await clickText(".optional-models button", "Download model");
   await wait(async () => (await get("vision")).installed, "real model download did not complete");
   const downloaded = readFileSync(metadata.path);
   assert.equal(downloaded.length, metadata.size);
   assert.equal(createHash("sha256").update(downloaded).digest("hex"), metadata.sha256);
-  await waitFor(() => evaluate('[...document.querySelectorAll(".settings-form button")].some(button=>button.textContent.trim()==="Re-download model" && !button.disabled)'), "redownload action missing");
-  await clickText(".settings-form button", "Re-download model");
-  await wait(() => evaluate('[...document.querySelectorAll(".settings-form button")].some(button=>button.textContent.trim()==="Re-download model" && !button.disabled)'), "redownload did not complete");
+  await waitFor(() => evaluate('[...document.querySelectorAll(".optional-models button")].some(button=>button.textContent.trim()==="Re-download model" && !button.disabled)'), "redownload action missing");
+  await clickText(".optional-models button", "Re-download model");
+  await wait(() => evaluate('[...document.querySelectorAll(".optional-models button")].some(button=>button.textContent.trim()==="Re-download model" && !button.disabled)'), "redownload did not complete");
   assert.equal(createHash("sha256").update(readFileSync(metadata.path)).digest("hex"), metadata.sha256);
 
   await destination("workbench");

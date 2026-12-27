@@ -1,0 +1,76 @@
+// RBCUI-TRAIN-03. Use real board input, the saved graph and the Recall scheduler.
+const {withBrowser, waitFor} = require("./browser");
+
+withBrowser(async ({evaluate, click, press, view, open, setField, clickSquare, screenshot}) => {
+  const has = selector => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
+  const see = selector => waitFor(() => has(selector), "missing " + selector);
+  const line = uci => `.tree-line[data-uci="${uci}"]`;
+  const step = async uci => {
+    await see(line(uci));
+    await click(line(uci) + " .tree-step");
+  };
+  const play = async (board, uci) => {
+    for (const sq of [uci.slice(0, 2), uci.slice(2)]) await clickSquare(board, sq);
+  };
+  const back = () => press(".tree-trail button", "Start");
+  await view("home");
+  await open("train", "openings");
+  await press(".opening-inspector button", "Repertoires");
+  await setField('.opening-shell input[placeholder="Repertoire name…"]', "Réti · White");
+  await press(".opening-shell .dbs button", "Create");
+  await press(".rep-row button", "Import PGN");
+  await setField(".opening-shell .pgn-box textarea",
+    '[Result "*"]\n\n1. Nf3 (1. g3 d5 2. Nf3) d5 2. g3 Nf6 *');
+  await press(".opening-shell .pgn-box button", "Import into selected repertoire");
+  const list = () => evaluate('fetch("/api/repertoires").then(r=>r.json())');
+  await waitFor(async () => (await list())[0]?.cards === 4, "missing White cards");
+  const id = (await list())[0].id;
+  const tree = () => evaluate(`fetch("/api/repertoires/${id}/tree").then(r=>r.json())`);
+  await press(".rep-row button", "Edit tree");
+  await step("g1f3");
+  await step("d7d5");
+  await step("g2g3");
+  await see(".tree-shared");
+  await setField(".book-editor textarea", "Challenge the centre after castling.");
+  await press(".book-editor button", "Save note");
+  await waitFor(() => evaluate('!document.querySelector(".book-editor fieldset").disabled'), "save pending");
+  await back();
+  await click(".tree-outline summary");
+  await see(".tree-scroll button");
+  await press(".tree-scroll button", "└  Nf3  ↗");
+  await waitFor(() => evaluate('document.querySelector(".tree-trail [aria-current=true]")?.textContent==="Nf3"'), "tree jump lost move order");
+  await screenshot("tree-overview");
+  await click(".tree-outline summary");
+  await waitFor(() => evaluate('document.querySelector(".book-editor textarea")?.value.startsWith("Challenge")'), "note not shared");
+  await click(".tree-shared summary");
+  await screenshot("shared-position");
+  await click(".tree-gaps summary");
+  await see(".tree-gaps .tree-jump");
+  await click(".tree-gaps .tree-jump");
+  await waitFor(() => evaluate('document.querySelector(".tree-trail [aria-current=true]")?.textContent==="Nf6"'), "gap did not navigate");
+  await play(".book-editor .board", "f1g2");
+  await waitFor(async () => (await list())[0].cards === 5, "board edit did not create a card");
+  await see(".book-editor fieldset:not(:disabled)");
+  await back();
+  await press(line("g2g3")+" button", "Make main");
+  await see(line("g2g3")+":first-child");
+  await press(".book-editor button", "Repertoires");
+  await press(".rep-row button", "Edit tree");
+  await see(line("g2g3")+":first-child");
+  await press(".book-editor button", "Train");
+  await see(".opening-shell .analysis .board");
+  const card = await evaluate(`fetch("/api/repertoires/${id}/next").then(r=>r.json())`);
+  if (card.alternatives.length !== 1) throw new Error("missing alternative");
+  await play(".opening-shell .analysis .board", card.alternatives[0]);
+  await waitFor(() => evaluate('document.querySelector(".recall-answer")?.textContent.includes("Correct")'), "alternative was rejected");
+  await click(".recall-finish");
+  await press(line("g2g3")+" button", "Remove");
+  await press(".tree-confirm button", "Remove");
+  await waitFor(async () => (await list())[0].cards === 3 && !await has(line("g2g3")), "lost or retained wrong cards");
+  const saved = await tree();
+  if (!Object.values(saved.nodes).some(n=>n.note.startsWith("Challenge"))) throw new Error("lost shared note");
+  for (const uci of ["g1f3","d7d5","g2g3","g8f6"]) await step(uci);
+  await see(line("f1g2"));
+  await screenshot("retained-branch");
+  console.log("RBC_REPERTOIRE_TREE_PASS");
+}).catch(error => { console.error(error); process.exitCode = 1; });

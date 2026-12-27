@@ -13,7 +13,7 @@ use rbc_wire::{
 };
 
 pub async fn ask_engines(body: &AnalyzeBody) -> Result<AnalyzeReply, String> {
-    post("/api/analyze", body).json().await
+    engine_post(body, false, false).await
 }
 
 /// The best line of the default engine (the variant engine for a variant).
@@ -133,4 +133,43 @@ pub async fn cloud_eval(fen: &str) -> Result<CloudEval, String> {
             .map(|moves| moves.split_whitespace().map(str::to_owned).collect())
             .unwrap_or_default(),
     })
+}
+
+pub use rbc_wire::scheduler::{Limits, Snapshot};
+pub async fn engine_jobs() -> Result<Snapshot, String> {
+    get("/api/engines/scheduler").json().await
+}
+pub async fn set_limits(limits: Limits) -> Result<Snapshot, String> {
+    put("/api/engines/scheduler", &limits).json().await
+}
+pub async fn cancel_job(id: u64) -> Result<Snapshot, String> {
+    post_empty(&format!("/api/engines/jobs/{id}/cancel"))
+        .json()
+        .await
+}
+
+pub use rbc_wire::backlog::{Item as QueueItem, Overview as QueueOverview};
+pub enum QueueAction {
+    Add(AnalyzeBody),
+    Stop(i64),
+    Remove(i64),
+    Clear,
+}
+pub async fn queue_overview() -> Result<QueueOverview, String> {
+    get("/api/analysis-queue").json().await
+}
+pub async fn change_queue(action: QueueAction) -> Result<QueueOverview, String> {
+    match action {
+        QueueAction::Add(body) => {
+            post("/api/analysis-queue", &body).done().await?;
+            queue_overview().await
+        }
+        QueueAction::Stop(id) => {
+            post_empty(&format!("/api/analysis-queue/{id}/cancel"))
+                .json()
+                .await
+        }
+        QueueAction::Remove(id) => delete(&format!("/api/analysis-queue/{id}")).json().await,
+        QueueAction::Clear => delete("/api/analysis-cache").json().await,
+    }
 }

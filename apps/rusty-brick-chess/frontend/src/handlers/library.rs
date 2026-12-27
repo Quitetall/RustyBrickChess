@@ -19,7 +19,6 @@ use leptos::ev::MouseEvent;
 /// Reloads the Library list and its catalogs. Reads the filters untracked:
 /// every control that changes one calls reload itself.
 pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
-    let ShellState { status, .. } = s.shell;
     let OpeningState { reps, .. } = s.openings;
     let PuzzlesState { attempts, .. } = s.puzzles;
     let LibraryState {
@@ -34,23 +33,22 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
         filter_elo_min,
         filter_result,
         filter_variant,
-        games,
         home_refresh,
         library_load,
-        library_page,
-        listed,
         players,
         query,
         sort_by,
         stats,
-        total,
         ..
     } = s.library;
     move || {
         home_refresh.update(|epoch| *epoch += 1);
         let ticket = library_load.ticket();
-        library_page.ticket();
+        let browse = s.library.browse();
         let filters = api::Filters {
+            extra: browse.extra.get_untracked(),
+            position: None,
+            trash: false,
             player: query.get_untracked(),
             event: event_filter.get_untracked(),
             collection: active_collection.get_untracked(),
@@ -62,84 +60,56 @@ pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
             variant: filter_variant.get_untracked(),
             sort: sort_by.get_untracked(),
         };
+        browse.list(s, filters, 0, false);
         spawn_detached(async move {
-            let result = api::list_games(&filters, 0).await;
-            if !ticket.current() {
-                return;
-            }
-            match result {
-                Ok((g, t)) => {
-                    listed.set_value(filters);
-                    games.set(g);
-                    total.set(t);
-                }
-                Err(e) => status.set(e),
-            }
-        });
-        spawn_detached(async move {
-            if let Ok(list) = api::databases().await {
+            if let Ok(list) = api::databases().await
+                && ticket.current()
+            {
                 let open = open_database(&list);
                 db_list.set(list);
                 if let Some(open) = open {
                     keep_games_of(s, &open);
                 }
             }
-            if let Ok(s) = api::stats().await {
+            if let Ok(s) = api::stats().await
+                && ticket.current()
+            {
                 stats.set(s);
             }
-            if let Ok(a) = api::puzzle_attempts(8).await {
+            if let Ok(a) = api::puzzle_attempts(8).await
+                && ticket.current()
+            {
                 attempts.set(a);
             }
-            if let Ok(r) = api::repertoires().await {
+            if let Ok(r) = api::repertoires().await
+                && ticket.current()
+            {
                 reps.set(r);
             }
-            if let Ok(c) = api::collections().await {
+            if let Ok(c) = api::collections().await
+                && ticket.current()
+            {
                 collections.set(c);
             }
-            if let Ok(p) = api::players().await {
+            if let Ok(p) = api::players().await
+                && ticket.current()
+            {
                 players.set(p);
             }
-            if let Ok(e) = api::events().await {
+            if let Ok(e) = api::events().await
+                && ticket.current()
+            {
                 events.set(e);
             }
         });
     }
 }
 
-/// Adds the next page of games to the Library list, with the filters the list
-/// was loaded with. A reload asked for meanwhile, or a newer page, makes this
-/// one stale even with the same filters: the list it would extend is gone.
 pub(crate) fn load_more_games(s: AppState) -> impl Fn() + Copy + 'static {
-    let ShellState { status, .. } = s.shell;
-    let LibraryState {
-        games,
-        library_page,
-        listed,
-        total,
-        ..
-    } = s.library;
     move || {
-        let ticket = library_page.ticket();
-        let filters = listed.get_value();
-        let offset = games.with_untracked(Vec::len);
-        spawn_detached(async move {
-            let result = api::list_games(&filters, offset).await;
-            let unchanged = ticket.current()
-                && listed
-                    .try_with_value(|now| *now == filters)
-                    .unwrap_or(false)
-                && games.try_with_untracked(Vec::len) == Some(offset);
-            if !unchanged {
-                return;
-            }
-            match result {
-                Ok((more, t)) => {
-                    games.update(|list| list.extend(more));
-                    total.set(t);
-                }
-                Err(e) => status.set(e),
-            }
-        });
+        let browse = s.library.browse();
+        let offset = browse.offset.get_untracked() + s.library.games.with_untracked(Vec::len);
+        browse.list(s, s.library.listed.get_value(), offset, true);
     }
 }
 
@@ -180,9 +150,31 @@ fn forget_old_database(s: AppState, name: &str) {
     s.shell
         .workspaces
         .update(|list| list.iter_mut().for_each(Workspace::forget_game));
+    s.library.library_page.cancel();
+    s.library.browse().clear();
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
+    s.library.players.set(Vec::new());
+    s.library.events.set(Vec::new());
+    s.library.collections.set(Vec::new());
+    s.training.clear(s);
+    s.assistant.coach.clear();
+    s.assistant.drawer.set("");
+    s.assistant.ai_session_id.set(None);
+    s.assistant.ai_target_board.set(None);
+    s.assistant.assistant_draft.set(String::new());
+    crate::model::write_active_ai_session(None);
+    s.openings.reps.set(Vec::new());
+    s.puzzles.attempts.set(Vec::new());
+    s.settings.profile_player.set(String::new());
+    s.shell.comparison.set(Vec::new());
+    s.shell.play_origin.set(None);
+    s.shell.explorer_origin.set(None);
+    s.settings.database_epoch.update(|epoch| *epoch += 1);
+    s.settings.settings_loaded.set(false);
+    s.settings.pending_settings.set(None);
+    crate::load_settings(s);
     s.practice.practice_games.set(Vec::new());
     s.practice.practice_pick.set(0);
     // Until the list comes back, a game opened is recorded in the file named,
@@ -190,6 +182,14 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library
         .db_list
         .update(|list| list.iter_mut().for_each(|db| db.current = db.name == name));
+    s.library.filter_date_from.set(String::new());
+    s.library.filter_date_to.set(String::new());
+    s.library.filter_elo_min.set(String::new());
+    s.library.filter_elo_max.set(String::new());
+    s.library.filter_result.set(String::new());
+    s.library.filter_variant.set("any".into());
+    s.library.position_fen.set(String::new());
+    s.library.partial_search.set(false);
     s.library.query.set(String::new());
     s.library.active_collection.set(None);
     s.library.event_filter.set(None);
@@ -350,39 +350,37 @@ pub(crate) fn delete_collection(s: AppState) -> impl Fn(leptos::ev::MouseEvent) 
 }
 
 pub(crate) fn search_position(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + Copy + 'static {
-    let ShellState { status, .. } = s.shell;
-    let LibraryState {
-        games,
-        library_load,
-        partial_search,
-        position_fen,
-        position_variant,
-        total,
-        ..
-    } = s.library;
-    let SettingsState { language, .. } = s.settings;
-    move |_: leptos::ev::MouseEvent| {
-        let f = position_fen.get();
-        if f.trim().is_empty() {
-            return;
+    move |_| find_position(s)
+}
+
+pub(crate) fn find_position(s: AppState) {
+    let fen = s.library.position_fen.get_untracked();
+    if fen.trim().is_empty() {
+        return;
+    }
+    let filters = api::Filters {
+        position: Some((fen, s.library.position_variant.get_untracked())),
+        ..Default::default()
+    };
+    s.library
+        .browse()
+        .position(s, filters, s.library.partial_search.get_untracked());
+}
+
+pub(crate) fn forget_removed(s: AppState, ids: &[i64]) {
+    s.shell.workspaces.update(|list| {
+        for ws in list {
+            if ws.game_id().is_some_and(|id| ids.contains(&id)) {
+                ws.forget_game();
+            }
         }
-        let ticket = library_load.ticket();
-        let partial = partial_search.get_untracked();
-        let variant = position_variant.get_untracked();
-        spawn_detached(async move {
-            let result = api::search_position(&f, partial, &variant).await;
-            if !ticket.current() {
-                return;
-            }
-            match result {
-                Ok(found) => {
-                    total.set(found.len() as i64);
-                    games.set(found);
-                    status.set(i18n::t(&language.get(), "status.m19").into());
-                }
-                Err(e) => status.set(e),
-            }
-        });
+    });
+    if s.analysis
+        .selected_game_id
+        .get_untracked()
+        .is_some_and(|id| ids.contains(&id))
+    {
+        forget_open_game(s);
     }
 }
 
@@ -761,6 +759,7 @@ pub(crate) fn delete_current(s: AppState) -> impl Fn(leptos::ev::MouseEvent) + C
                         selected_game_id.set(None);
                         tab.set(Tab::Database);
                     }
+                    forget_removed(s, &[id]);
                     reload();
                 }
                 Err(e) => status.set(e),

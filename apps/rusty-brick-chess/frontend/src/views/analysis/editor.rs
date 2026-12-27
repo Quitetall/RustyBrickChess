@@ -30,7 +30,7 @@ pub(super) fn editor(ctx: AppState) -> impl IntoView {
     view! {
         <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.board_editor")}</div>
         <div class="row-btns">
-            <button on:click=open_editor>
+            <button class="editor-launch" on:click=open_editor>
                 {move || if editor_open.get() {
                     i18n::t(&language.get(), "editor.close")
                 } else {
@@ -146,6 +146,9 @@ pub(super) fn editor(ctx: AppState) -> impl IntoView {
                                 }>{move || i18n::t(&language.get(), "editor.rotate")}</button>
                             </div>
                             <button on:click=apply_editor>{move || i18n::t(&language.get(), "editor.use_position")}</button>
+                            <button class="editor-vision-settings" on:click=move |_| crate::views::settings::open_section(ctx, ".vision-settings")>
+                                {move || i18n::t(&language.get(), "settings.vision_model")}
+                            </button>
                             <div class="muted">{move || vision_msg.get()}</div>
                         </div>
                     }

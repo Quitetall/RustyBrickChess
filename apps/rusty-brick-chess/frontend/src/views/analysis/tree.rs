@@ -1,5 +1,4 @@
-//! The move tree in the Tools pane, and the edits made from its selected
-//! move.
+//! The Advanced board shows the move tree. Tools edits its selected node.
 
 use crate::api;
 use crate::i18n;
@@ -16,7 +15,6 @@ pub(super) fn tree(ctx: AppState) -> impl IntoView {
     let promote_selected = crate::handlers::promote_selected(ctx);
     view! {
         <div class="panel-sub">{move || i18n::t(&language.get(), "analysis.tree")}</div>
-        {nodes(ctx)}
         <div class="row-btns">
             <button on:click=delete_tree_from_here disabled=move || variant_only.get()>
                 {move || i18n::t(&language.get(), "analysis.delete_from")}
@@ -118,7 +116,7 @@ fn marked_paths(items: &[TreeItem], anns: &[api::Annotation]) -> HashSet<String>
 /// The move tree: the main line and its variations, each a button that
 /// selects its node. A click or a new report changes only the rows it
 /// concerns; the rows are built again only when the game's moves change.
-fn nodes(s: AppState) -> impl IntoView {
+pub(super) fn nodes(s: AppState) -> impl IntoView {
     let AnalysisState {
         ann_ply,
         annotations,

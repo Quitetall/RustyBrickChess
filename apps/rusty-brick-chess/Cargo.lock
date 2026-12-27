@@ -1952,6 +1952,7 @@ dependencies = [
  "rbc-context",
  "rbc-db",
  "rbc-wire",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",

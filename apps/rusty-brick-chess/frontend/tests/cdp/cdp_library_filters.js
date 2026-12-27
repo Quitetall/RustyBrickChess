@@ -54,9 +54,11 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSqua
   }
 
   await waitFor(() => evaluate('document.querySelector(".catalog-row")?.textContent.includes("Zephyr")'), "player catalog missing");
+  await click("[data-library-mode=players]");
   await clickText(".catalog button", "Zephyr (2)");
   await expect([b,a], "player catalog did not filter both seats");
   await clear();
+  await click("[data-library-mode=events]");
   await clickText(".catalog button", "Shared fixture (2)");
   await expect([b,a], "event catalog did not filter");
   await clickText(".main button", "clear");

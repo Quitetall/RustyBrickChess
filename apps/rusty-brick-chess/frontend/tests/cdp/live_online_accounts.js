@@ -33,7 +33,9 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
   const home=async ()=>{
     await destination("home");
     await view("home");
-    await evaluate('document.querySelector(".home details").open = true');
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
   };
   await view("home");
   const observeOnline=()=>evaluate(`(() => {
@@ -84,15 +86,22 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
     const imported=await evaluate("window.onlineResult");
     assert.ok(imported.ok && imported.body.imported>0,JSON.stringify({provider,result:imported}));
     assert.equal(imported.body.imported,1,"linked import ignored the requested limit");
+    await destination("home");await view("home");
     await command("Page.reload");
     await view("home");
-    await evaluate('document.querySelector(".home details").open = true');
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
     await waitFor(()=>evaluate(`document.querySelector("${card}")?.textContent.toLowerCase().includes(${JSON.stringify(user)})`),"linked account did not survive reload");
+    await waitFor(()=>evaluate(`[...document.querySelectorAll("${card} button:enabled")].some(b=>b.textContent.trim()==="Unlink")`),"linked account controls did not load");
     await clickText(card+" button","Unlink");
     await wait(async ()=>(await accounts()).some(account=>account.provider===provider && !account.linked),"unlink did not persist");
+    await destination("home");await view("home");
     await command("Page.reload");
     await view("home");
-    await evaluate('document.querySelector(".home details").open = true');
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
     await waitFor(()=>evaluate(`!!document.querySelector('${card} input[placeholder="${field}"]')`),"unlinked form did not restore");
     console.log(JSON.stringify({provider,username:user,linkedImportLimit:1}));
   }
@@ -105,7 +114,7 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
     await setField(`${card} .account-form input:nth-of-type(2)`,"lip_definitely_not_a_valid_token");
     await clickText(card+" button","Link");
     await wait(()=>evaluate(`[...document.querySelectorAll("${card} button")].some(b=>b.textContent.trim()==="Link" && !b.disabled)`),"bad token request never finished");
-    const failure=await evaluate('[...document.querySelectorAll(".home .muted")].map(e=>e.textContent).join(" | ")');
+    const failure=await evaluate('[...document.querySelectorAll(".home-profile .muted")].map(e=>e.textContent).join(" | ")');
     assert.ok(/not a token reference|never stored/i.test(failure),"pasted token gave no failure feedback: "+failure);
     assert.ok(!failure.includes("lip_definitely"),"pasted token was echoed back");
     assert.ok(!(await accounts()).some(account=>account.provider==="lichess" && account.linked),"bad token linked an account");
@@ -135,9 +144,13 @@ withBrowser(async ({ base, command, evaluate, clickText, setField, destination, 
       assert.ok(explorer.continuations.every(move=>move.games===move.white+move.draw+move.black),source+" counts do not add up");
       assert.ok(total>1000 && explorer.continuations.some(move=>move.san==="c5"),source+" live counts implausible for 1.e4: "+total);
     }
+    await destination("home");await view("home");
     await command("Page.reload");
     await view("home");
-    await evaluate('document.querySelector(".home details").open = true');
+    await evaluate('document.querySelector("[data-home=profile]").click()');
+    await view("settings");
+    await waitFor(()=>evaluate('document.querySelector(".home-profile")?.open'),"profile did not open");
+    await waitFor(()=>evaluate(`[...document.querySelectorAll("${card} button:enabled")].some(b=>b.textContent.trim()==="Unlink")`),"linked account controls did not load");
     await clickText(card+" button","Unlink");
     await wait(async ()=>(await accounts()).some(account=>account.provider==="lichess" && !account.linked && !account.has_token),"unlink did not clear the token");
     console.log(JSON.stringify({authenticated:true,profile:"linked",explorerSources:["lichess","masters"],unlinkClearedToken:true}));

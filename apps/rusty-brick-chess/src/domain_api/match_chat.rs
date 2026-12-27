@@ -68,6 +68,7 @@ pub(super) async fn registered_seat(
         .with_db(move |db| db.provider(&id))
         .await?
         .ok_or_else(|| ApiError::BadRequest("the seat's provider is not registered".into()))?;
+    crate::lamu_runtime::chess_protocol(&row, &seat.model)?;
     // A keyring lookup can wait for a person to unlock it.
     let (data_dir, key_ref, base) = (
         state.data_dir.clone(),
@@ -106,7 +107,7 @@ pub(super) async fn is_knightlm_provider(
         .await
         .ok()
         .flatten()
-        .is_some_and(|row| row.kind == crate::providers::KNIGHTLM_KIND)
+        .is_some_and(|row| crate::lamu_runtime::chess_protocol(&row, &seat.model).unwrap_or(false))
 }
 
 /// `POST /api/ai/matches/{id}/model-move`
@@ -197,7 +198,7 @@ async fn run_model_move(
     let playing = blocking(move || {
         let provider = provider_for(&url, &answering, true, native_thinking, key.as_deref())?;
         let mut harness_report = None;
-        let (played, vote) = if sampled {
+        let (played, vote) = if sampled && rbc_ai::provider::is_lamu_knightlm(&answering) {
             let samples = options
                 .as_ref()
                 .and_then(|value| value.knightlm_samples)
@@ -227,7 +228,7 @@ async fn run_model_move(
                 } else {
                     rbc_ai::play::MoveHarness::ServedPlay
                 }
-            } else if !tools_harness {
+            } else if !tools_harness || rbc_ai::provider::is_lamu_knightlm(&answering) {
                 rbc_ai::play::MoveHarness::Default
             } else if chat_on {
                 rbc_ai::play::MoveHarness::Coach(context)
@@ -367,6 +368,10 @@ async fn run_chat(
     // A chat goes to the seat's chat endpoint, never KnightLM's move one.
     let (url, key) = match registered_seat(&state, &seat).await? {
         Some(target) => target,
+        None if seat.provider == rbc_wire::LAMU_PROVIDER => (
+            match_endpoint(settings.model_url.as_deref(), &seat)?,
+            crate::lamu_runtime::gateway_key(),
+        ),
         None => (match_endpoint(settings.model_url.as_deref(), &seat)?, None),
     };
     // The rolling summary and the recent messages go in front of the message, in

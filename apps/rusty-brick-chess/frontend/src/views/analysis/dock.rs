@@ -16,6 +16,7 @@ pub(super) fn dock(ctx: AppState) -> impl IntoView {
                 <div class="dock-head">
                     <div class="dock-tabs">
                         <button
+                            hidden=move ||!ctx.show_coach() || !ctx.settings.chat_model_configured()
                             class=if kind == Dock::Chat { "dock-tab active" } else { "dock-tab" }
                             on:click=move |_| dock.set(Some(Dock::Chat))
                         >
@@ -130,13 +131,11 @@ fn console(ctx: AppState) -> impl IntoView {
                         on:change=move |ev| console_path.set(event_target_value(&ev))
                     >
                         {move || {
-                            engines
-                                .get()
-                                .into_iter()
-                                .map(|engine| {
+                            crate::views::profiles::choices(&engines.get()).into_iter()
+                                .map(|(key,name)| {
                                     view! {
-                                        <option value=engine.path.clone()>
-                                            {format!("{} — {}", engine.name, engine.path)}
+                                        <option value=key.clone()>
+                                            {if key.starts_with("profile:"){name}else{format!("{name} — {key}")}}
                                         </option>
                                     }
                                 })

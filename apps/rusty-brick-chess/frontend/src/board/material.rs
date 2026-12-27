@@ -92,3 +92,38 @@ pub(super) fn material(w: &Widget) -> i32 {
     }
     diff
 }
+
+/// Pieces taken by each seat and its positive material advantage, using
+/// the same starting-position convention as the analysis board.
+pub(crate) fn seat_material(start: &str, shown: &str) -> [(String, i32); 2] {
+    let initial = count_fen(start);
+    let current = count_fen(shown);
+    let points = current.map(|counts| {
+        counts
+            .iter()
+            .enumerate()
+            .map(|(index, n)| value(kind_from_index(index)) * *n as i32)
+            .sum::<i32>()
+    });
+    [0, 1].map(|seat| {
+        let other = 1 - seat;
+        let color = if other == 0 {
+            Color::White
+        } else {
+            Color::Black
+        };
+        let mut icons = String::new();
+        for (i, count) in current[other].iter().enumerate() {
+            let lost = initial[other][i].saturating_sub(*count);
+            if lost > 0 {
+                let code = format!(
+                    "{}{}",
+                    if color == Color::White { "w" } else { "b" },
+                    ["K", "Q", "R", "B", "N", "P"][i]
+                );
+                icons.push_str(&piece_icon(&code).repeat(lost as usize));
+            }
+        }
+        (icons, (points[seat] - points[other]).max(0))
+    })
+}

@@ -12,14 +12,13 @@ use crate::views::{AnalysisState, AppState, ClockState, SettingsState};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-pub(super) fn column(ctx: AppState, preview: Preview) -> impl IntoView {
+type PanelScore = RwSignal<Option<(AnalysisPosition, api::EngineLine)>>;
+pub(super) fn column(ctx: AppState, preview: Preview, panel_score: PanelScore) -> impl IntoView {
     view! {
-        <div class="board-pane">
             {clocks(ctx)}
-            {recorded_board(ctx, preview)}
+            {recorded_board(ctx, preview,panel_score)}
             {preview.board()}
             {eval_graph(ctx)}
-        </div>
     }
 }
 
@@ -121,7 +120,7 @@ fn clocks(ctx: AppState) -> impl IntoView {
 }
 
 /// The game's board.
-fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
+fn recorded_board(ctx: AppState, preview: Preview, panel_score: PanelScore) -> impl IntoView {
     let AnalysisState {
         analysis,
         board_variant,
@@ -151,6 +150,13 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
         settings_theme,
         ..
     } = ctx.settings;
+    let origin = crate::handoff::origin(ctx);
+    Effect::new(move |_| {
+        ctx.shell.active_ws.track();
+        ctx.analysis
+            .flipped
+            .set(origin.with(|d| d.as_ref().is_some_and(|d| d.flipped)));
+    });
     let on_board_move = crate::handlers::on_board_move(ctx);
     let on_engine_play = crate::handlers::on_engine_play(ctx);
     let open_pasted_game = crate::handlers::open_pasted_game(ctx);
@@ -158,8 +164,10 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
     view! {
         <div class="recorded-board" hidden=move || preview.active()>
             <Board
+                move_tree=Box::new(move ||view!{<div class="analysis-variations">{super::tree::nodes(ctx)}</div>}.into_any())
                 pgn=selected_pgn
                 title=Signal::derive(move || selected_title.get())
+                on_flip=Callback::new(move |v|ctx.analysis.flipped.set(v))
                 on_position=Callback::new(move |f: String| fen.set(f))
                 on_variant=Callback::new(move |variant: String| board_variant.set(variant))
                 on_ply=Callback::new(move |p: usize| tree_ply.set(p))
@@ -167,6 +175,11 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 eval=Signal::derive(move || {
                     // Both are cleared when the position changes, so they belong to it.
                     let white = fen.with(|f| white_to_move(f));
+                    if super::is_detailed(ctx) && !ctx.analysis.vs_engine.get()
+                        && let Some((position,line))=panel_score.get()
+                        && position==ctx.analysis.analysis_position.get(){
+                        return crate::model::eval_bar(line.score_cp,line.mate,white);
+                    }
                     analysis
                         .with(|a| a.as_ref().and_then(|a| crate::model::eval_bar(a.score_cp, a.mate, white)))
                         .or_else(|| {
@@ -196,7 +209,8 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 animation_ms=Signal::derive(move || piece_animation_ms.get())
                 keybinds=Signal::derive(move || keybinds.get())
                 orientation=Signal::derive(move || {
-                    if vs_engine.get() && play_as.get() == "black" {
+                    ctx.shell.active_ws.track();
+                    if if vs_engine.get(){play_as.get()=="black"}else{origin.with(|o|o.as_ref().is_some_and(|d|d.flipped))} {
                         "black".to_string()
                     } else {
                         "white".to_string()
@@ -209,6 +223,7 @@ fn recorded_board(ctx: AppState, preview: Preview) -> impl IntoView {
                 })
                 shapes=Signal::derive(move || {
                     let mut list = shapes.get();
+                    origin.with(|o|if let Some(d)=o && d.fen==fen.get() {list.extend(d.note.marks.clone());});
                     list.extend(ai_shapes.get());
                     list.extend(preview.arrows());
                     list

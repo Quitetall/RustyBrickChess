@@ -25,6 +25,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
         <section class="study-notes">
             {move || match (shown.get(), active_chapter.get()) {
                 (Some((study_id, published)), Some(chapter_id)) => {
+                    let draft=chapter_id.clone();
                     let chapter_save = chapter_id.clone();
                     let description = page.field(|study| study.description_md.clone());
                     let tags = page.field(|study| study.tags());
@@ -32,9 +33,10 @@ pub(super) fn column(page: Page) -> impl IntoView {
                     view! {
                         <div class="notes-head">
                             <span>{move || t("study.notes")}</span>
+                            <span class="lesson-draft" hidden=move ||!typed_notes.with(|m|m.contains_key(&draft))>{move ||t("author.unsaved")}</span>
                             <button
                                 class="notes-preview-toggle"
-                                on:click=move |_| preview.update(|on| *on = !*on)
+                                on:click=move |_| {page.inspector.set("lesson"); preview.update(|on| *on = !*on)}
                             >
                                 {move || if preview.get() { t("study.edit") } else { t("study.preview") }}
                             </button>
@@ -74,12 +76,31 @@ pub(super) fn column(page: Page) -> impl IntoView {
                         } else {
                             let shown = chapter_id.clone();
                             let typed = chapter_id.clone();
+                            let input=NodeRef::<leptos::html::Textarea>::new();
+                            let id=StoredValue::new(chapter_id.clone());
                             view! {
-                                <textarea
+                                <div class="lesson-format">
+                                    {[( "author.heading","## ",""),("author.bold","**","**"),("author.em","*","*"),("author.list","- ",""),("author.quote","> ","")].into_iter().map(|(key,left,right)|view!{
+                                        <button type="button" disabled=frozen on:click=move |_|{
+                                            let Some(el)=input.get_untracked() else{return;};
+                                            let start=el.selection_start().ok().flatten().unwrap_or(0);
+                                            let end=el.selection_end().ok().flatten().unwrap_or(start);
+                                            let text=el.value();
+                                            let selected=String::from_utf16_lossy(&text.encode_utf16().skip(start as usize).take((end-start) as usize).collect::<Vec<_>>());
+                                            if el.set_range_text(&format!("{left}{selected}{right}")).is_ok(){
+                                                typed_notes.update(|m|{m.insert(id.get_value(),el.value());});
+                                                let _=el.focus();
+                                                let offset=left.len() as u32;
+                                                let _=el.set_selection_range(start+offset,end+offset);
+                                            }
+                                        }>{move ||t(key)}</button>
+                                    }).collect_view()}
+                                </div>
+                                <textarea node_ref=input
                                     class="notes-editor"
                                     prop:disabled=frozen
                                     prop:value=move || notes_for(typed_notes, chapters, &shown)
-                                    on:input=move |event| typed_notes.set(Some((typed.clone(), event_target_value(&event))))
+                                    on:input=move |event| typed_notes.update(|m|{m.insert(typed.clone(), event_target_value(&event));})
                                 ></textarea>
                             }.into_any()
                         }}

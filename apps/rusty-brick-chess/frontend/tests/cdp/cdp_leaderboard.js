@@ -32,6 +32,8 @@ withProvider(0, foolsMate, port => withBrowser(async ({ base, evaluate, click, s
   await view("home");
   await open("workbench", "tournaments");
   await waitFor(() => evaluate('!!document.querySelector(".leaderboard") && !!document.querySelector(".tournaments")'), "the leaderboard or the tournament panel is missing");
+  await click("[data-competition=leaderboard]");
+  await waitFor(() => evaluate('document.querySelector(".leaderboard").offsetWidth > 0 && !document.querySelector(".tournaments").offsetWidth'),"leaderboard mode missing");
   const rows = table => evaluate(`[...document.querySelectorAll("${table} tbody tr")].map(row => [...row.cells].map(cell => cell.textContent.trim()))`);
   const shows = async (table, expected, label) => {
     try {
@@ -68,6 +70,7 @@ withProvider(0, foolsMate, port => withBrowser(async ({ base, evaluate, click, s
     name: "Leaderboard cup", format: "swiss", rounds: 1, concurrency: 1,
     competitors: [seat("Onyx"), seat("Jade")],
   });
+  await click("[data-competition=tournaments]");
   await click(".tournament-refresh");
   await waitFor(() => evaluate('[...document.querySelectorAll(".tournament-row")].some(row => row.textContent.includes("Leaderboard cup"))'), "the tournament is not listed");
   await evaluate('[...document.querySelectorAll(".tournament-row")].find(row => row.textContent.includes("Leaderboard cup")).click()');
@@ -94,6 +97,7 @@ withProvider(0, foolsMate, port => withBrowser(async ({ base, evaluate, click, s
     URL.createObjectURL = function(blob) { window.lastBlob = blob.text(); return makeUrl.call(this, blob); };
     HTMLAnchorElement.prototype.click = function() { window.exported[this.download] = window.lastBlob; };
   })()`);
+  await click("[data-competition=leaderboard]");
   await click(".leaderboard-csv");
   await waitFor(() => evaluate('!!window.exported["leaderboard.csv"]'), "no CSV download");
   const csv = await evaluate('window.exported["leaderboard.csv"]');

@@ -17,9 +17,13 @@ withBrowser(async ({ evaluate, click, clickText, setField, destination, view }) 
   await click('[data-analysis-view="detailed"]');
 
   const fen = "8/8/8/8/8/2k5/5R2/7K w - - 0 1";
+  await click(".recorded-board .position-menu > summary");
   await setField(".recorded-board .load input", fen);
   await click(".recorded-board .load button");
   await waitFor(() => evaluate(`document.querySelector(".recorded-board .fen-line code")?.textContent === "${fen}"`), "fixture position missing");
+  await evaluate('document.querySelector(".recorded-board .position-menu[open] > summary")?.click()');
+  await click('[data-drawer="boards"]');
+  await waitFor(() => evaluate('!!document.querySelector(".workspace-drawer .boards")?.getClientRects().length'), "board tools not visible");
   await clickText(".boards button", "New board");
   await waitFor(async () => (await listBoards(source)).length === 1, "source board not created");
   const original = (await listBoards(source))[0];
@@ -59,11 +63,12 @@ withBrowser(async ({ evaluate, click, clickText, setField, destination, view }) 
   await waitFor(() => evaluate(`(() => {
     const entries = [...document.querySelectorAll(".board-tree .tree-board")];
     const entry = entries.find(button => button.textContent.includes("copy") && button.textContent.includes("r${moved.revision}"));
-    if (!entry) return false;
-    entry.closest("details").open = true;
+    if (!entry?.getClientRects().length) return false;
     entry.click();
     return true;
   })()`), "moved board or revision missing from navigator");
+  await waitFor(() => evaluate('document.querySelector(".workspace-drawer").hidden'), "navigator did not close after selecting board");
+  await click('[data-drawer="boards"]');
   await waitFor(() => evaluate(`document.querySelector(".board-chip.active")?.textContent.includes("r${moved.revision}")`), "navigator did not select moved board");
   console.log("RBC_WORKSPACE_BOARD_LIFECYCLE_PASS");
 }).catch(error => {

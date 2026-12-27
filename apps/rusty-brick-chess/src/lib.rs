@@ -70,6 +70,7 @@ pub fn router(state: api::AppState) -> Router {
     let index = static_dir.join("index.html").display().to_string();
     Router::new()
         .route("/api/health", get(api::health))
+        .route("/api/storage", post(api::storage::storage))
         .route("/api/stats", get(api::stats))
         .route(
             "/api/repertoires",
@@ -78,6 +79,10 @@ pub fn router(state: api::AppState) -> Router {
         .route(
             "/api/repertoires/{id}",
             axum::routing::delete(api::delete_repertoire),
+        )
+        .route(
+            "/api/repertoires/{id}/tree",
+            get(api::repertoire_book).post(api::edit_repertoire),
         )
         .route("/api/repertoires/{id}/import", post(api::import_repertoire))
         .route(
@@ -363,7 +368,31 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/accounts/link", post(api::link_account))
         .route("/api/accounts/unlink", post(api::unlink_account))
         .route("/api/accounts/import", post(api::import_account_games))
+        .route(
+            "/api/analysis-queue",
+            get(api::backlog::list).post(api::backlog::enqueue),
+        )
+        .route(
+            "/api/analysis-queue/{id}/cancel",
+            post(api::backlog::cancel),
+        )
+        .route(
+            "/api/analysis-queue/{id}",
+            axum::routing::delete(api::backlog::remove),
+        )
+        .route(
+            "/api/analysis-cache",
+            axum::routing::delete(api::backlog::clear),
+        )
         .route("/api/cloud-eval", get(api::cloud_eval))
+        .route(
+            "/api/engines/scheduler",
+            get(api::scheduler::status).put(api::scheduler::update),
+        )
+        .route(
+            "/api/engines/jobs/{id}/cancel",
+            post(api::scheduler::cancel),
+        )
         .route("/api/engines/test", post(api::test_engine))
         .route("/api/engine/console/start", post(api::console_start))
         .route("/api/engine/console/command", post(api::console_command))
@@ -419,7 +448,9 @@ pub fn router(state: api::AppState) -> Router {
                 .post(api::import_game)
                 .layer(DefaultBodyLimit::max(api::PGN_IMPORT_LIMIT)),
         )
+        .route("/api/games/bulk", post(api::bulk_games))
         .route("/api/profile", get(api::profile))
+        .route("/api/exercises/attempt", post(api::exercise_attempt))
         .route("/api/you", get(api::you))
         .route("/api/import/lichess", post(api::import_lichess))
         .route("/api/import/chesscom", post(api::import_chesscom))
@@ -433,6 +464,7 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/games/{id}/tree", axum::routing::put(api::update_tree))
         .route("/api/games/{id}/tree/delete", post(api::delete_tree_node))
         .route("/api/games/{id}/tree/promote", post(api::promote_variation))
+        .route("/api/games/{id}/tree/line", post(api::add_engine_line))
         .route("/api/games/{id}/tree/add", post(api::add_tree_move))
         .route("/api/games/{id}/pgn", get(api::game_pgn))
         .route("/api/games/{id}/evals", get(api::game_evals))
@@ -472,6 +504,10 @@ pub fn router(state: api::AppState) -> Router {
         .layer(axum::middleware::map_response(api::json_payload_too_large))
         .layer(tower_http::catch_panic::CatchPanicLayer::custom(
             api::panic_response,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.offline.clone(),
+            api::storage::network_policy,
         ))
         .layer(axum::middleware::from_fn(origin_guard::guard))
         .with_state(state)

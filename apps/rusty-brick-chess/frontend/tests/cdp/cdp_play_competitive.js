@@ -48,6 +48,7 @@ withBrowser(async (ctx) => {
 
   // Over: the reasoning is there, under the moves.
   await click(".match-resign");
+  await click(".confirm-action");
   await waitFor(async () => (await text(".result-head")) === "You lost", "resigning did not end the game");
   await waitFor(async () => (await text(".ply-reasoning"))?.includes("Test bot"), "the model's reasoning is not shown after the game");
   if (!await evaluate('document.querySelector(\'[data-match-ply="2"]\')?.classList.contains("noted")')) throw new Error("the model's move is not marked as having reasoning");

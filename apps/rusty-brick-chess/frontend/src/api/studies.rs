@@ -34,6 +34,27 @@ pub async fn list_chapters(study_id: &str) -> Result<Vec<Chapter>, String> {
         .await
 }
 
+pub async fn add_position(
+    id: &str,
+    title: &str,
+    fen: &str,
+    notes: &str,
+) -> Result<Chapter, String> {
+    #[derive(serde::Deserialize)]
+    struct Added {
+        chapter: Chapter,
+    }
+    let body = CreateChapter {
+        title: title.into(),
+        start_fen: Some(fen.into()),
+        notes_md: notes.into(),
+    };
+    let added: Added = post(&format!("/api/studies/{id}/chapters"), &body)
+        .json()
+        .await?;
+    Ok(added.chapter)
+}
+
 pub async fn create_chapter(study_id: &str, title: &str, start_fen: &str) -> Result<(), String> {
     let body = CreateChapter {
         title: title.into(),

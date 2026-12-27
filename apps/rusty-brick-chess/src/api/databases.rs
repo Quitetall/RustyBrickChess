@@ -140,6 +140,16 @@ impl axum::extract::FromRequestParts<AppState> for OnOpenDatabase {
 }
 
 impl OnOpenDatabase {
+    pub(crate) fn require(
+        self,
+        db: &Db,
+    ) -> anyhow::Result<tokio::sync::RwLockReadGuard<'static, ()>> {
+        anyhow::ensure!(
+            self.named.is_some(),
+            rbc_db::Refusal::Invalid("Name the database for bulk edits".into())
+        );
+        self.hold(db)
+    }
     /// Waits out a switch, then refuses unless the page's file is open. Called
     /// in the database work, once the body is read (a stalled upload must not
     /// hold a switch off), and the guard kept until the write ends.
@@ -159,7 +169,7 @@ impl OnOpenDatabase {
 }
 
 /// Every byte but the unreserved ones as `%XX`, as the frontend's `api::encode`.
-fn percent_encoded(text: &str) -> String {
+pub(super) fn percent_encoded(text: &str) -> String {
     let mut out = String::new();
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {

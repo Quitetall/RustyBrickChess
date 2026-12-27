@@ -1,10 +1,25 @@
 // RBCUI-TRAIN-05. Use an actual engine and play from each side.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSquare }) => {
+withBrowser(async ({ screenshot, evaluate, click, clickText, setField, view, open, clickSquare }) => {
   await view("home");
   if (!process.env.STOCKFISH_PATH) throw new Error("Set STOCKFISH_PATH for sparring verification");
-  // Engine games on Play are their own screen; sparring from a position lives in Train > Practice.
+  const custom = async () => {
+    await click("[data-destination=play]");
+    await view("play");
+    await click("[data-opponent=watch]");
+  };
+  await custom();
+  await click(".custom-editor");
+  await view("analysis");
+  await waitFor(() => evaluate('document.querySelector(".detailed-analysis [data-pane=tools] .editor")?.offsetWidth > 0'), "Custom did not show the position editor");
+  await click(".editor-vision-settings");
+  await view("settings");
+  await waitFor(() => evaluate('document.activeElement.matches(".vision-settings") && document.activeElement.getClientRects().length && document.activeElement.getBoundingClientRect().top < innerHeight'),"vision settings missing");
+  await custom();
+  await click(".custom-spar");
+  await view("practice");
+  await waitFor(() => evaluate('document.querySelector(".practice-modes .active")?.textContent === "Sparring" && !!document.querySelector("[data-destination=train][aria-current=page]")'), "Custom did not open Sparring in Train");
   await open("train", "practice");
   await clickText(".practice button.mode", "Sparring");
   const fen = () => evaluate('document.querySelector(".practice .fen-line code")?.textContent');
@@ -20,6 +35,14 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open, clickSqua
   await move("e7", "e5");
   await waitFor(async () => (await fen())?.includes(" b ") && (await fen())?.endsWith(" 2") && (await status())?.includes("Your move"), "Black move did not receive an engine reply");
 
+  const position = await fen();
+  await click("[data-destination=train]");
+  await waitFor(()=>evaluate('document.querySelector(".train-copy h2")?.textContent === "Sparring"'),"sparring missing");
+  await click(".train-start");
+  await view("practice");
+  await waitFor(async () => await fen() === position && (await status())?.includes("Your move"),"sparring position lost");
+  await require("./trainer").layouts({evaluate,click,screenshot},"spar");
+  await screenshot("spar-resumed");
   const mate = "7k/6pp/5KQ1/8/8/8/8/8 w - - 0 1";
   await open("workbench", "analysis");
   await click('[data-analysis-view="detailed"]');

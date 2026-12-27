@@ -348,13 +348,23 @@ fn knightlm_sampling_uses_the_same_legal_move_grammar_for_every_vote() {
         let requests = provider.requests();
         assert_eq!(requests.len(), 4);
         assert_eq!(requests[0].temperature, 0.0);
+        let format = requests[0]
+            .response_format
+            .as_ref()
+            .expect("gateway schema");
+        let choices = format["json_schema"]["schema"]["properties"]["move"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(choices.iter().any(|mv| mv == "e7e5"));
+        assert!(!choices.iter().any(|mv| mv == "e2e4"));
         let grammar = requests[0].grammar.as_deref().expect("legal move grammar");
         assert!(grammar.contains("\"c7c5\""));
         assert!(grammar.contains("\"e7e5\""));
         assert!(!grammar.contains("\"e2e4\""));
         for request in &requests[1..] {
             assert_eq!(request.temperature, 0.6);
-            assert_eq!(request.max_tokens, Some(20));
+            assert_eq!(request.max_tokens, Some(48));
+            assert_eq!(request.response_format.as_ref(), Some(format));
             assert_eq!(request.grammar.as_deref(), Some(grammar));
             assert_eq!(request.messages[0].content, requests[0].messages[0].content);
         }

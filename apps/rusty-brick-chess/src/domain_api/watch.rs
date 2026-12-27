@@ -35,8 +35,9 @@ pub(super) async fn move_endpoint(
     seat: &rbc_ai::protocol::ModelRef,
 ) -> Result<String, ApiError> {
     if rbc_ai::provider::is_lamu_knightlm(seat) {
-        return crate::lamu_runtime::knightlm_move_endpoint(&state.lamu_child)
+        return crate::lamu_runtime::ensure_runtime(&state.lamu_child)
             .await
+            .map(|base| format!("{base}/chat/completions"))
             .map_err(crate::lamu_runtime::upstream);
     }
     match_endpoint(default, seat)
@@ -48,9 +49,24 @@ pub(super) async fn seat_target(
     default: Option<&str>,
     seat: &rbc_ai::protocol::ModelRef,
 ) -> Result<(String, Option<String>), ApiError> {
+    if state.offline.load(std::sync::atomic::Ordering::Acquire)
+        && !rbc_ai::provider::is_test_bot(&seat.provider)
+    {
+        return Err(ApiError::Unavailable(
+            "Offline mode is on. Choose an engine or local test bot.",
+        ));
+    }
     match registered_seat(state, seat).await? {
         Some(target) => Ok(target),
-        None => Ok((move_endpoint(state, default, seat).await?, None)),
+        None => {
+            let url = move_endpoint(state, default, seat).await?;
+            let key = if seat.provider == rbc_wire::LAMU_PROVIDER {
+                crate::lamu_runtime::gateway_key()
+            } else {
+                None
+            };
+            Ok((url, key))
+        }
     }
 }
 

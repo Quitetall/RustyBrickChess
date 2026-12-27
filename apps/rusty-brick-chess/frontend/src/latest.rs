@@ -54,6 +54,55 @@ pub fn spawn_detached(task: impl Future<Output = ()> + 'static) {
     spawn_local(task);
 }
 
+/// Wake a superseded task immediately so even an unanswered fetch is
+/// dropped (its AbortOnDrop closes the server request).
+#[derive(Clone, Copy)]
+pub struct Search {
+    latest: Latest,
+    wake: StoredValue<Option<std::task::Waker>>,
+}
+impl Default for Search {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Search {
+    pub fn new() -> Self {
+        Self {
+            latest: Latest::new(),
+            wake: StoredValue::new(None),
+        }
+    }
+    pub fn cancel(self) {
+        self.latest.cancel();
+        if let Some(Some(waker)) = self.wake.try_update_value(Option::take) {
+            waker.wake();
+        }
+    }
+    pub fn until_cancelled(
+        self,
+        task: impl Future<Output = ()> + 'static,
+    ) -> impl Future<Output = ()> + 'static {
+        self.cancel();
+        let ticket = self.latest.ticket();
+        let mut task = Box::pin(task);
+        std::future::poll_fn(move |cx| {
+            if !ticket.current() {
+                return std::task::Poll::Ready(());
+            }
+            self.wake.set_value(Some(cx.waker().clone()));
+            let result = task.as_mut().poll(cx);
+            if result.is_ready() && ticket.current() {
+                self.wake.set_value(None);
+            }
+            result
+        })
+    }
+    pub fn start(self, task: impl Future<Output = ()> + 'static) {
+        spawn_detached(self.until_cancelled(task));
+    }
+}
+
 /// A ticket that stays current for as long as the view that took it exists.
 pub fn alive() -> Ticket {
     Latest::new().ticket()
