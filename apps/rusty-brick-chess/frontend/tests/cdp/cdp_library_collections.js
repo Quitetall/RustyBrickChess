@@ -45,7 +45,7 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open }) => {
   await waitFor(() => evaluate('[...document.querySelectorAll(".collections button")].some(button => button.textContent.trim() === "Parity set (1)")'), "Library did not refresh the new count");
   await clickText(".collections button", "Parity set (1)");
   await waitFor(async () => await games() === String(member), "collection filter included an unrelated game");
-  const manage = 'select:has(option[value="0"]):has(option[value="' + id + '"])';
+  const manage = '.dbs select:has(option[value="0"]):has(option[value="' + id + '"])';
   await setField(manage, String(id), "change");
   await setField('input[placeholder="New name…"]', "Renamed set");
   await clickText(".dbs button", "Rename");
