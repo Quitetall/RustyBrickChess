@@ -103,19 +103,25 @@ pub async fn put_progress(
     Ok(Json(serde_json::json!({ "saved": true })))
 }
 
+#[derive(serde::Deserialize)]
+pub struct PracticeVersion {
+    revision: Option<i64>,
+}
+
 /// `POST /api/studies/{id}/practice` — a finished practice run on one board:
 /// the attempt, the hints taken and the first-try score.
 pub async fn record_practice(
     State(state): State<AppState>,
     Path(id): Path<String>,
     on: crate::api::OnOpenDatabase,
+    Query(version): Query<PracticeVersion>,
     Json(body): Json<PracticeRun>,
 ) -> Result<Json<StudyProgress>, ApiError> {
     Ok(Json(
         state
             .with_db(move |db| {
                 let _guard = on.hold(db)?;
-                db.record_practice(&id, &body)
+                db.record_practice_at(&id, &body, version.revision)
             })
             .await?,
     ))

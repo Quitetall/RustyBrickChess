@@ -139,6 +139,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
     // A finished practice run is kept with the chapter's progress: it ticks
     // the chapter and records the score.
     let mark_practised = move |run: (u32, u32, u32)| {
+        let revision = move_notes.revision.get_untracked();
         let (Some(study), Some(chapter), Some(board_id)) = (
             open_id.get_untracked(),
             active_chapter.get_untracked(),
@@ -148,7 +149,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
         };
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
-            match api::record_practice(&study, &chapter, &board_id, run).await {
+            match api::record_practice(&study, &chapter, &board_id, revision, run).await {
                 Ok(saved) => {
                     record_progress(progress, open_id, &study, (&chapter, &board_id), |row| {
                         *row = saved

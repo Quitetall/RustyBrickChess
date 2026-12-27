@@ -1016,6 +1016,15 @@ impl Db {
     /// done, it has one more attempt, and its score is the share of the
     /// reader's moves found at the first try, with the hints that took.
     pub fn record_practice(&self, study_id: &str, run: &PracticeRun) -> Result<StudyProgress> {
+        self.record_practice_at(study_id, run, None)
+    }
+
+    pub fn record_practice_at(
+        &self,
+        study_id: &str,
+        run: &PracticeRun,
+        expected: Option<i64>,
+    ) -> Result<StudyProgress> {
         anyhow::ensure!(
             run.missed <= run.moves,
             Refusal::Invalid("a practice run cannot miss more moves than it has".into())
@@ -1024,14 +1033,20 @@ impl Db {
             (run.moves > 0).then(|| f64::from(run.moves - run.missed) / f64::from(run.moves));
         self.write(|tx| {
             let chapter = read_chapter(tx, study_id, &run.chapter_id)?;
+            let board = read_chapter_boards(tx, &chapter)?
+                .into_iter()
+                .find(|board| board.id == run.board_id)
+                .ok_or_else(|| {
+                    Refusal::Invalid(format!(
+                        "board {} is not in chapter {}",
+                        run.board_id, run.chapter_id
+                    ))
+                })?;
             anyhow::ensure!(
-                read_chapter_boards(tx, &chapter)?
-                    .iter()
-                    .any(|board| board.id == run.board_id),
-                Refusal::Invalid(format!(
-                    "board {} is not in chapter {}",
-                    run.board_id, run.chapter_id
-                ))
+                expected.is_none_or(|v| v == board.revision),
+                Refusal::Invalid(
+                    "The study changed. Reopen this chapter before practising.".into()
+                )
             );
             tx.execute(
                 &format!(
@@ -1056,11 +1071,7 @@ impl Db {
                 ],
             )?;
             if run.moves > 0 {
-                let revision: i64 = tx.query_row(
-                    "SELECT revision FROM boards WHERE id=?",
-                    [&run.board_id],
-                    |r| r.get(0),
-                )?;
+                let revision = board.revision;
                 crate::repetition::record(
                     tx,
                     "study",

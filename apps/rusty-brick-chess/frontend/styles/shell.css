@@ -2274,13 +2274,28 @@ kbd {
 .drill-generated {display:block;color:var(--ink-2);line-height:1.4;margin-bottom:.4rem}
 .drill-error:empty {display:none}
 
-/* The due list uses the existing Train destinations and board workspaces. */
-.train-hub .review-schedule {display:grid;gap:.7rem;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;min-width:0}
-.srs-summary,.srs-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
-.srs-summary {justify-content:space-between}
-.srs-summary span,.review-schedule details {font-size:.86rem;color:var(--ink-2)}
-.srs-actions:empty {display:none}
-.srs-actions button {display:flex;align-items:center;gap:.7rem;flex:1 1 10rem;text-align:left}
-.srs-actions b {margin-left:auto;font-variant-numeric:tabular-nums;color:var(--live)}
+/* Fit the review strip beside its shortcuts at desktop widths. */
+.train-hub .review-schedule {
+  display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;
+  padding:.75rem 0;border-bottom:1px solid var(--line);min-width:0
+}
+.srs-summary {display:grid;gap:.2rem}
+.srs-summary span,.review-schedule details {font-size:.83rem;color:var(--ink-2)}
+.srs-summary span:empty,.srs-actions:empty {display:none}
+.srs-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.srs-actions button {display:flex;align-items:center;gap:.5rem;font-size:.9rem;padding:.5rem .65rem}
+.srs-actions b {font-variant-numeric:tabular-nums;color:var(--live)}
+.review-schedule details {margin-inline-start:auto}
+.review-schedule details[open] {flex-basis:100%}
 .review-schedule summary {cursor:pointer}
 .review-schedule p {max-width:72ch;line-height:1.55}
+@container (min-width:42rem) {
+  .train-hub:has(.review-schedule) .train-feature {min-height:184px;padding-block:12px}
+  .train-hub:has(.review-schedule) .home-still {width:158px}
+  .train-hub:has(.review-schedule) .train-choose {margin:.9rem 0 .65rem}
+  .train-hub:has(.review-schedule) .train-tile .newtab-card {min-height:84px;padding-block:.8rem}
+}
+@container (max-width:42rem) {
+  .review-schedule .srs-actions {flex-basis:100%;order:2}
+  .srs-actions button {flex:1 1 8rem;justify-content:space-between}
+}

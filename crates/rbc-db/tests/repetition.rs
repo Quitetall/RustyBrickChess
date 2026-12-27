@@ -63,6 +63,11 @@ fn all_four_sources_share_due_boundaries_and_retries_do_not_inflate_intervals() 
         missed: 0,
         hints: 0,
     };
+    assert!(
+        db.record_practice_at(&study.id, &line, Some(board.revision - 1))
+            .is_err()
+    );
+    assert!(db.study_progress(&study.id, "you").unwrap().is_empty());
     let a = mistake(&db);
     let b = mistake(&db);
     let submit = || {

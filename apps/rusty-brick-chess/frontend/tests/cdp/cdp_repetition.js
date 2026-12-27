@@ -62,7 +62,7 @@ with sqlite3.connect(os.environ["RBC_DB"]) as db:
   await hub(4);
   await screenshot("due");
   await launch("puzzle","puzzles");
-  await waitFor(()=>evaluate('document.querySelector(".puzzle-now")?.textContent.includes("scheduled")'),"wrong scheduled puzzle");
+  await waitFor(()=>evaluate('document.querySelector("[data-pane=library]:not([hidden]) .puzzle-now")?.textContent.includes("scheduled")'),"wrong scheduled puzzle");
   await move(board,"e2e4");
   await waitFor(async()=> (await queue()).puzzles===0,"puzzle did not advance");
   await hub(3);
