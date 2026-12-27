@@ -144,10 +144,10 @@ pub(super) fn panel(ctx: AppState, tasks: Tasks) -> impl IntoView {
                                 let date=js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(item.created as f64*1000.)).to_iso_string().as_string().unwrap_or_default();
                                 let label=format!("{} · {} · {} {} · {} {}",date.replace('T'," ").replace(".000Z"," UTC"),bytes(item.bytes),item.games,t("storage.games"),item.studies,t("storage.studies"));
                                 view!{
-                                    <div class="backup-row" data-backup=item.id.clone()>
+                                    <div class="backup-row" data-backup=id.get_value()>
                                         <strong>{item.source}</strong>
                                         <span class="muted">{label}</span>
-                                        <details><summary>{t("storage.files")}</summary><code>{item.id}".sqlite · SHA-256 "{item.sha256}</code></details>
+                                        <details><summary>{t("storage.files")}</summary><code>{format!("{}.sqlite · SHA-256 ",item.id)}{item.sha256}</code></details>
                                         <div class="row-btns">
                                             <button class="verify-backup" on:click=move |_|run(Command::Verify{id:id.get_value()})>{t("storage.verify")}</button>
                                             <button class="restore-backup" on:click=move |_|{name.set(String::new());selected.set(id.get_value());}>{t("storage.restore")}</button>
