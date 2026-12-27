@@ -47,3 +47,19 @@ pub async fn import_repertoire_game(repertoire_id: i64, game_id: i64) -> Result<
     .await?;
     Ok(done.imported)
 }
+
+pub async fn repertoire_book(
+    id: i64,
+    edit: Option<rbc_wire::book::Edit>,
+) -> Result<rbc_wire::book::Book, String> {
+    let path = format!("/api/repertoires/{id}/tree");
+    let call = match edit {
+        Some(edit) => post(&path, &edit),
+        None => get(&path),
+    };
+    call.on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}

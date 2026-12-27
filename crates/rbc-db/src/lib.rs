@@ -202,6 +202,11 @@ CREATE TABLE IF NOT EXISTS repertoires (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS repertoire_books (
+    repertoire_id INTEGER PRIMARY KEY,
+    graph TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS repertoire_cards (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     repertoire_id INTEGER NOT NULL,

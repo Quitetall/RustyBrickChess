@@ -11,6 +11,8 @@ use crate::views::OpeningState;
 use crate::views::SettingsState;
 use crate::views::ShellState;
 
+mod tree;
+
 pub fn opening(ctx: AppState) -> impl IntoView {
     let AnalysisState { fen, .. } = ctx.analysis;
     let ShellState { status, .. } = ctx.shell;
@@ -127,7 +129,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                 Ok(Some(card)) => {
                     ctx.training.touch(super::trainer::Exercise::Recall);
                     rep_feedback.set(String::new());
-                    rep_board.set(line_pgn(&card.fen, &[], "standard"));
+                    rep_board.set(line_pgn(&card.fen, &[], &card.variant));
                     rep_card.set(Some(card));
                 }
                 Ok(None) => {
@@ -143,6 +145,13 @@ pub fn opening(ctx: AppState) -> impl IntoView {
         ctx.training.review.set(None);
         load_card(id);
     }
+    let selected = RwSignal::new(None::<(i64, u64)>);
+    let editing = move || {
+        selected.get().filter(|(_, epoch)| {
+            *epoch == ctx.settings.database_epoch.get()
+                && opening_mode.get() == OpeningMode::Repertoire
+        })
+    };
     let next_card = move |_| load_card(rep_id.get_untracked());
 
     let create_rep = move |_: leptos::ev::MouseEvent| {
@@ -224,7 +233,7 @@ pub fn opening(ctx: AppState) -> impl IntoView {
             return;
         }
         reviewing.set_value(Some(card.id));
-        let correct = uci == card.uci;
+        let correct = uci == card.uci || card.alternatives.contains(&uci);
         let expected = card.san.clone();
         let card_id = card.id;
         let epoch = ctx.settings.database_epoch.get_untracked();
@@ -323,7 +332,10 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                         }
                     })
             }}
-            <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
+            {move ||editing().map(|(id,_)|view!{
+                <div hidden=move ||rep_card.with(Option::is_some)>{tree::editor(ctx,tasks,selected,id,Callback::new(load_card))}</div>
+            })}
+            <div class="opening-layout" hidden=move || rep_card.with(Option::is_some) || editing().is_some() data-layout="advanced-board" data-mode=move || opening_mode.get().as_str()>
             <div class="opening-board" hidden=move || rep_card.with(Option::is_some)>
                 <Board
                     orientation=Signal::derive(move ||if ctx.shell.explorer_origin.with(|d|d.as_ref().is_some_and(|d|d.flipped)){"black".to_string()}else{"white".to_string()})
@@ -400,6 +412,10 @@ pub fn opening(ctx: AppState) -> impl IntoView {
                                                             ])
                                                         }}
                                                     </span>
+                                                    <button class="tree-open" disabled=move ||card_loading.get() on:click=move |_|{
+                                                        rep_feedback.set(String::new());
+                                                        selected.set(Some((id,ctx.settings.database_epoch.get_untracked())));
+                                                    }>{move ||i18n::t(&language.get(),"tree.open")}</button>
                                                     <button on:click=move |_| load_card(for_train)>
                                                         {move || i18n::t(&language.get(), "openings.train")}
                                                     </button>

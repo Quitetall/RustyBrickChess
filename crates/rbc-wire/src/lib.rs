@@ -101,3 +101,5 @@ pub use training::{
     PuzzleQuery, PuzzleRated, PuzzleTry, Repertoire, RepertoireCard, ThemeCount,
 };
 pub use you::{You, YouQuery, YourGame, YourMistake, YourOpening};
+
+pub mod book;

@@ -39,6 +39,10 @@ pub struct Repertoire {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepertoireCard {
+    #[serde(default)]
+    pub alternatives: Vec<String>,
+    #[serde(default)]
+    pub variant: String,
     pub id: i64,
     pub repertoire_id: i64,
     pub fen: String,

@@ -79,6 +79,10 @@ pub fn router(state: api::AppState) -> Router {
             "/api/repertoires/{id}",
             axum::routing::delete(api::delete_repertoire),
         )
+        .route(
+            "/api/repertoires/{id}/tree",
+            get(api::repertoire_book).post(api::edit_repertoire),
+        )
         .route("/api/repertoires/{id}/import", post(api::import_repertoire))
         .route(
             "/api/repertoires/{id}/import-game/{game_id}",

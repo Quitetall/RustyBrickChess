@@ -2163,3 +2163,35 @@ kbd {
  .library .lib-main.peek .lib-preview {grid-template-columns:minmax(0,1fr)}
  .library .lib-main.peek .lib-preview > :first-child {max-width:180px;grid-row:auto}
 }
+
+/* The repertoire uses the same board allocation as Explorer. */
+.book-editor {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(365px,32vw,520px);
+  max-width:calc(100dvh + 460px);margin:auto;gap:clamp(14px,2vw,32px);
+  --board-reserve:112px;align-items:start
+}
+.book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(280px,100dvh - 112px))!important;margin-inline:auto 0!important}
+.book-editor .panel {min-width:0;max-height:calc(100dvh - 100px);overflow:auto;gap:.85rem;overflow-wrap:anywhere}
+.book-editor fieldset {display:grid;gap:.7rem;margin:0;padding:0;border:none;min-width:0}
+.book-editor summary {cursor:pointer;font-weight:600;padding:.5rem 0}
+.book-editor :is(h2,.panel-head) {margin:0}
+.book-editor [role=status]:empty {display:none}
+.book-editor textarea {width:100%;resize:vertical;margin-top:.45rem}
+.book-editor button,.book-editor .muted {font-size:.86rem}
+.tree-trail,.tree-line {display:flex;gap:.32rem;align-items:center;flex-wrap:wrap}
+.tree-trail {max-height:9rem;overflow:auto;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
+.tree-trail button,.tree-line button {padding:.48rem .62rem}
+.tree-trail [aria-current=true],.opening-inspector .tree-open {background:var(--accent);color:var(--bg)}
+.tree-lines {display:grid;gap:.45rem}
+.tree-step {flex:1;text-align:left;display:flex;gap:.7rem;align-items:center}
+.tree-step strong {font-size:1.02rem}
+.tree-confirm {flex-basis:100%;padding:.65rem;background:var(--surface)}
+.tree-confirm button {margin:.5rem .3rem 0}
+.tree-shared {color:var(--accent)}
+.tree-jump {display:block;width:100%;text-align:left;margin:.3rem 0;white-space:normal;overflow-wrap:anywhere}
+.opening-inspector .rep-row .rep-name {flex-basis:100%}
+@media (max-width:850px) {
+  .book-editor {grid-template-columns:minmax(0,1fr);max-width:600px}
+  .book-editor .panel {max-height:none;overflow:visible}
+  .book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,58dvh)!important;margin-inline:auto!important}
+}
