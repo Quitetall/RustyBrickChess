@@ -69,11 +69,34 @@ Restoring the game restores its exercises. Browser-only solve receipts from
 older versions lack a library or position identifier and are left untouched.
 Previously solved positions may therefore appear again after upgrading.
 
+## Shared review schedule in schema v18
+
+Train displays due counts and the earliest future review in UTC. It opens the
+oldest due exercise of the selected type. Review dates belong to the current
+database. Mistakes also follow player identity, position, variant and best move.
+A study review follows its reader and board revision. Editing the board retires
+the old review until you complete practice on the new revision.
+
+Existing opening cards retain their due dates, intervals, ease and lapse counts.
+Previously attempted puzzles start one day after their last attempt. Completed
+study practice with a recorded score starts one day after the last recorded
+visit. Previously solved mistakes have no timestamp in v17 and start one day
+after migration. Unattempted library puzzles are excluded. Unsolved personal
+positions remain available for immediate practice.
+
+A successful review schedules one day, then three, then the previous interval
+times the updated ease, rounded to the nearest hour. Ease starts at 2.5, rises
+by 0.1 on success and falls by 0.2 on a miss, within 1.3–3.0. Intervals cap at
+36,500 days. A miss schedules one day. Revealing a personal solution or using
+a hint during a completed study run counts as a miss. Puzzle library scheduling
+uses the scored result. Early retries retain normal activity history and rating
+effects without advancing the schedule a second time.
+
 ## Checking a database
 
 ```bash
 rusty-brick-chess --help          # the commands
-curl -s 127.0.0.1:8090/api/health # {"schema":17,...}
+curl -s 127.0.0.1:8090/api/health # {"schema":18,...}
 ```
 
 `/api/health` reports the version the running binary sees. A number lower than
