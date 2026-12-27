@@ -128,6 +128,7 @@ impl Browse {
                     l.listed.set_value(filters);
                     if append
                         && same
+                        && page.total == l.total.get_untracked()
                         && page.total <= 200
                         && l.games.with_untracked(Vec::len) == offset
                         && self.offset.get_untracked() == 0
@@ -219,6 +220,8 @@ impl Browse {
         let filters = ctx.library.listed.get_value();
         let filters_are_trash = filters.trash;
         let partial = self.partial.get_untracked();
+        // Any navigation after this write starts takes precedence over its refresh.
+        let page_ticket = ctx.library.library_page.ticket();
         self.busy.set(true);
         self.message.set(String::new());
         spawn_detached(async move {
@@ -236,7 +239,8 @@ impl Browse {
                         if !receipt.removed.is_empty() {
                             handlers::forget_removed(ctx, &receipt.removed);
                         }
-                        if self.file.get_untracked() == file
+                        if page_ticket.current()
+                            && self.file.get_untracked() == file
                             && ctx.library.listed.get_value() == filters
                         {
                             self.deselect();
@@ -357,7 +361,7 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     if b.trash.get_untracked(){handlers::reload(ctx)()}else{b.list(ctx,api::Filters{trash:true,..Default::default()},0,false)}
     }>{move||tr(if b.trash.get(){"bulk.return"}else{"bulk.trash"})}</button>
     {saved(ctx)}
-    {move||(!b.partial.get()&&l.total.get()>api::PAGE as i64).then(||view!{
+    {move||(!b.partial.get()&&l.total.get()>200).then(||view!{
     <div class="page-jump">
     <button class="page-prev" disabled=move||locked()||page()==0 on:click=move |_|b.page(ctx,page().saturating_sub(1)) aria-label=move||tr("bulk.prev")>"‹"</button>
     <input type="number" min="1" disabled=locked max=move||{last()+1} aria-label=move||tr("bulk.jump") prop:value=move||(page()+1).to_string()

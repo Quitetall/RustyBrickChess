@@ -10,7 +10,6 @@ use axum::{
 use brick_chess_analysis::{AnalysisConfig, Eval, MoveInput};
 use rbc_db::{
     Annotation, AnnotationInput, Collection, Db, EventRow, Game, GameQuery, GameTags, PlayerRow,
-    QueryResponse,
 };
 use rbc_wire::{DatabaseInfo, EngineEntry, Profile, Settings, TablebaseReply, ThemeCount};
 use serde::Serialize;

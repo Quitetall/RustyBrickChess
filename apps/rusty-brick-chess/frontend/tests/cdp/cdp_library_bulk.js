@@ -97,6 +97,13 @@ withBrowser(async ({evaluate,click,clickText,open,view,setField,command,screensh
   await waitFor(async()=> (await rows()).length===2,"position results beyond 500");
   assert.equal((await rows())[1],seed[0]);
   await screenshot("end");
+  await command("Emulation.setDeviceMetricsOverride",{width:960,height:740,deviceScaleFactor:1,mobile:false});
+  await click(".lib-peek");
+  await waitFor(()=>evaluate('!!document.querySelector(".lib-preview")?.offsetWidth'),"compact preview missing");
+  await click(`[data-game-id="${seed[0]}"]`);
+  await waitFor(()=>evaluate(`document.querySelector(".lib-preview")?.dataset.previewId==="${seed[0]}"`),"preview mismatch");
+  await click(".lib-peek");
+  await command("Emulation.clearDeviceMetricsOverride");
   await click(".saved-search summary");
   await setField(".search-name","King pawn");
   await click(".save-search");
@@ -108,5 +115,13 @@ withBrowser(async ({evaluate,click,clickText,open,view,setField,command,screensh
   await waitFor(async()=> (await rows())[0]===seed[501],"wrong saved position");
   await click(".saved-remove");
   await waitFor(()=>evaluate('!document.querySelector(".saved-open")'),"search removal failed");
+  await pick(seed[501]);
+  await selected(1);
+  await action("tag");
+  await setField(".bulk-tag","Wrong database");
+  await api("databases",{name:"Second"});
+  await apply();
+  await waitFor(async()=> (await text(".bulk-message")).includes("Another database"),"stale database write accepted");
+  assert.equal((await api("games")).total,0);
   console.log("RBC_LIBRARY_BULK_PASS");
 }).catch(error=>{console.error(error);process.exitCode=1});

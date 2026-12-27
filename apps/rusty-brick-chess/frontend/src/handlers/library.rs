@@ -182,6 +182,14 @@ fn forget_old_database(s: AppState, name: &str) {
     s.library
         .db_list
         .update(|list| list.iter_mut().for_each(|db| db.current = db.name == name));
+    s.library.filter_date_from.set(String::new());
+    s.library.filter_date_to.set(String::new());
+    s.library.filter_elo_min.set(String::new());
+    s.library.filter_elo_max.set(String::new());
+    s.library.filter_result.set(String::new());
+    s.library.filter_variant.set("any".into());
+    s.library.position_fen.set(String::new());
+    s.library.partial_search.set(false);
     s.library.query.set(String::new());
     s.library.active_collection.set(None);
     s.library.event_filter.set(None);
