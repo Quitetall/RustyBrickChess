@@ -2,7 +2,7 @@
 """A briefing on this repository, built from the repository itself, so it cannot go stale.
 
     just brief            # the map, recent work, open work and your machine
-    just brief data       # one area: its code, what to read first, the first commands
+    just brief app        # one area: its code, what to read first, the first commands
 
 The map comes from each crate's `description` in Cargo.toml, each Python package's docstring
 and each folder's README.md. Recent work comes from git. Nothing is written or changed.
@@ -10,7 +10,6 @@ and each folder's README.md. Recent work comes from git. Nothing is written or c
 
 import ast
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -20,43 +19,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Each area: what it is, its code, what to read first, and the commands that start it.
 AREAS = {
-    "data": {
-        "what": "Sources, ETL and corpus quality: games in, audited training rows out.",
-        "code": ["model/corpus", "crates/notation", "crates/cli", "fixtures/lichess-sample"],
-        "read": ["docs/model/corpus-v3.md", "docs/model/contracts.md", "fixtures/lichess-sample/README.md"],
-        "run": [
-            "just sample-corpus",
-            "python3 -m model.corpus.pipeline build --help",
-            "python3 -m model.corpus.pipeline audit <corpus> --knightlm target/release/knightlm",
-        ],
-    },
-    "training": {
-        "what": "Training experiments (arms), the trainers and the scorecard. GPU runs need the owner's go.",
-        "code": ["model/train", "model/tokenizer", "model/eval"],
-        "read": [
-            "docs/model/one-model.md",
-            "docs/model/training-glossary.md",
-            "arms/README.md",
-            "docs/model/scorecard.md",
-        ],
-        "run": [
-            "just arms",
-            "just arm show main",
-            "uv sync --group ci",
-            "just check-torch .venv/bin/python",
-            "python3 -m model.train.run --help",
-        ],
-    },
     "serving": {
-        "what": "Serving a checkpoint over the OpenAI-compatible API the app talks to.",
+        "what": "The bundled model server, over the OpenAI-compatible API the app talks to.",
         "code": ["model/serve", "crates/contract"],
-        "read": ["docs/model/seam.md", "docs/model/modes-and-tools.md"],
+        "read": ["docs/contract/seam.md", "docs/contract/modes-and-tools.md"],
         "run": ["uv sync --group serve", ".venv/bin/python -m model.serve.fake_server --port 8123"],
     },
     "rules": {
         "what": "The deterministic chess core every other part trusts: state, notation, packets.",
         "code": ["crates/core", "crates/notation", "crates/contract", "crates/cli"],
-        "read": ["docs/model/plan.md", "docs/model/contracts.md"],
+        "read": ["docs/contract/graph-text.md", "docs/contract/modes-and-tools.md"],
         "run": ["cargo test -p knightlm-notation", "just check"],
     },
     "app": {
@@ -144,23 +116,9 @@ def recent_work(count=6):
         print(f"  {date}  {'#' + number.group(1) if number else sha:<6} {shorten(title, 90)}")
 
 
-def open_work(limit=6):
+def open_work():
     section("Open work")
-    lines = []
-    if shutil.which("war"):
-        try:
-            done = subprocess.run(["war", "view", "warrants"], cwd=ROOT, capture_output=True, text=True, timeout=20)
-            lines = [line for line in done.stdout.splitlines() if re.match(r"t-[0-9a-f]{4}\s+open\b", line)]
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    for line in lines[:limit]:
-        ticket, _status, _ticks, priority, title = re.split(r"\s{2,}", line.strip(), maxsplit=4)
-        title = re.sub(r"\s+\[.*$", "", title)
-        print(f"  {ticket}  {priority}  {shorten(title, 88)}")
-    if lines:
-        print(f"  {len(lines)} open in all: `war view warrants` lists them, `war claim <id>` takes one.")
-    else:
-        print("  The ticket table in CONTRIBUTING.md (Find work), or https://github.com/Quitetall/KnightLM/issues")
+    print("  https://github.com/Quitetall/RustyBrickChess/issues")
 
 
 def machine():
@@ -182,7 +140,7 @@ def overview():
     print(f"KnightLM and RustyBrickChess   {branch} @ {head}")
     print(
         "  RBC is a local chess app. KnightLM is one small language model that learns to play chess\n"
-        "  and to talk about it (docs/model/one-model.md). They meet at one API (docs/model/seam.md)."
+        "  and to talk about it (KnightLM docs/one-model.md). They meet at one API (docs/contract/seam.md)."
     )
     show_map()
     recent_work()

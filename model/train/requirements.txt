@@ -1,2 +1,0 @@
-transformers==5.5.3
-peft==0.21.2

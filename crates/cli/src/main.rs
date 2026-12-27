@@ -1,7 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use knightlm_core::{data::*, experiment::*, state::*};
-use knightlm_model::{ModelProfile, smoke, verify_model};
 use std::{fs::File, io::BufReader, path::PathBuf};
 
 mod board_labels;
@@ -74,7 +73,7 @@ enum Command {
     CorpusReads,
     /// Rules-QA labels (squares, attack maps, legal moves, check, material) for JSONL `{fen}` on stdin; board-encoder pretraining.
     BoardLabels,
-    /// Render a position as Chess Graph Text (cgt/1); see docs/model/graph-text.md.
+    /// Render a position as Chess Graph Text (cgt/1); see docs/contract/graph-text.md.
     Cgt {
         #[arg(long)]
         fen: String,
@@ -110,8 +109,6 @@ enum Command {
         #[arg(long, default_value_t = 8)]
         budget: usize,
     },
-    /// Exercise Burn CPU gradients and checkpoint persistence; no LLM claim.
-    TrainSmoke { checkpoint: PathBuf },
     /// Post-decision scoring: centipawn loss of each `{id?, fen, move}` JSONL row
     /// under a fixed-depth, single-thread Stockfish. Reads stdin when no file.
     ScoreMoves {
@@ -153,8 +150,6 @@ enum Command {
         options: Vec<(String, String)>,
         input: Option<PathBuf>,
     },
-    /// Print missing admission gates, then return a failing exit code.
-    VerifyModel { profile: PathBuf },
 }
 
 fn parse_option(raw: &str) -> Result<(String, String), String> {
@@ -424,7 +419,6 @@ fn main() -> Result<()> {
             }
             emit(&replies, false)?;
         }
-        Command::TrainSmoke { checkpoint } => emit(&smoke::train_smoke(&checkpoint)?, false)?,
         Command::ScoreMoves {
             engine,
             depth,
@@ -466,11 +460,6 @@ fn main() -> Result<()> {
                 options,
             },
         )?,
-        Command::VerifyModel { profile } => {
-            let report = verify_model(&read::<ModelProfile>(&profile)?)?;
-            emit(&report, false)?;
-            ensure!(report.admitted, "pretrained model is not admitted");
-        }
     }
     Ok(())
 }

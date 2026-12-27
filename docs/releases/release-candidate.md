@@ -47,7 +47,7 @@ port 8095), not against the development build:
 | browser suites | **16 of 17** pass |
 
 The one red is `cdp_ai_approvals`, and the reason is written down in
-[t-4158](../work/t-4158/t-4158-full-rust-and-cdp-suite-warning-free-builds.md): the approval is queued and the API serves it, but the
+t-4158 (archived at tag `archive/pre-split`): the approval is queued and the API serves it, but the
 panel does not refresh. It is a frontend defect, not a queue defect.
 
 ## Known limits at this commit
@@ -61,19 +61,9 @@ panel does not refresh. It is a frontend defect, not a queue defect.
 - The build machine's 4 TB volume was in an I/O failure state throughout, so the
   large benchmarks ran on a tmpfs and their import rates are optimistic.
 
-## What a person signs
+## Signing
 
-Nothing here is signed by an agent, and nothing here can be:
-
-1. **The spec revision.** The Warrant corpus pins SAS 0.1.0, accepted by
-   QuiteTall on 2026-10-12; the document on disk is 0.2.1, proposed. The 0.1.0
-   bytes are not in any commit, so acceptance cannot be re-established — accept
-   0.2.1 (`docs/authority/SAS-0.2.1.acceptance-request.toml`, an ADR required) or
-   restore 0.1.0 from a backup.
-2. **Each Warrant's plan** (`war sign authorize <alias>`) and its close-out
-   (`war sign resolve <alias>`).
-3. **The obligations**, by an independent verifier: `war evidence verify <alias>`.
-4. **Binary signing** is not implemented. The desktop installers are produced by
+**Binary signing** is not implemented. The desktop installers are produced by
    `tauri-action` unsigned; there is no updater keypair and no signature over the
    artifact. `packaging/install.sh` copies the binary and its assets into a
    prefix. If a signed or notarized artifact is required, that is new work, not a

@@ -1,4 +1,4 @@
-//! Packet v2 (docs/model/modes-and-tools.md section 6): per-legal-move rule
+//! Packet v2 (docs/contract/modes-and-tools.md section 6): per-legal-move rule
 //! consequences behind `PacketOptions::legal_move_effects`, a labelled
 //! experiment arm. Off by default; the v1 packet bytes must not change.
 

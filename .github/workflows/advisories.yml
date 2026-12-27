@@ -25,7 +25,6 @@ jobs:
           - apps/rusty-brick-chess/Cargo.toml
           - apps/rusty-brick-chess/frontend/Cargo.toml
           - apps/rusty-brick-chess/src-tauri/Cargo.toml
-          - apps/blut-knightlm/Cargo.toml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

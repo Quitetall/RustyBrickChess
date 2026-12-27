@@ -155,15 +155,6 @@ class ResolveTests(unittest.TestCase):
 
 
 class MoveOnlyUnchangedTests(unittest.TestCase):
-    def test_move_only_records_are_byte_identical_to_before_play_mode(self):
-        from model.eval import fakes
-        from model.eval.scorecard import predict_rows
-
-        records = predict_rows(fakes.fixture_rows(), fakes.perfect(), ("raw", "constrained"), 1.0)
-        digest = hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()
-        # Computed on main at 428623c, before any play-mode change.
-        self.assertEqual(digest, "d7da35757feaa31f686b5d8a0a7c2e907a7a5695c266926efade37304b7e4ca4")
-
     def test_move_prompt_and_modes_are_untouched(self):
         self.assertEqual(MODES, ("raw", "constrained"))
         self.assertNotEqual(play_text(PACKET), "")

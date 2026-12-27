@@ -1,12 +1,12 @@
 ## What and why
 
-<!-- One or two sentences. Link the ticket (t-xxxx) or issue (#NN) if there is one. -->
+<!-- One or two sentences. Link the issue (#NN) if there is one. -->
 
 ## Area
 
 - [ ] RBC (app, frontend, desktop)
-- [ ] KnightLM (corpus, training, eval, serving)
-- [ ] The contract between them (`crates/contract`, `docs/model/seam.md`)
+- [ ] The bundled model server (`model/serve`, the model runtime)
+- [ ] The contract with KnightLM (`crates/contract`, `docs/contract/seam.md`)
 - [ ] Docs or tooling only
 
 ## Checks run

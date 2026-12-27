@@ -1,6 +1,6 @@
 //! The built-in test bot: an opponent that needs no Python, no model, no GPU and no network.
 //!
-//! It speaks the seam contract (docs/model/seam.md) in process, so the whole play and coach
+//! It speaks the seam contract (docs/contract/seam.md) in process, so the whole play and coach
 //! path works with zero setup. It is NOT a model. Its moves are pseudo-random legal moves and
 //! its chat is a short canned reply that says so. The app labels it as a test bot everywhere
 //! and never presents it as KnightLM.

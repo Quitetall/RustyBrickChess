@@ -25,7 +25,7 @@ class DoctorTests(unittest.TestCase):
         done = subprocess.run([sys.executable, str(Path(doctor.__file__))], capture_output=True, text=True, timeout=120)
         self.assertIn(done.returncode, (0, 1))
         self.assertIn("Everyone", done.stdout)
-        self.assertIn("just sample-corpus", done.stdout)
+        self.assertIn("just check", done.stdout)
 
 
 if __name__ == "__main__":

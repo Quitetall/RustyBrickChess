@@ -1,4 +1,4 @@
-//! The app against a real KnightLM server over the seam contract (docs/model/seam.md).
+//! The app against a real KnightLM server over the seam contract (docs/contract/seam.md).
 //!
 //! The server is `python -m model.serve.fake_server`: the real serving app (`model/serve/server.py`)
 //! over a predictor that always answers its first legal move (no model, no torch). It speaks the

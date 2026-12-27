@@ -1,4 +1,4 @@
-//! One model turn under the modes-and-tools contract (docs/model/modes-and-tools.md).
+//! One model turn under the modes-and-tools contract (docs/contract/modes-and-tools.md).
 //!
 //! Pure pieces, no provider: the mode prompts and their fixed prefixes, the exact
 //! play-mode completion format and its parser, the coach `Provisional:` commit

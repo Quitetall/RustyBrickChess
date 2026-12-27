@@ -1,0 +1,23 @@
+# The `knightlm-tools` wheel: the knightlm, knightlm-uci and knightlm-match binaries plus the
+# model contract schemas, for the KnightLM research repository (it pins a released wheel).
+# Built by .github/workflows/knightlm-tools.yml; `scripts/build_knightlm_tools.sh` builds it locally.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "knightlm-tools"
+version = "0.1.0"
+description = "KnightLM chess rules, facts and scoring CLI (shakmaty) and the RBC model contract schemas"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+
+[tool.maturin]
+bindings = "bin"
+python-source = "python"
+module-name = "knightlm_tools"
+# The schemas and rules.json are written at build time and ignored by git, so they need an explicit include.
+include = [
+    { path = "python/knightlm_tools/schemas/*.json", format = "wheel" },
+    { path = "python/knightlm_tools/rules.json", format = "wheel" },
+]

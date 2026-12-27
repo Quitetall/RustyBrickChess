@@ -1,4 +1,4 @@
-//! The modes-and-tools harness (docs/model/modes-and-tools.md sections 2, 3, 5):
+//! The modes-and-tools harness (docs/contract/modes-and-tools.md sections 2, 3, 5):
 //! play-mode tool calls with a shared read budget, the coach `Provisional:` rule,
 //! the constrained-decoding fallback, and an unchanged default path.
 #[path = "common/scripted.rs"]

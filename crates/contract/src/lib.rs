@@ -8,7 +8,7 @@
 //! - the OpenAI chat-completions request and response types in [`openai`], including the
 //!   namespaced `knightlm` extension the serving side adds.
 //!
-//! `docs/model/seam.md` says what each side may import and how the contract is versioned.
+//! `docs/contract/seam.md` says what each side may import and how the contract is versioned.
 
 pub mod openai;
 

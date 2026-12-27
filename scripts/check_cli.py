@@ -36,22 +36,11 @@ def main():
     replies = json.loads(run("simulate", "fixtures/start.json", "e2e4", "e7e5", "--budget", "2"))
     assert [r["branch"] for r in replies] == [1, 2]
     run("simulate", "fixtures/start.json", "e2e4", "e7e5", "--budget", "1", succeeds=False)
-    for profile in ("smolvlm-500m", "qwen35-4b", "qwen35-9b"):
-        admission = json.loads(run("verify-model", f"model/configs/models/{profile}.json", succeeds=False))
-        assert admission["admitted"] is False and admission["missing"]
     with tempfile.TemporaryDirectory(prefix="knightlm-cli-") as folder:
-        checkpoint = Path(folder) / "smoke.json"
-        smoke = json.loads(run("train-smoke", checkpoint))
-        assert smoke["evidence"] == "infrastructure_only"
-        assert smoke["parameters_changed"] and smoke["reload_max_error"] == 0
-        assert smoke["final_loss"] < smoke["initial_loss"] * 0.01
-        original = checkpoint.read_bytes()
-        run("train-smoke", checkpoint, succeeds=False)
-        assert checkpoint.read_bytes() == original
         observation = Path(folder) / "wrong.json"
         observation.write_text(json.dumps({"schema_version": 1, "image_id": "wrong", "placement": "8/8/8/8/8/8/8/8"}))
         run("verify-observation", "fixtures/start.json", observation, succeeds=False)
-    print(json.dumps({"cli_acceptance": "PASS", "arms": 8, "probes": 61, "pretrained_admission": "correctly_refused"}))
+    print(json.dumps({"cli_acceptance": "PASS", "arms": 8, "probes": 61}))
 
 
 if __name__ == "__main__":

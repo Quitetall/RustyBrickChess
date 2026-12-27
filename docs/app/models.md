@@ -5,7 +5,7 @@ RustyBrickChess (RBC) reaches a model through one door: an OpenAI-compatible
 model server's Python files, which the app starts as a child process only if you press **Get the
 model** (see Playing an AI below). A KnightLM checkpoint is one provider among others, such as Ollama, LM Studio, vLLM,
 llama.cpp or a hosted API. The contract with a KnightLM server is in
-[docs/model/seam.md](../model/seam.md); RBC needs none of it to work.
+[docs/contract/seam.md](../contract/seam.md); RBC needs none of it to work.
 
 ## Providers
 
@@ -77,7 +77,7 @@ The chat toggle sits with the play controls on the Play tab.
 | off | the **competition (play) harness**: the position and the play tools, `submit_move` | the move only |
 
 For a `knightlm` provider the table holds, but the wire is the seam contract
-([docs/model/seam.md](../model/seam.md)), not the generic prompts: chat off sends the
+([docs/contract/seam.md](../contract/seam.md)), not the generic prompts: chat off sends the
 play prompt with the packet **including `legal_moves`**, raw decoding, and reads the
 `submit_move` call; chat on sends the earlier chat as messages, the packet as the last
 user message and `knightlm: {turn: "coach", summary}`, and the server renders the coach
@@ -192,12 +192,12 @@ unlisted names or wrong hashes.
 
 ### Swapping in a new checkpoint (no code change)
 
-A checkpoint is a `model-*` release of this repository holding one adapter tarball; the manifest
+A checkpoint is a `model-*` release of the [KnightLM](https://github.com/Quitetall/KnightLM) repository holding one adapter tarball; the manifest
 names it, and `model_runtime/manifest.rs` accepts any URL of the form
 `https://github.com/Quitetall/KnightLM/releases/download/model-<tag>/<file>.tar.gz` (nothing else).
 After training:
 
-1. `python3 scripts/check_checkpoint.py --base-dir BASE --adapter-dir ADAPTER [--require-chat]`
+1. In KnightLM, `python3 scripts/check_checkpoint.py --base-dir BASE --adapter-dir ADAPTER [--require-chat]`
    starts the real server and checks the wire (health, manifest, `/v1/play`, `/v1/move`, a coach turn
    and a play turn on `/v1/chat/completions`). It judges the seam, not strength: a weak model passes;
    one that sends no chat text is reported as `NO CHAT`, a failure only with `--require-chat`.

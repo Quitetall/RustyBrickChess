@@ -352,7 +352,7 @@ fn provider_reads_a_single_json_completion() {
     );
 }
 
-// --- the KnightLM chat-completions server (docs/model/seam.md) -----------------
+// --- the KnightLM chat-completions server (docs/contract/seam.md) -----------------
 
 #[test]
 fn provider_reads_the_knightlm_chat_completion_with_its_extension_field() {

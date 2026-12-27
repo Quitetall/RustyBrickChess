@@ -18,7 +18,7 @@ def user_chat(packet):
     return [{"role": "user", "content": [{"type": "text", "text": user_text(packet)}]}]
 
 
-# --- Modes and tools (docs/model/modes-and-tools.md) -------------------------
+# --- Modes and tools (docs/contract/modes-and-tools.md) -------------------------
 # Additive: user_text and user_chat above are the move prompt that corpora,
 # evaluations and the served model were built on, and stay byte-identical.
 # The tool schemas are defined once, in Rust (crates/ai/src/tools.rs), and read
@@ -26,7 +26,9 @@ def user_chat(packet):
 
 from pathlib import Path
 
-TOOLS_PATH = Path(__file__).resolve().parent.parent / "crates" / "contract" / "schemas" / "model_tools.json"
+from model import tools as _tools
+
+TOOLS_PATH = _tools.schemas_dir() / "model_tools.json"
 
 MODES = ("play", "coach")
 MAX_SUMMARY_CHARS = 1200
@@ -34,7 +36,7 @@ MAX_RECENT_MESSAGES = 6
 MAX_MESSAGE_CHARS = 800
 
 PLAY_INSTRUCTION = "You are playing chess in competition mode. Reply with exactly one tool call: call submit_move with a short reasoning field first, then a legal UCI move. Use only the tools listed.\n"
-# `play-reads` (reasoning v2 variant b, docs/model/reasoning-v2.md): the same prompt except that the read tools may be
+# `play-reads` (reasoning v2 variant b, KnightLM docs/reasoning-v2.md): the same prompt except that the read tools may be
 # called before submit_move, so the "exactly one tool call" wording is replaced for that kind only.
 PLAY_READS_INSTRUCTION = "You are playing chess in competition mode. You may first call read tools to check facts, one tool call per turn, each answered by a tool result; then finish with a tool call to submit_move with a short reasoning field first, then a legal UCI move. Use only the tools listed.\n"
 COACH_INSTRUCTION = "You are a chess coach playing a game. Your first line must be `Provisional: <legal UCI move>`. You may think aloud and later write another `Provisional: <legal UCI move>` line to change it; the last legal one is your move when you stop. Then reply to the user. Use only the tools listed.\n"
@@ -114,7 +116,7 @@ def mode_chat(text):
 
 # --- Combined prefix for a long chat -------------------------------------------
 # Both schemas in one fixed prefix; each call is still checked against the schema
-# of the mode named on the `Mode:` line (docs/model/modes-and-tools.md section 3).
+# of the mode named on the `Mode:` line (docs/contract/modes-and-tools.md section 3).
 
 
 def _blob(mode, schemas):
@@ -268,20 +270,19 @@ def roll_chat(summary, messages):
 
 # --- Play prompt with Chess Graph Text (arms T0 / T2) ---------------------------------
 # `play` is the FEN packet prompt above (arm T0, the control). `play-cgt` and `play-cgt-full`
-# are the same prompt with the position rendered as cgt/1 text (docs/model/graph-text.md)
+# are the same prompt with the position rendered as cgt/1 text (docs/contract/graph-text.md)
 # instead of the packet JSON: same instruction, same play schema, same completion format, and the
 # position last. The text comes from the Rust compiler (`knightlm cgt`), never from Python.
 
 import functools
-import os
 import subprocess
 
 # `play-t1`, `play-t3`, `play-t3-full` are arms T1 and T3: the position as ctok/1 token strings
 # (model/tokenizer/arms.py). They need the extended tokenizer (model/tokenizer/hf.py); the completion
 # is the same host-text play call, so parse_play_completion reads their replies unchanged.
 CTOK_KINDS = ("play-t1", "play-t3", "play-t3-full")
-# `play-head` is the move-head arm (docs/model/move-head.md); `play-enc` and `play-enc-cgt` are the board
-# encoder arms T4 and T5 (docs/model/board-encoder.md). All three are additive: every older kind keeps its bytes.
+# `play-head` is the move-head arm (KnightLM docs/move-head.md); `play-enc` and `play-enc-cgt` are the board
+# encoder arms T4 and T5 (KnightLM docs/board-encoder.md). All three are additive: every older kind keeps its bytes.
 HEAD_KINDS = ("play-head",)
 ENC_KINDS = ("play-enc", "play-enc-cgt")
 # `play-reads` is reasoning v2 variant b: read calls and their results before submit_move. It is a training and
@@ -294,19 +295,8 @@ _REPO = Path(__file__).resolve().parent.parent
 
 
 def knightlm_binary(explicit=None):
-    """The compiler binary: explicit path, KNIGHTLM_BIN, then target/release and target/debug."""
-    candidates = [
-        explicit,
-        os.environ.get("KNIGHTLM_BIN"),
-        _REPO / "target/release/knightlm",
-        _REPO / "target/debug/knightlm",
-    ]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return Path(candidate).resolve()
-    raise FileNotFoundError(
-        "knightlm binary not found: build it (cargo build --release -p knightlm-cli) or set KNIGHTLM_BIN"
-    )
+    """The compiler binary (model.tools): explicit path, KNIGHTLM_BIN, the checkout build, the wheel."""
+    return _tools.knightlm_binary(explicit)
 
 
 @functools.lru_cache(maxsize=65536)

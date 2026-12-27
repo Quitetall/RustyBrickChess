@@ -36,3 +36,18 @@ Releases are cut by a human. Nothing publishes itself. This describes what
   Do not claim otherwise in the notes until someone has installed them.
 - Playing the real model is opt-in and not part of the installer; the notes should say it plays
   at about random strength and does not chat.
+
+## The knightlm-tools wheel
+
+KnightLM's Python code gets the `knightlm`, `knightlm-uci` and `knightlm-match` binaries, the
+contract schemas (`crates/contract/schemas`) and the rules provenance (the git trees of
+`crates/core` and `crates/notation`) from one wheel, `knightlm-tools`, defined in
+`crates/cli/pyproject.toml`. In this checkout `model/tools.py` prefers the local build and
+schemas; without a checkout it uses the installed wheel.
+
+1. Bump `version` in `crates/cli/pyproject.toml` in a pull request; CI builds and smoke-tests the wheel.
+2. After it merges, tag that commit `knightlm-tools-vX.Y.Z` and push the tag. The `knightlm-tools`
+   workflow builds a manylinux_2_28 x86_64 wheel and publishes it with `SHA256SUMS` as a release.
+3. Pin the new wheel in KnightLM by URL and hash.
+
+Build one locally with `MATURIN="uvx maturin@1.17.0" scripts/build_knightlm_tools.sh --out DIR`.

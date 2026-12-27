@@ -1073,7 +1073,7 @@ fn analysis_dock_specs() -> Vec<ToolSpec> {
 // never the app registry above. The schemas are defined here once; the checked-in
 // `crates/contract/schemas/model_tools.json` is generated from them (a test pins the
 // two together) and `model/prompt.py` reads that file. Contract:
-// `docs/model/modes-and-tools.md`.
+// `docs/contract/modes-and-tools.md`.
 
 /// Which mode the model is in. Chat off is [`ModelMode::Play`] (competition);
 /// chat on is [`ModelMode::Coach`].
@@ -1403,7 +1403,7 @@ impl SubmitMoveGate {
     }
 
     /// Count one failed attempt that was not a move: a malformed call, a tool
-    /// outside the schema or bad arguments (docs/model/modes-and-tools.md
+    /// outside the schema or bad arguments (docs/contract/modes-and-tools.md
     /// section 5: each counts as an attempt).
     pub fn reject(&mut self, error: String) -> SubmitOutcome {
         if self.attempts >= self.max_attempts {
