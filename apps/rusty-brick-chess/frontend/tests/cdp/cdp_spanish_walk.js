@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ command, evaluate, click, setField, destination, view, open }) => {
+withBrowser(async ({ command, evaluate, click, press, setField, destination, view, open }) => {
   // The language is stored in the database, so English is put back at the end:
   // a run left in Spanish fails every later suite on the same database.
   const setLanguage = async code => {
@@ -96,7 +96,9 @@ withBrowser(async ({ command, evaluate, click, setField, destination, view, open
     await clickNth(".opening-shell .panel-head .chip", 1);
     await reads(".rep-list", ["Blancas", "tarjetas", "pendientes"], ["cards", "due", "white"]);
     await reads('.opening-shell select:has(option[value="white"])', ["Blancas", "Negras"], ["White", "Black"]);
-    await clickNth(".rep-row button", 0);
+    await press(".rep-row button", "Editar árbol");
+    await reads(".book-editor", ["Árbol del repertorio", "Nota de posición", "Respuestas pendientes"], ["Repertoire tree", "Position note", "Missing responses"]);
+    await press(".book-editor button", "Entrenar");
     await reads(".opening-shell .engine-pane .best", ["Juega la jugada de las blancas"], ["Play "]);
     await reads(".opening-shell .row-btns .muted", ["facilidad", "repasos", "fallos"], ["ease", "reviews", "lapses"]);
 
