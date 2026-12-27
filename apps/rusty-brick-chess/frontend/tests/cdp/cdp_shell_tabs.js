@@ -151,7 +151,7 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   // "/" typed into a text field is text, not the command bar.
   assert.ok(await evaluate(`(() => {
     const field = [...document.querySelectorAll(".settings-card input[type=text], .settings-card input:not([type]), .settings-card textarea")]
-      .find(input => input.offsetWidth && !input.disabled);
+      .find(input => input.offsetWidth && !input.disabled && !input.closest("details:not([open])"));
     if (!field) return false;
     field.focus();
     return document.activeElement === field;
