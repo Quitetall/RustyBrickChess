@@ -11,6 +11,7 @@ pub struct Browse {
     pub extra: RwSignal<api::Extra>,
     pub offset: RwSignal<usize>,
     pub trash: RwSignal<bool>,
+    duplicates: RwSignal<bool>,
     pub partial: RwSignal<bool>,
     pub selected: RwSignal<BTreeSet<i64>>,
     file: RwSignal<String>,
@@ -26,6 +27,7 @@ impl Browse {
             extra: RwSignal::new(Default::default()),
             offset: RwSignal::new(0),
             trash: RwSignal::new(false),
+            duplicates: RwSignal::new(false),
             partial: RwSignal::new(false),
             selected: RwSignal::new(BTreeSet::new()),
             file: RwSignal::new(String::new()),
@@ -43,6 +45,7 @@ impl Browse {
         self.extra.set(Default::default());
         self.offset.set(0);
         self.trash.set(false);
+        self.duplicates.set(false);
         self.partial.set(false);
         self.deselect();
         self.file.set(String::new());
@@ -105,6 +108,7 @@ impl Browse {
                     }
                     self.anchor.set_value(None);
                     self.trash.set(filters.trash);
+                    self.duplicates.set(filters.extra.duplicates);
                     self.partial.set(partial);
                     if filters.position.is_some() {
                         ctx.shell.status.set(
@@ -314,6 +318,12 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     let collection = RwSignal::new(0i64);
     let tag = RwSignal::new(String::new());
     let operation = RwSignal::new("add".to_string());
+    Effect::new(move |_| {
+        b.file.track();
+        collection.set(0);
+        tag.set(String::new());
+        operation.set("add".to_owned());
+    });
     let apply = move |_| {
         let id = collection.get_untracked();
         let label = tag.get_untracked();
@@ -340,7 +350,7 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     view! {
     <div class="bulk-bar">
     <div class="bulk-controls">
-    <label class="page-check"><input type="checkbox" class="select-page" prop:checked=all disabled=move||locked()||l.games.with(Vec::is_empty)
+    <label class="page-check" title=move||tr("bulk.hint")><input type="checkbox" class="select-page" prop:checked=all disabled=move||locked()||l.games.with(Vec::is_empty)
     on:change=move|ev|b.mark(ctx,l.games.with_untracked(|g|g.iter().map(|game|game.id).collect()),event_target_checked(&ev))/>
     {move||tr("bulk.page")}</label>
     <button type="button" class="bulk-trash" aria-pressed=move||b.trash.get().to_string() disabled=locked on:click=move |_|{
@@ -357,6 +367,7 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     </div>
     })}
     </div>
+    <small class="muted" hidden=move||!b.duplicates.get()>{move||tr("bulk.match")}</small>
     <div hidden=move||!b.trash.get() class="trash-note">{move||tr("bulk.trash_hint")}</div>
     <div class="bulk-actions" hidden=move||count()==0>
     <strong>{move||i18n::tf(&lang.get(),"bulk.selected",&[("n",count().to_string())])}</strong>

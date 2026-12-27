@@ -55,7 +55,11 @@ pub async fn bulk_games(
     let receipt = state
         .with_db(move |db| {
             let _guard = on.require(db)?;
-            db.bulk_games(body)
+            if matches!(body.action, rbc_wire::bulk::Action::Export) {
+                db.export_selection(&body.ids)
+            } else {
+                db.bulk_games(body)
+            }
         })
         .await?;
     Ok(Json(receipt))

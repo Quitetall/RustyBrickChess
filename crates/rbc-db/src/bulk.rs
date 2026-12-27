@@ -138,39 +138,50 @@ fn identity(tx: &Connection, id: i64) -> Result<String> {
     Ok(serde_json::to_string(&(game, notes))?)
 }
 
+fn validate_ids(ids: &[i64]) -> Result<()> {
+    ensure!(
+        !ids.is_empty() && ids.len() <= MAX_SELECTION,
+        Refusal::Invalid("Select 1–1000 games".into())
+    );
+    let unique: BTreeSet<i64> = ids.iter().copied().collect();
+    ensure!(
+        unique.len() == ids.len() && unique.first().is_some_and(|v| *v > 0),
+        Refusal::Invalid("Invalid game selection".into())
+    );
+    Ok(())
+}
 impl Db {
+    /// Read the entire selection from one consistent snapshot without acquiring the writer.
+    pub fn export_selection(&self, ids: &[i64]) -> Result<Receipt> {
+        validate_ids(ids)?;
+        let mut reader = self.read();
+        let tx = reader.savepoint()?;
+        let mut pgn = String::new();
+        for &id in ids {
+            let game = get_game(&tx, id)?
+                .ok_or_else(|| Refusal::NotFound("Game no longer available".into()))?;
+            let text = render_pgn(&game, game_annotations(&tx, id)?);
+            ensure!(
+                pgn.len() + text.len() + 2 <= 32 * 1024 * 1024,
+                Refusal::Invalid("Export exceeds 32 MB. Select fewer games.".into())
+            );
+            pgn.push_str(text.trim_end());
+            pgn.push_str("\n\n");
+        }
+        Ok(Receipt {
+            changed: ids.len(),
+            pgn: Some(pgn),
+            ..Receipt::default()
+        })
+    }
+
     pub fn bulk_games(&self, request: Request) -> Result<Receipt> {
         let Request { ids, action } = request;
+        validate_ids(&ids)?;
         ensure!(
-            !ids.is_empty() && ids.len() <= MAX_SELECTION,
-            Refusal::Invalid("Select 1–1000 games".into())
+            !matches!(action, Action::Export),
+            Refusal::Invalid("Use export_selection for PGN".into())
         );
-        let unique: BTreeSet<i64> = ids.iter().copied().collect();
-        ensure!(
-            unique.len() == ids.len() && unique.first().is_some_and(|v| *v > 0),
-            Refusal::Invalid("Invalid game selection".into())
-        );
-        if matches!(action, Action::Export) {
-            let mut reader = self.read();
-            let tx = reader.savepoint()?;
-            let mut pgn = String::new();
-            for id in ids {
-                let game = get_game(&tx, id)?
-                    .ok_or_else(|| Refusal::NotFound("Game no longer available".into()))?;
-                let text = render_pgn(&game, game_annotations(&tx, id)?);
-                ensure!(
-                    pgn.len() + text.len() + 2 <= 32 * 1024 * 1024,
-                    Refusal::Invalid("Export exceeds 32 MB. Select fewer games.".into())
-                );
-                pgn.push_str(text.trim_end());
-                pgn.push_str("\n\n");
-            }
-            return Ok(Receipt {
-                changed: unique.len(),
-                pgn: Some(pgn),
-                ..Receipt::default()
-            });
-        }
         self.write(|tx| apply_selection(tx, ids, action))
     }
 }

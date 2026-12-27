@@ -59,6 +59,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
     let picked = RwSignal::new(None::<api::Game>);
     let table = NodeRef::<leptos::html::Div>::new();
     let mode = RwSignal::new("games");
+    let peek = RwSignal::new(false);
     let browse = ctx.library.browse;
     let import_tools = NodeRef::<leptos::html::Dialog>::new();
     let show_import = move || {
@@ -192,7 +193,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 </button>
                 </details>
             </div>
-            <div class="lib-main" hidden=move ||mode.get()!="games">
+            <div class="lib-main" class:peek=move||peek.get() hidden=move ||mode.get()!="games">
             <div class="lib-list">
             // Filters and position search: there when wanted, folded otherwise.
             <details hidden=move||browse.trash.get() class="lib-filters" open=!position_fen.get_untracked().is_empty()>
@@ -336,6 +337,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 </button>
             </div>
             </details>
+            <button class="lib-peek" hidden=move||games.with(Vec::is_empty) aria-expanded=move||peek.get().to_string() on:click=move |_|peek.update(|v| *v = !*v)>{move||i18n::t(&language.get(),if peek.get(){"bulk.hide_preview"}else{"bulk.preview"})}</button>
             {super::bulk::toolbar(ctx)}
             <div class="table lib-table" node_ref=table>
                 <div class="row head">
@@ -363,7 +365,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                                     on:mouseenter={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
                                     on:focus={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
                                     on:click=move |ev|{
- if ev.shift_key()||ev.ctrl_key()||ev.meta_key()||browse.trash.get_untracked(){browse.toggle(ctx,id,ev.shift_key());}else{open_game(clicked.clone());}
+ if ev.shift_key()||ev.ctrl_key()||ev.meta_key()||browse.trash.get_untracked(){browse.toggle(ctx,id,ev.shift_key());}else if peek.get_untracked(){picked.set(Some(clicked.clone()));}else{open_game(clicked.clone());}
  }>
                                     <span>{short_date(g.date.as_deref())}</span>
                                     <span>{g.white.clone()}</span>

@@ -3016,6 +3016,18 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Select games to restore them with their notes, evaluations and remaining collections.",
         "Selecciona partidas para restaurarlas con notas, evaluaciones y colecciones existentes.",
     ),
+    ("bulk.preview", "Preview games", "Vista previa"),
+    ("bulk.hide_preview", "Close preview", "Cerrar vista previa"),
+    (
+        "bulk.hint",
+        "Shift selects a range on this page. Ctrl or Command adds individual games.",
+        "Mayús selecciona un intervalo en esta página. Ctrl o Comando añade partidas individuales.",
+    ),
+    (
+        "bulk.match",
+        "Matching players, result, starting position and mainline. Only identical headers and annotations can be merged.",
+        "Mismos jugadores, resultado, posición inicial y línea principal. Solo se combinan cabeceras y anotaciones idénticas.",
+    ),
     ("db.more", "Show more games", "Mostrar más partidas"),
     (
         "db.shown",

@@ -159,6 +159,8 @@ CREATE TABLE IF NOT EXISTS collection_games (
     PRIMARY KEY (collection_id, game_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_collection_games_game ON collection_games(game_id);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
