@@ -41,11 +41,9 @@ pub(super) fn column(page: Page) -> impl IntoView {
     let flipped = RwSignal::new(false);
     let capture = move |b: &api::Board| {
         let ply = board_ply.get_untracked();
-        let (text, glyph) = move_notes.content.with_untracked(|v| {
-            ply.checked_sub(1)
-                .map(|i| study_moves::note(v, i))
-                .unwrap_or_default()
-        });
+        let (text, glyph) = move_notes
+            .content
+            .with_untracked(|v| study_moves::at(v, ply));
         let mut marks = board_arrows.get_untracked();
         marks.extend(
             move_notes
@@ -207,7 +205,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
         let mut kept = stored;
         kept.truncate(at);
         kept.extend(line.into_iter().skip(at));
-        move_notes.change(|content| study_moves::set_line(content, &kept, at));
+        move_notes.replace_line(&kept, at);
         board_moves.set(kept);
     };
 
@@ -351,7 +349,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                             on_shape=Callback::new(move |shape| {
                                                 if !notes_locked() && !page.preview.get_untracked() {
                                                     let at = board_ply.get_untracked();
-                                                    move_notes.change(|c| study_moves::toggle_shape(c, at, shape));
+                                                    move_notes.annotate(|c| study_moves::toggle_shape(c, at, shape));
                                                 }
                                             })
                                             animate_last=Signal::derive(|| true)
@@ -434,29 +432,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                 let start_fen = Signal::derive(move || board.with(|b| b.as_ref().map(|b| b.start_fen.clone()).unwrap_or_default()));
                                 study_moves::editor(language, move_notes, board_moves, start_fen, board_ply, Signal::derive(notes_locked))
                             })}
-                            <ul class="annotation-rows" aria-label=move || t("study.comments")>
-                                {move || {
-                                    let moves = board_moves.get();
-                                    let start = board.with(|b| b.as_ref().map(|b| b.start_fen.clone()).unwrap_or_default());
-                                    move_notes.content.with(|c| {
-                                        c.get("annotations").and_then(|a| a.as_array()).cloned().unwrap_or_default()
-                                    }).into_iter().filter_map(|item| {
-                                        let index = item.get("ply")?.as_u64()? as usize;
-                                        let comment = item.get("comment")?.as_str()?.to_owned();
-                                        let label = moves.get(index).map(|san| study_moves::move_label(&start, index, san));
-                                        let target = idx_of(&moves, index);
-                                        Some(view! {
-                                            <li class="annotation-row">
-                                                {label.map(|label| view! {
-                                                    <button type="button" class="link annotation-move"
-                                                        on:click=move |_| goto_ply.set(Some(target))>{label}</button>
-                                                })}
-                                                <span class="annotation-text">{comment}</span>
-                                            </li>
-                                        })
-                                    }).collect_view()
-                                }}
-                            </ul>
+                            {study_moves::index_view(page)}
                             </div>
                             </aside>
                             <div class="study-actions">

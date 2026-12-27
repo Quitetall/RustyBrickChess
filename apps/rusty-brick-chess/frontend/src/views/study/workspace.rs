@@ -46,7 +46,7 @@ pub(super) fn next(page: Page) -> impl IntoView {
         <button class="study-next" hidden=move ||following().is_none() disabled=move ||following().is_none() on:click=move |_|{
             if let Some(ch)=following(){
                 api::remember_chapter(&ch.study_id,&ch.id);
-                page.typed_notes.set(None);
+
                 page.filter.set(String::new());
                 page.active_chapter.set(Some(ch.id.clone()));
                 page.active_board.set(Some(first_board(&ch)));
@@ -58,10 +58,7 @@ pub(super) fn next(page: Page) -> impl IntoView {
 
 pub(super) fn current_note(page: Page) -> impl IntoView {
     view! {<div class="current-comment" aria-live="polite">
-        {move ||page.board_ply.get().checked_sub(1).and_then(|index|{
-            let (comment,_)=page.move_notes.content.with(|c|moves::note(c,index));
-            (!comment.is_empty()).then_some(comment)
-        })}
+        {move ||page.move_notes.content.with(|c|moves::at(c,page.board_ply.get()).0)}
     </div>}
 }
 

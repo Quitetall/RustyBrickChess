@@ -1,4 +1,5 @@
 pub mod analysis;
+mod annotation;
 pub mod app_state;
 pub mod assistant;
 mod backlog;

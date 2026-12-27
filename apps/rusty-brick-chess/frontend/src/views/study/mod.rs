@@ -47,11 +47,8 @@ struct Page {
     chapters: RwSignal<Vec<Chapter>>,
     active_chapter: RwSignal<Option<String>>,
     active_board: RwSignal<Option<String>>,
-    /// The notes the person typed, and the chapter they typed them into: the
-    /// editor shows them instead of the chapter's stored notes until a save
-    /// of them lands, or another chapter or study is chosen. A chapters load
-    /// is never given them (`take_chapters`).
-    typed_notes: RwSignal<Option<(String, String)>>,
+    /// Per-chapter drafts survive board and chapter navigation in this study.
+    typed_notes: Drafts,
     preview: RwSignal<bool>,
     new_chapter: RwSignal<String>,
     /// The start positions typed for the next chapter and the next board.
@@ -127,7 +124,7 @@ pub fn study(ctx: AppState) -> impl IntoView {
         chapters: RwSignal::new(Vec::new()),
         active_chapter: RwSignal::new(None),
         active_board: RwSignal::new(None),
-        typed_notes: RwSignal::new(None),
+        typed_notes: RwSignal::new(Default::default()),
         preview: RwSignal::new(ctx.training.read_study.get_untracked()),
         new_chapter: RwSignal::new(String::new()),
         new_chapter_fen: RwSignal::new(String::new()),
@@ -161,7 +158,7 @@ pub fn study(ctx: AppState) -> impl IntoView {
             page.chapters.set(Vec::new());
             page.progress.set(Vec::new());
             page.active_chapter.set(None);
-            page.typed_notes.set(None);
+            page.typed_notes.update(|drafts| drafts.clear());
         }
         page.load_chapters();
         id
@@ -334,7 +331,9 @@ impl Page {
     /// A published study, or a locked board, takes no notes: the server refuses them.
     fn notes_locked(self) -> bool {
         let Page { shown, board, .. } = self;
-        shown.with(|s| s.as_ref().is_some_and(|(_, published)| *published))
+        self.locked.get()
+            || self.active_board.get() != self.move_notes.board_id.get()
+            || shown.with(|s| s.as_ref().is_none_or(|(_, published)| *published))
             || board.with(|b| {
                 b.as_ref()
                     .is_some_and(|b| b.mutability == "locked" || b.lifecycle == "published")
@@ -463,18 +462,17 @@ fn take_chapters(
 /// out is newer than it and stays.
 fn take_saved_notes(
     chapters: RwSignal<Vec<Chapter>>,
-    typed_notes: RwSignal<Option<(String, String)>>,
+    typed_notes: Drafts,
     chapter: &str,
     text: String,
 ) {
     typed_notes.maybe_update(|typed| {
-        let saved = typed
-            .as_ref()
-            .is_some_and(|(id, typed)| id == chapter && *typed == text);
-        if saved {
-            *typed = None;
+        if typed.get(chapter) == Some(&text) {
+            typed.remove(chapter);
+            true
+        } else {
+            false
         }
-        saved
     });
     chapters.maybe_update(|list| match list.iter_mut().find(|c| c.id == chapter) {
         Some(row) => replace(&mut row.notes_md, text),
@@ -513,15 +511,13 @@ fn replace<T: PartialEq>(slot: &mut T, next: T) -> bool {
     changed
 }
 
+type Drafts = RwSignal<std::collections::BTreeMap<String, String>>;
+
 /// The notes the editor shows for `chapter`: what the person typed into it,
 /// else what the server holds.
-fn notes_for(
-    typed_notes: RwSignal<Option<(String, String)>>,
-    chapters: RwSignal<Vec<Chapter>>,
-    chapter: &str,
-) -> String {
-    typed_notes.with(|typed| match typed {
-        Some((id, text)) if id == chapter => text.clone(),
+fn notes_for(typed_notes: Drafts, chapters: RwSignal<Vec<Chapter>>, chapter: &str) -> String {
+    typed_notes.with(|typed| match typed.get(chapter) {
+        Some(text) => text.clone(),
         _ => chapters.with(|list| {
             list.iter()
                 .find(|c| c.id == chapter)
@@ -808,7 +804,10 @@ mod tests {
             ]);
             let active_chapter = RwSignal::new(Some("a".to_owned()));
             let active_board = RwSignal::new(Some("a2".to_owned()));
-            let typed_notes = RwSignal::new(Some(("a".to_owned(), "## New".to_owned())));
+            let typed_notes = RwSignal::new(std::collections::BTreeMap::from([(
+                "a".to_owned(),
+                "## New".to_owned(),
+            )]));
             // A load sent before the notes were typed (the reload after "Set
             // primary") answers now, carrying the old notes.
             let late = chapters.get_untracked();
@@ -836,7 +835,10 @@ mod tests {
             ]);
             let active_chapter = RwSignal::new(Some("a".to_owned()));
             let active_board = RwSignal::new(Some("a2".to_owned()));
-            let typed_notes = RwSignal::new(Some(("a".to_owned(), "A".to_owned())));
+            let typed_notes = RwSignal::new(std::collections::BTreeMap::from([(
+                "a".to_owned(),
+                "A".to_owned(),
+            )]));
             take_saved_notes(chapters, typed_notes, "a", "A".to_owned());
             assert_eq!(
                 notes_for(typed_notes, chapters, "a"),
@@ -854,10 +856,12 @@ mod tests {
 
             // Typed on while the save was out: the newer text stays, and the
             // chapter holds what was saved for when it is chosen again.
-            typed_notes.set(Some(("a".to_owned(), "B, and more".to_owned())));
+            typed_notes.update(|m| {
+                m.insert("a".into(), "B, and more".into());
+            });
             take_saved_notes(chapters, typed_notes, "a", "B,".to_owned());
             assert_eq!(notes_for(typed_notes, chapters, "a"), "B, and more");
-            typed_notes.set(None);
+            typed_notes.update(|m| m.clear());
             assert_eq!(notes_for(typed_notes, chapters, "a"), "B,");
         });
     }

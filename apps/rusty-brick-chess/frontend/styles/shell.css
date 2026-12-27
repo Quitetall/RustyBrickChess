@@ -2199,3 +2199,26 @@ kbd {
 .tree-scroll button {display:block;width:100%;border:0;text-align:left;padding:.42rem;background:transparent}
 .tree-scroll button:hover {background:var(--raised)}
 .tree-scroll [aria-current=true] {color:var(--live);font-weight:700;background:var(--raised)}
+
+/* Study and Analysis share PGN annotation controls. */
+.annotation-palette,.annotation-index {display:grid;gap:.5rem;margin-top:.6rem;min-width:0}
+.annotation-palette .move-glyphs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.annotation-palette .move-glyphs button {min-width:0;padding:.45rem .12rem;font-size:.93rem}
+.annotation-palette summary {cursor:pointer;color:var(--ink-2);font-size:.83rem;padding:.2rem 0}
+.annotation-actions,.lesson-format {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:.5rem 0}
+.annotation-actions button,.lesson-format button {padding:.35rem .46rem;font-size:.8rem}
+.lesson-draft,.annotation-state {font-size:.78rem;color:var(--live)}
+.annotation-state {margin-left:auto}
+.chapter-row.has-draft .chapter-name::after {content:" •";color:var(--live)}
+.annotation-index[hidden],.lesson-draft[hidden],.clear-diagram[hidden],
+.split-workspace[data-inspector=lesson] .annotation-index,
+[data-study-mode=edit] .study-inspector .current-comment {display:none}
+.annotation-index .annotation-rows {display:grid;gap:.5rem}
+.annotation-index .annotation-row {display:grid;gap:.22rem;padding:.45rem 0;border-bottom:1px solid var(--line)}
+.annotation-index .annotation-move {text-align:left;justify-self:start}
+.annotation-index [aria-current=true] {color:var(--live)}
+.annotation-index .annotation-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.annotation-search {width:100%;padding:.55rem;background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s)}
+.study-inspector .move-note-label {display:grid;gap:.4rem}
+.study-inspector .move-note-hint {font-size:.8rem}
+.split-workspace[data-study-mode=edit] .study-content .move-tree {max-height:20vh}

@@ -164,13 +164,19 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                     let id_dup = chapter.id.clone();
                                     let id_del = chapter.id.clone();
                                     let search=chapter.title.to_lowercase();
+                                    let search_id=chapter.id.clone();
+                                    let draft_id=chapter.id.clone();
                                     let title = chapter.title.clone();
                                     let study_for_actions = study_id.clone();
                                     let selected = move || active_chapter.get().as_deref() == Some(id.as_str());
                                     view! {
                                         <li
                                             class="chapter-row"
-                                            hidden=move ||!search.contains(&page.filter.get().trim().to_lowercase())
+                                            hidden=move ||{
+                                                let query=page.filter.get().trim().to_lowercase();
+                                                !search.contains(&query) && !super::notes_for(typed_notes,chapters,&search_id).to_lowercase().contains(&query)
+                                            }
+                                            class:has-draft=move ||typed_notes.with(|m|m.contains_key(&draft_id))
                                             tabindex="0" on:keydown=move |event|{
                                                 use wasm_bindgen::JsCast;
                                                 if event.key()=="Enter" && event.target()==event.current_target()
@@ -184,8 +190,6 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                                     active_chapter.set(Some(id.clone()));
                                                     let found = chapters
                                                         .with_untracked(|list| list.iter().find(|c| c.id == id).cloned());
-                                                    // Choosing a chapter shows its stored notes.
-                                                    typed_notes.set(None);
                                                     // Selecting a chapter selects its first
                                                     // board and reloads it: the tree and the
                                                     // position belong to the chapter you are
