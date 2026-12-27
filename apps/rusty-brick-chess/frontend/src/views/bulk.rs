@@ -15,8 +15,8 @@ pub struct Browse {
     pub selected: RwSignal<BTreeSet<i64>>,
     file: StoredValue<String>,
     anchor: StoredValue<Option<i64>>,
-    loading: RwSignal<bool>,
-    busy: RwSignal<bool>,
+    pub loading: RwSignal<bool>,
+    pub busy: RwSignal<bool>,
     message: RwSignal<String>,
 }
 
@@ -95,6 +95,16 @@ impl Browse {
                             i18n::t(&ctx.settings.language.get_untracked(), "status.m19").into(),
                         );
                     }
+                    if offset > 0 && page.games.is_empty() {
+                        self.fetch(
+                            ctx,
+                            filters,
+                            ((page.total.max(1) as usize - 1) / api::PAGE) * api::PAGE,
+                            false,
+                            partial,
+                        );
+                        return;
+                    }
                     l.listed.set_value(filters);
                     if append
                         && same
@@ -141,6 +151,9 @@ impl Browse {
         self.mark(ctx, ids, add);
     }
     fn mark(self, ctx: AppState, ids: Vec<i64>, add: bool) {
+        if self.busy.get_untracked() || self.loading.get_untracked() {
+            return;
+        }
         let mut selection = self.selected.get_untracked();
         for id in ids {
             if add {
@@ -208,15 +221,7 @@ impl Browse {
                             self.deselect();
                             // Preserve the applied query even if the user has typed another filter.
                             let offset = self.offset.get_untracked();
-                            let last = (ctx
-                                .library
-                                .total
-                                .get_untracked()
-                                .saturating_sub(receipt.changed as i64)
-                                .max(1) as usize
-                                - 1)
-                                / api::PAGE;
-                            self.fetch(ctx, filters, offset.min(last * api::PAGE), false, partial);
+                            self.fetch(ctx, filters, offset, false, partial);
                         }
                         ctx.library.home_refresh.update(|v| *v += 1);
                         if let Ok(list) = api::collections().await
@@ -327,10 +332,10 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     {move||(!b.partial.get()&&l.total.get()>api::PAGE as i64).then(||view!{
     <div class="page-jump">
     <button class="page-prev" disabled=move||locked()||page()==0 on:click=move |_|b.page(ctx,page().saturating_sub(1)) aria-label=move||tr("bulk.prev")>"‹"</button>
-    <input type="number" min="1" max=move||last()+1 aria-label=move||tr("bulk.jump") prop:value=move||(page()+1).to_string()
-    on:change=move|ev|if let Ok(n)=event_target_value(&ev).parse::<usize>(){b.page(ctx,n.saturating_sub(1))}/>
+    <input type="number" min="1" max=move||{last()+1} aria-label=move||tr("bulk.jump") prop:value=move||(page()+1).to_string()
+    on:change=move|ev|{if let Ok(n)=event_target_value(&ev).parse::<usize>(){b.page(ctx,n.saturating_sub(1))}} />
     <span>"/ "{move||last()+1}</span>
-    <button class="page-next" disabled=move||locked()||page()>=last() on:click=move |_|b.page(ctx,page()+1) aria-label=move||tr("bulk.next")>"›"</button>
+    <button class="page-next" disabled=move||{locked()||page()>=last()} on:click=move |_|b.page(ctx,page()+1) aria-label=move||tr("bulk.next")>"›"</button>
     </div>
     })}
     </div>
@@ -350,7 +355,7 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     <button class="bulk-apply" disabled=action_disabled on:click=apply>{move||tr(if b.busy.get(){"bulk.working"}else{"bulk.apply"})}</button>
     </div>
     </div>
-    <small class="muted" hidden=move||!b.partial.get()||l.total.get()<500>{move||tr("bulk.partial")}</small>
+    <small class="muted" hidden=move||{!b.partial.get()||l.total.get()<500}>{move||tr("bulk.partial")}</small>
     <div role="status" class="bulk-message">{move||b.message.get()}</div>
     </div>
     }

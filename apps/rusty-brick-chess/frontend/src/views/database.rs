@@ -351,7 +351,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                             let id = g.id;
                             view! {
                                 <div class="lib-record" class:chosen=move||browse.selected.with(|ids|ids.contains(&id))>
-                                <input type="checkbox" class="select-game" data-select-game=id
+                                <input type="checkbox" class="select-game" disabled=move||browse.busy.get()||browse.loading.get() data-select-game=id
  aria-label=move||i18n::tf(&language.get(),"bulk.select",&[("id",id.to_string())])
  prop:checked=move||browse.selected.with(|ids|ids.contains(&id)) on:click=move|ev|browse.toggle(ctx,id,ev.shift_key())/>
                                 <button class="row game" data-game-id=g.id.to_string()

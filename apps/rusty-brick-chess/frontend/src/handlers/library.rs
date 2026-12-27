@@ -19,7 +19,6 @@ use leptos::ev::MouseEvent;
 /// Reloads the Library list and its catalogs. Reads the filters untracked:
 /// every control that changes one calls reload itself.
 pub(crate) fn reload(s: AppState) -> impl Fn() + Copy + 'static {
-    let ShellState { status, .. } = s.shell;
     let OpeningState { reps, .. } = s.openings;
     let PuzzlesState { attempts, .. } = s.puzzles;
     let LibraryState {

@@ -171,52 +171,88 @@ impl Db {
                 ..Receipt::default()
             });
         }
-        self.write(|tx|{
- let mut receipt=Receipt::default();
- let mut names=Vec::new();
- let mut keep=None;
- match &action{
- Action::Add{collection}|Action::Remove{collection}=>{
- ensure!(tx.query_row("SELECT EXISTS(SELECT 1 FROM collections WHERE id=?)",[collection],|r|r.get::<_,bool>(0))?,Refusal::NotFound("Collection not found".into()));
- }
- Action::Tag{tag}|Action::Untag{tag}=>validate_tag(tag.trim())?,
- Action::Merge=>{
- ensure!(unique.len()>=2,Refusal::Invalid("Select at least two copies".into()));
- let first=*unique.first().unwrap();
- let reference=identity(tx,first)?;
- for &id in &ids{ensure!(id==first||identity(tx,id)?==reference,Refusal::Invalid("Moves, headers or annotations differ. Review the copies separately.".into()));}
- keep=Some(first);prepare_trash(tx)?;
- }
- Action::Trash|Action::Restore=>prepare_trash(tx)?,
- Action::Export=>unreachable!(),
- }
- for id in ids{
- if matches!(action,Action::Restore){
- restore(tx,id)?;
- names.extend(game_names(tx,id)?);
- receipt.changed+=1;
- continue;
- }
- let game=game_names(tx,id)?.ok_or_else(||Refusal::NotFound("Game no longer available".into()))?;
- receipt.changed+=match &action{
- Action::Add{collection}=>tx.execute("INSERT OR IGNORE INTO collection_games(collection_id,game_id) VALUES(?,?)",params![collection,id])?,
- Action::Remove{collection}=>tx.execute("DELETE FROM collection_games WHERE collection_id=? AND game_id=?",params![collection,id])?,
- Action::Tag{tag}|Action::Untag{tag}=>tag_game(tx,id,tag.trim(),matches!(action,Action::Tag{..}))?,
- Action::Merge|Action::Trash=>{
- if let Some(first)=keep{
- if first==id{continue}
- tx.execute("INSERT OR IGNORE INTO collection_games(collection_id,game_id) SELECT collection_id,? FROM collection_games WHERE game_id=?",params![first,id])?;
- }
- archive_one(tx,id)?;
- names.push(game);
- receipt.removed.push(id);
- 1
- }
- Action::Export|Action::Restore=>unreachable!(),
- };
- }
- if !names.is_empty(){refresh_catalogs(tx,names)?;}
- Ok(receipt)
- })
+        self.write(|tx| apply_selection(tx, ids, action))
     }
+}
+
+fn apply_selection(tx: &Connection, ids: Vec<i64>, action: Action) -> Result<Receipt> {
+    let mut receipt = Receipt::default();
+    let mut names = Vec::new();
+    let mut keep = None;
+    match &action {
+        Action::Add { collection } | Action::Remove { collection } => {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM collections WHERE id=?)",
+                [collection],
+                |r| r.get(0),
+            )?;
+            ensure!(exists, Refusal::NotFound("Collection not found".into()));
+        }
+        Action::Tag { tag } | Action::Untag { tag } => validate_tag(tag.trim())?,
+        Action::Merge => {
+            ensure!(
+                ids.len() >= 2,
+                Refusal::Invalid("Select at least two copies".into())
+            );
+            let first = *ids.iter().min().unwrap();
+            let reference = identity(tx, first)?;
+            for &id in &ids {
+                ensure!(
+                    id == first || identity(tx, id)? == reference,
+                    Refusal::Invalid(
+                        "Moves, headers or annotations differ. Review the copies separately."
+                            .into()
+                    )
+                );
+            }
+            keep = Some(first);
+            prepare_trash(tx)?;
+        }
+        Action::Trash | Action::Restore => prepare_trash(tx)?,
+        Action::Export => unreachable!(),
+    }
+    for id in ids {
+        if matches!(action, Action::Restore) {
+            restore(tx, id)?;
+            names.extend(game_names(tx, id)?);
+            receipt.changed += 1;
+            continue;
+        }
+        let game = game_names(tx, id)?
+            .ok_or_else(|| Refusal::NotFound("Game no longer available".into()))?;
+        receipt.changed += match &action {
+            Action::Add { collection } => tx.execute(
+                "INSERT OR IGNORE INTO collection_games(collection_id,game_id) VALUES(?,?)",
+                params![collection, id],
+            )?,
+            Action::Remove { collection } => tx.execute(
+                "DELETE FROM collection_games WHERE collection_id=? AND game_id=?",
+                params![collection, id],
+            )?,
+            Action::Tag { tag } | Action::Untag { tag } => {
+                tag_game(tx, id, tag.trim(), matches!(action, Action::Tag { .. }))?
+            }
+            Action::Merge | Action::Trash => {
+                if let Some(first) = keep {
+                    if first == id {
+                        continue;
+                    }
+                    tx.execute(
+                        "INSERT OR IGNORE INTO collection_games(collection_id,game_id)
+                         SELECT collection_id,? FROM collection_games WHERE game_id=?",
+                        params![first, id],
+                    )?;
+                }
+                archive_one(tx, id)?;
+                names.push(game);
+                receipt.removed.push(id);
+                1
+            }
+            Action::Export | Action::Restore => unreachable!(),
+        };
+    }
+    if !names.is_empty() {
+        refresh_catalogs(tx, names)?;
+    }
+    Ok(receipt)
 }
