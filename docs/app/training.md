@@ -25,6 +25,8 @@ Gaps use the first unprepared move within eight moves per side. Prepared positio
 
 ## Lessons and packs
 
+[Download Board essentials](../assets/board-essentials.rbc.json) and select **Import pack** in Lessons & packs. This optional 15-exercise course covers opening development, king and pawn technique, rook endings, basic mates and two mental exercises. The first lesson accepts either central pawn. Solving it unlocks the second lesson in a subsequent session. The endgame examples illustrate specific moves. Use local Syzygy to check other continuations.
+
 From a Study with a saved line choose **Create lesson from this board**. In **Lessons & packs** you can also enter a FEN and line directly. Preview each step, set a hint and a Markdown explanation, and add alternate answers to a single-move board quiz. A prerequisite is unlocked by a successful review. Save a copy to retain the original. Editing a saved lesson does not change the snapshot in a running session.
 
 The JSON exchange format is version 1. Use one to 200 lessons per import, no more than 1 MB per file. Titles must be unique in the library. The importer checks legal moves, prerequisites and title conflicts in a single transaction. Exports include the SHA-256 of the canonical lesson payload and optional title, author, source and license. The digest detects accidental changes and does not establish authorship. Unsigned legacy JSON is accepted. Uninstalling removes unchanged imported lessons and retains edited copies. Removing a prerequisite still in use is refused.

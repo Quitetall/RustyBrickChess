@@ -104,5 +104,10 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  await move("g1f3");await ready(".daily-summary");
  await destination("train");await view("train");
  await tap("[data-open-view=practice]");await view("practice");await tap(".practice-endgames");await view("train");await ready(".daily-fen");
+ await tab(2);
+ const course=require("node:fs").readFileSync(require("node:path").resolve(process.cwd(),"../../docs/assets/board-essentials.rbc.json"),"utf8");
+ await evaluate(`(()=>{const input=document.querySelector(".pack-file");const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(course)}],"essentials.json",{type:"application/json"}));input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
+ await waitFor(()=>evaluate('document.querySelectorAll(".lesson-row").length===16'),"starter course rejected",6000);
+ await screenshot("course");
  console.log("RBC_DAILY_PASS");
 }).catch(e=>{console.error(e);process.exitCode=1});
