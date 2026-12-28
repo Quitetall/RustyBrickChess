@@ -6,7 +6,7 @@ const { join } = require("node:path");
 const { createHash } = require("node:crypto");
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ base, evaluate, click, clickText, destination, setField, view, open }) => {
+withBrowser(async ({ base, evaluate, click, clickSquare, clickText, destination, setField, view, open }) => {
   const directory = join(process.env.TMPDIR, "syzygy");
   mkdirSync(directory);
   for (const [type,file] of [["wdl","KQvK.rtbw"],["dtz","KQvK.rtbz"]]) {
@@ -91,11 +91,18 @@ withBrowser(async ({ base, evaluate, click, clickText, destination, setField, vi
   await waitFor(() => evaluate('window.lastEvaluation?.body?.error?.includes("standard chess")'), "unsupported variant did not report refusal");
   await destination("train");await view("train");await click(".daily-open");
   await waitFor(()=>evaluate('!!document.querySelector(".daily-start")'),"Daily training not available");
-  await click(".daily nav button:last-child");
+  await click(".daily nav button:nth-child(4)");
+  await click(".table-files summary");await click(".table-files button");
+  await waitFor(()=>evaluate('document.querySelector(".table-files").textContent.includes("KQvK.rtbw") && document.querySelector(".table-files").textContent.includes("KQvK.rtbz")'),"table inventory missing");
   await setField(".daily-fen",position);
   await click(".daily-query");
   await waitFor(()=>evaluate(`document.querySelector(".daily-card [role=status]")?.textContent.includes(${JSON.stringify(table.body.best_move)})`),"Trainer Syzygy reply missing");
   assert.ok(Number.isInteger(table.body.dtz));
+  await click(".daily-assess");
+  await clickSquare(".daily-board","g6");await clickSquare(".daily-board","h7");
+  await waitFor(()=>evaluate('document.querySelector(".daily-card [role=status]")?.textContent.includes("Win slipped away")'),"unprotected queen should lose the forced win",7000);
+  await click(".daily-reset");
+  assert.equal(await evaluate('document.querySelector(".daily-fen").value'),position);
   await setField(".daily-resistance","optimal","change");
   await click(".daily-reply");
   await waitFor(()=>evaluate('!!document.querySelector(".daily-trace")?.textContent.trim()'),"Optimal reply was not played");

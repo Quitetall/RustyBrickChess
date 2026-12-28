@@ -469,14 +469,14 @@ pub async fn training_plan(
 pub async fn training_insights(
     State(state): State<AppState>,
     on: OnOpenDatabase,
-    Query(q): Query<YouQuery>,
+    Query(q): Query<rbc_wire::plans::Filters>,
 ) -> Result<Json<rbc_wire::plans::Overview>, ApiError> {
     Ok(Json(
         state
             .with_db(move |db| {
                 let _guard = on.hold(db)?;
                 let names = your_names(db, q.player)?;
-                insights(db, &names)
+                insights(db, &names, q.repertoire, q.collection)
             })
             .await?,
     ))
@@ -493,12 +493,21 @@ fn clock_seconds(text: &str) -> Option<f64> {
         && (0.0..60.).contains(&seconds))
     .then_some(hours * 3600. + minutes * 60. + seconds)
 }
-fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overview> {
+fn insights(
+    db: &Db,
+    names: &[String],
+    repertoire: Option<i64>,
+    collection: Option<i64>,
+) -> anyhow::Result<rbc_wire::plans::Overview> {
     use rbc_wire::plans::{Gap, Overview};
     let mut prepared: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut opponent: BTreeMap<(bool, String), Vec<String>> = BTreeMap::new();
 
-    for rep in db.repertoires()? {
+    for rep in db
+        .repertoires()?
+        .into_iter()
+        .filter(|r| repertoire.is_none_or(|id| id == r.id))
+    {
         for (key, node) in db.repertoire_book(rep.id)?.nodes {
             if !key.contains('|')
                 && !rbc_wire::book::ours(&key, &rep.color)
@@ -532,7 +541,16 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
             games.insert(g.id, g);
         }
     }
-    let mut out = Overview::default();
+    let mut out = Overview {
+        collections: db.collections()?,
+        conflicts: prepared
+            .iter()
+            .filter(|(_, v)| v.len() > 1)
+            .map(|(fen, v)| (format!("{fen} 0 1"), v.clone()))
+            .take(50)
+            .collect(),
+        ..Default::default()
+    };
     let mut groups = BTreeMap::new();
     let mut gaps = BTreeMap::new();
     let mut accuracy = 0.;
@@ -720,6 +738,7 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
                 let gap = gaps
                     .entry((key.to_owned(), played.to_owned(), label.clone()))
                     .or_insert_with(|| Gap {
+                        reference: vec![],
                         game: g.id,
                         ply,
                         reason: if unexpected {
@@ -764,6 +783,9 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
     out.gaps
         .sort_by_key(|g| std::cmp::Reverse((g.losses, g.count)));
     out.gaps.truncate(30);
+    for gap in &mut out.gaps {
+        gap.reference = db.reference_moves(&gap.fen, collection)?;
+    }
     Ok(out)
 }
 
@@ -776,12 +798,15 @@ fn training_gaps_follow_the_prepared_position() {
     )
     .unwrap();
     let names = ["You".into()];
-    let report = insights(&db, &names).unwrap();
+    let report = insights(&db, &names, None, None).unwrap();
     assert_eq!(report.games, 1);
     assert_eq!(report.gaps[0].played, "e4");
     let rep = db.create_repertoire("Open", "white").unwrap();
     db.import_repertoire_pgn(rep.id, "1. e4 *").unwrap();
-    assert_eq!(insights(&db, &names).unwrap().gaps[0].played, "Nf3");
+    assert_eq!(
+        insights(&db, &names, None, None).unwrap().gaps[0].played,
+        "Nf3"
+    );
 }
 
 /// Generate a legal, nonterminal standard position locally. No WDL promise.

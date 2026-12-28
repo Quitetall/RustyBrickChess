@@ -36,6 +36,24 @@ pub(super) fn run(s: Daily) -> impl IntoView {
     }
 }
 
+pub(super) fn cache_key(s: Daily, session: &Session, index: usize) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let name = s
+        .ctx
+        .library
+        .db_list
+        .with_untracked(|rows| model::open_database(rows))?;
+    let key = serde_json::to_vec(&(
+        name,
+        s.player(),
+        session.id,
+        index,
+        &session.day,
+        session.cards.get(index)?,
+    ))
+    .ok()?;
+    Some(format!("rbc.training.card.{:x}", Sha256::digest(key)))
+}
 fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoView + use<> {
     let id = session.id;
     let total = session.cards.len();
@@ -43,18 +61,47 @@ fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoV
     let minutes = session.options.minutes;
     let auto = session.options.auto;
     let deferred = session.options.deferred;
+    let cache = StoredValue::new(cache_key(s, session, index));
+    let mut saved = session.checkpoint.clone();
+    if let Some(local) = cache.with_value(|k| {
+        k.as_ref()
+            .and_then(|k| crate::store::get_json::<Checkpoint>(k))
+    }) && local.seq == saved.seq
+        && local.answers.starts_with(&saved.answers)
+        && (!saved.helped || local.helped)
+        && (saved.finished.is_none() || saved.finished == local.finished)
+        && card.route(&local.answers).is_some_and(|route| {
+            local.finished.is_some() || local.answers.len() < route.len().div_ceil(2)
+        })
+        && local.seconds >= saved.seconds
+        && local.seconds <= 86400
+    {
+        saved = local;
+    }
+    let prior = saved.seconds;
+    let sequence = saved.seq;
     let started = js_sys::Date::now();
-    let seconds = move || ((js_sys::Date::now() - started) / 1000.).round() as u32;
-    let clock = RwSignal::new(elapsed);
+    let seconds = move || {
+        prior
+            .saturating_add(((js_sys::Date::now() - started) / 1000.).round() as u32)
+            .min(86400)
+    };
+    let clock = RwSignal::new(elapsed + prior);
     if let Ok(timer) = set_interval_with_handle(
         move || clock.set(elapsed + seconds()),
         std::time::Duration::from_secs(1),
     ) {
         on_cleanup(move || timer.clear());
     }
+    let line = card
+        .route(&saved.answers)
+        .unwrap_or(&card.lesson.line)
+        .to_vec();
+    let branching = !card.lesson.branches.is_empty();
+    let routes = StoredValue::new(card.clone());
     let lesson = card.lesson;
     let mode = lesson.mode;
-    let line = lesson.line.clone();
+
     let first = lesson.fen.clone();
     let moves = review::play_line(&first, &line, "standard").unwrap_or_default();
     let solution = moves
@@ -114,19 +161,59 @@ fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoV
     };
     let hint = lesson.hint.clone();
     let explanation = lesson.explanation;
-    let load = RwSignal::new(first.clone());
-    let hidden = RwSignal::new(false);
-    let helped = RwSignal::new(false);
+    let completed = saved.finished.is_some();
+    let resume = if completed {
+        moves.last()
+    } else {
+        (saved.answers.len() * 2)
+            .checked_sub(1)
+            .and_then(|i| moves.get(i))
+    };
+    let load = RwSignal::new(resume.map_or_else(|| first.clone(), |p| p.1.clone()));
+    let hidden = RwSignal::new(saved.hidden);
+    let helped = RwSignal::new(saved.helped);
     let message = RwSignal::new("");
-    let answers = RwSignal::new(Vec::<String>::new());
-    let finished = RwSignal::new(None::<Grade>);
-    let draft = RwSignal::new(String::new());
+    let answers = RwSignal::new(saved.answers);
+    let finished = RwSignal::new(saved.finished);
+    let draft = RwSignal::new(saved.draft);
+    let snapshot = move || Checkpoint {
+        seq: sequence,
+        seconds: seconds(),
+        draft: draft.get(),
+        answers: answers.get(),
+        helped: helped.get(),
+        finished: finished.get(),
+        hidden: hidden.get(),
+    };
+    Effect::new(move |_| {
+        let t = clock.get();
+        let value = snapshot();
+        if t % 5 == 0
+            || !value.answers.is_empty()
+            || value.helped
+            || value.finished.is_some()
+            || !value.draft.is_empty()
+            || value.hidden
+        {
+            cache.with_value(|key| {
+                if let Some(key) = key {
+                    crate::store::set_json(key, &value)
+                }
+            });
+        }
+    });
+    let pause = move |_| {
+        let mut state = untrack(snapshot);
+        state.seq += 1;
+        s.send(Action::Checkpoint { id, index, state }, Page::Plan);
+    };
     let result = RwSignal::new(String::new());
-    let reveal = RwSignal::new(false);
+    let reveal = RwSignal::new(completed);
     let refresh = move || load.update(|_| {});
     let expected = StoredValue::new(line);
     let path = StoredValue::new(moves);
-    let alternatives = StoredValue::new(card.alternatives);
+    let solution = RwSignal::new(solution);
+    let initial = StoredValue::new(first);
     let candidates = RwSignal::new(Vec::<String>::new());
     let hint_square = RwSignal::new(String::new());
     let verify = move |uci: String| {
@@ -135,10 +222,26 @@ fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoV
             return;
         }
         let ply = answers.with_untracked(Vec::len) * 2;
-        if expected.with_value(|m| m.get(ply) == Some(&uci))
-            || alternatives.with_value(|a| a.contains(&uci))
-        {
-            answers.update(|a| a.push(uci));
+        let mut next = answers.get_untracked();
+        next.push(uci);
+        if let Some(route) = routes.with_value(|c| c.route(&next).map(<[String]>::to_vec)) {
+            if branching && expected.with_value(|m| *m != route) {
+                let Some(steps) = review::play_line(&initial.get_value(), &route, "standard")
+                else {
+                    refresh();
+                    return;
+                };
+                solution.set(
+                    steps
+                        .iter()
+                        .map(|(m, _)| m.san.clone())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                );
+                expected.set_value(route);
+                path.set_value(steps);
+            }
+            answers.set(next);
             if ply + 2 >= expected.with_value(Vec::len) {
                 finished.set(Some(if helped.get_untracked() {
                     Grade::Assisted
@@ -229,6 +332,7 @@ fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoV
     let submit = move |grade| {
         s.send(
             Action::Grade {
+                seq: sequence,
                 seconds: seconds(),
                 id,
                 index,
@@ -280,6 +384,7 @@ fn exercise(s: Daily, session: &Session, index: usize, card: Card) -> impl IntoV
     </div>}.into_any()
     }}
     <span>{move||hint_square.get()}</span>
+    <button class="daily-pause" disabled=move||s.busy.get() on:click=pause>{s.tr("plus.pause")}</button>
     <button class="daily-skip" disabled=move||s.busy.get() on:click=move |_|submit(Grade::Skipped)>{s.tr("plan.skip")}</button>
     <button on:click=move |_|s.analyze(load.get_untracked(),s.label(mode).into())>{s.tr("nav.analysis")}</button>
     };
@@ -313,6 +418,9 @@ pub(super) fn probe(s: Daily) -> impl IntoView {
         ("KBPvK", "k7/P7/2K5/8/8/8/8/2B5 w - - 0 1"),
     ];
     let result = RwSignal::new(String::new());
+    let files = RwSignal::new(String::new());
+    let grade_moves = RwSignal::new(false);
+    let origin = RwSignal::new(position.get_untracked());
     let resistance = RwSignal::new(false);
     let trace = RwSignal::new(Vec::<String>::new());
     let reply = move |_| {
@@ -337,6 +445,9 @@ pub(super) fn probe(s: Daily) -> impl IntoView {
                     if let Some((mv, next)) = review::play_line(&current, &[uci], "standard")
                         .and_then(|mut line| line.pop())
                     {
+                        if trace.with_untracked(Vec::is_empty) {
+                            origin.set(current.clone());
+                        }
                         trace.update(|v| v.push(mv.san));
                         position.set(next.clone());
                         fen.set(next);
@@ -347,6 +458,39 @@ pub(super) fn probe(s: Daily) -> impl IntoView {
                 }
                 Ok(None) => result.set(s.tr("plan.no_move").into()),
                 Err(e) => result.set(e),
+            }
+        });
+    };
+    let assess = move |old: String, new: String| {
+        let ticket = s.latest.ticket();
+        result.set(s.tr("train.loading").into());
+        s.tasks.spawn(async move {
+            let text = async {
+                let before = api::tablebase(&old, "standard").await?;
+                let after = api::tablebase(&new, "standard").await?;
+                let key = match (before.current_wdl.as_deref(), after.current_wdl.as_deref()) {
+                    (Some("win"), Some("loss")) => "plus.kept",
+                    (Some("win"), Some("win" | "draw" | "blessed-loss" | "cursed-win")) => {
+                        "plus.dropped"
+                    }
+                    (Some("draw" | "blessed-loss" | "cursed-win"), Some("win")) => "plus.lost",
+                    (
+                        Some("draw" | "blessed-loss" | "cursed-win"),
+                        Some("loss" | "draw" | "blessed-loss" | "cursed-win"),
+                    ) => "plus.held",
+                    _ => "plus.unknown",
+                };
+                Ok::<String, String>(format!(
+                    "{} · {} → {} ({})",
+                    s.tr(key),
+                    before.current_wdl.as_deref().unwrap_or("—"),
+                    after.current_wdl.as_deref().unwrap_or("—"),
+                    s.tr("plus.opponent")
+                ))
+            }
+            .await;
+            if ticket.current() {
+                result.try_set(text.unwrap_or_else(|e| e));
             }
         });
     };
@@ -366,9 +510,18 @@ pub(super) fn probe(s: Daily) -> impl IntoView {
        <div class="daily-board"><Board pgn=Signal::derive(String::new) board_only=true
        load_fen=Signal::derive(move||Some((position.get(),"standard".into())))
        on_move=Callback::new(move |(_,san,f):(String,String,String)|{
-        s.latest.cancel();trace.update(|v|v.push(san));fen.set(f.clone());position.set(f);
-        result.set(String::new());})/></div>
+        let old=position.get_untracked();
+        if trace.with_untracked(Vec::is_empty){origin.set(old.clone());}
+        if grade_moves.get_untracked(){assess(old,f.clone());}else{result.set(String::new());s.latest.cancel();}
+        trace.update(|v|v.push(san));fen.set(f.clone());position.set(f);})/></div>
        <div class="daily-card"><h2>{s.tr("plan.probe")}</h2><p>{s.tr("plan.tb_help")}</p>
+       <details class="table-files"><summary>{s.tr("plus.files")}</summary>
+       <button on:click=move |_|s.tasks.spawn(async move{
+         let text=match api::table_files().await{Ok(v) if v.is_empty()=>s.tr("plus.empty").to_owned(),Ok(v)=>v.join(" · "),Err(e)=>e};
+         files.try_set(text);
+       })>{s.tr("plus.scan")}</button>
+       <button on:click=move |_|crate::views::settings::open_section(s.ctx,".settings-card.engine")>{s.tr("nav.settings")}</button>
+       <p>{move||files.get()}</p></details>
        <label>{s.tr("plan.material")}<select class="endgame-material" on:change=move |ev|{
         let key=event_target_value(&ev);
         if let Some((_,start))=examples.iter().find(|(label,_)|*label==key){fen.set((*start).to_string());position.set((*start).to_string());material.set(key);trace.set(Vec::new());s.latest.cancel();result.set(String::new());}
@@ -389,6 +542,10 @@ pub(super) fn probe(s: Daily) -> impl IntoView {
        <small>{s.tr("plan.wdl")}</small>
        <label>{s.tr("plan.resistance")}<select class="daily-resistance" on:change=move|e|resistance.set(event_target_value(&e)=="optimal")>
        <option value="practical">{s.tr("plan.engine8")}</option><option value="optimal">{s.tr("plan.optimal")}</option></select></label>
+       <label><input type="checkbox" class="daily-assess" on:change=move|ev|grade_moves.set(event_target_checked(&ev))/>{s.tr("plus.assess")}</label>
+       <button class="daily-reset" disabled=move||trace.with(Vec::is_empty) on:click=move |_|{
+         s.latest.cancel();position.set(origin.get_untracked());fen.set(origin.get_untracked());trace.set(Vec::new());result.set(String::new());
+       }>{s.tr("plus.restart")}</button>
        <button class="daily-reply" on:click=reply>{s.tr("plan.reply")}</button>
        <p class="daily-trace">{move||trace.with(|moves|moves.join(" "))}</p>
        <button on:click=move |_|{s.mode.set(Mode::Endgame);s.go(Page::Plan)}>{s.tr("plan.endgame")}</button>

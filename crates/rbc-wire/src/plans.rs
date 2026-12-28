@@ -13,6 +13,10 @@ pub struct Lesson {
     pub prerequisite: String,
     #[serde(default)]
     pub explanation: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<Vec<String>>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub course: String,
     pub mode: Mode,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -57,6 +61,19 @@ pub struct Card {
     pub source: Source,
     pub alternatives: Vec<String>,
 }
+impl Card {
+    /// Match a prefix of the learner's moves. Replies are fixed by the author.
+    pub fn route(&self, answers: &[String]) -> Option<&[String]> {
+        std::iter::once(&self.lesson.line)
+            .chain(&self.lesson.branches)
+            .find(|line| line.iter().step_by(2).take(answers.len()).eq(answers))
+            .map(Vec::as_slice)
+            .or_else(|| {
+                (answers.len() == 1 && self.alternatives.contains(&answers[0]))
+                    .then_some(self.lesson.line.as_slice())
+            })
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Options {
     pub minutes: u32,
@@ -83,6 +100,8 @@ impl Default for Options {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Session {
     #[serde(default)]
+    pub checkpoint: Checkpoint,
+    #[serde(default)]
     pub options: Options,
     #[serde(default)]
     pub seconds: Vec<u32>,
@@ -102,6 +121,7 @@ pub enum Grade {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Stat {
+    pub seconds: Option<i64>,
     pub mode: String,
     pub attempts: i64,
     pub correct: i64,
@@ -110,6 +130,7 @@ pub struct Stat {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Gap {
+    pub reference: Vec<(String, i64)>,
     pub opening: String,
     pub fen: String,
     pub played: String,
@@ -122,6 +143,7 @@ pub struct Gap {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Overview {
+    pub revisions: Vec<(String, Lesson)>,
     pub session: Option<Session>,
     pub today: i64,
     pub goal: usize,
@@ -132,6 +154,9 @@ pub struct Overview {
     pub gaps: Vec<Gap>,
     pub openings: Vec<crate::YourOpening>,
     pub games: usize,
+    pub collections: Vec<crate::Collection>,
+    pub conflicts: Vec<(String, Vec<String>)>,
+    pub retention: Vec<(String, i64, i64)>,
     pub segments: Vec<SegmentStat>,
     pub motifs: Vec<(String, i64, i64)>,
     pub coverage: usize,
@@ -156,6 +181,11 @@ pub struct Request {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
+    Checkpoint {
+        id: i64,
+        index: usize,
+        state: Checkpoint,
+    },
     Read,
     Prepare {
         fen: String,
@@ -171,6 +201,8 @@ pub enum Action {
         index: usize,
     },
     Grade {
+        #[serde(default)]
+        seq: u64,
         #[serde(default)]
         seconds: u32,
         id: i64,
@@ -188,7 +220,7 @@ pub enum Action {
     },
     Save {
         lesson: Lesson,
-        previous: Option<Lesson>,
+        previous: Option<Box<Lesson>>,
     },
     Remove {
         lesson: Lesson,
@@ -206,4 +238,21 @@ pub struct Installed {
     pub count: usize,
     pub bytes: usize,
     pub version: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Checkpoint {
+    pub seq: u64,
+    pub answers: Vec<String>,
+    pub draft: String,
+    pub helped: bool,
+    pub seconds: u32,
+    pub finished: Option<Grade>,
+    pub hidden: bool,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Filters {
+    pub player: Option<String>,
+    pub repertoire: Option<i64>,
+    pub collection: Option<i64>,
 }

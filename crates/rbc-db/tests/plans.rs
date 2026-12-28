@@ -13,7 +13,8 @@ fn start(mode: Mode) -> Action {
 fn grade(s: &Session, grade: Grade) -> Action {
     let index = s.results.len();
     Action::Grade {
-        seconds: 7,
+        seq: s.checkpoint.seq,
+        seconds: s.checkpoint.seconds + 7,
         id: s.id,
         index,
         grade,
@@ -66,6 +67,8 @@ fn local_drills_and_atomic_pack() {
     let db = Db::open_memory().unwrap();
     let item = Lesson {
         alternatives: vec![],
+        course: String::new(),
+        branches: vec![],
         prerequisite: String::new(),
         mode: Mode::Lesson,
         title: "Opening".into(),
@@ -94,7 +97,7 @@ fn local_drills_and_atomic_pack() {
     edited.hint = "Hint".into();
     run(Action::Save {
         lesson: edited.clone(),
-        previous: Some(saved.clone()),
+        previous: Some(Box::new(saved.clone())),
     })
     .unwrap();
     assert!(run(Action::Remove { lesson: saved }).is_err());
@@ -211,6 +214,8 @@ fn timed_selection_prerequisites_and_gap_preparation() {
         fen: START_FEN.into(),
         line: vec!["e4".into()],
         alternatives: vec!["d4".into()],
+        course: String::new(),
+        branches: vec![],
         prerequisite: String::new(),
         hint: String::new(),
         explanation: String::new(),
@@ -245,6 +250,7 @@ fn timed_selection_prerequisites_and_gap_preparation() {
     let s = begin(None, 0);
     assert_eq!(s.cards.len(), 1);
     let o = run(Action::Grade {
+        seq: 0,
         id: s.id,
         index: 0,
         seconds: 24,
@@ -266,6 +272,8 @@ fn removing_an_installed_pack_preserves_edited_lessons() {
         fen: START_FEN.into(),
         line: vec!["e4".into()],
         alternatives: vec![],
+        course: String::new(),
+        branches: vec![],
         prerequisite: String::new(),
         hint: String::new(),
         explanation: String::new(),
@@ -292,11 +300,120 @@ fn removing_an_installed_pack_preserves_edited_lessons() {
     edited.hint = "a personal note".into();
     run(Action::Save {
         lesson: edited.clone(),
-        previous: Some(old),
+        previous: Some(Box::new(old)),
     })
     .unwrap();
     let after = run(Action::Uninstall { receipt: pack.id }).unwrap();
     assert_eq!(after.lessons, [edited]);
     assert!(after.installed.is_empty());
     assert!(run(Action::Uninstall { receipt: pack.id }).is_err());
+}
+
+#[test]
+fn interrupted_card_is_versioned_and_cannot_lose_assistance() {
+    let db = Db::open_memory().unwrap();
+    let run = |a| db.plan(&[], "You", a);
+    let mut s = run(start(Mode::Vision)).unwrap().session.unwrap();
+    let state = Checkpoint {
+        seq: 1,
+        seconds: 17,
+        helped: true,
+        draft: "N".into(),
+        ..Default::default()
+    };
+    let save = Action::Checkpoint {
+        id: s.id,
+        index: 0,
+        state: state.clone(),
+    };
+    let stale_grade = grade(&s, Grade::Assisted);
+    run(save.clone()).unwrap();
+    assert!(run(stale_grade).is_err());
+    assert!(run(save.clone()).is_err());
+    s = run(Action::Read).unwrap().session.unwrap();
+    assert_eq!(s.checkpoint, state);
+    assert!(run(grade(&s, Grade::Correct)).is_err());
+    let next = run(grade(&s, Grade::Assisted)).unwrap().session.unwrap();
+    assert_eq!(next.checkpoint, Checkpoint::default());
+    assert!(run(save).is_err());
+}
+#[test]
+fn reference_moves_are_collection_scoped() {
+    let db = Db::open_memory().unwrap();
+    let ids = db
+        .import_pgn(
+            "[White \"A\"]\n[Black \"B\"]\n\n1. e4 *\n\n[White \"B\"]\n[Black \"C\"]\n\n1. d4 *",
+            None,
+        )
+        .unwrap();
+    let group = db.create_collection("Reference", None).unwrap();
+    db.add_to_collection(group.id, ids[0]).unwrap();
+    assert_eq!(
+        db.reference_moves(START_FEN, Some(group.id)).unwrap(),
+        vec![("e4".to_string(), 1)]
+    );
+    assert_eq!(db.reference_moves(START_FEN, None).unwrap().len(), 2);
+}
+
+#[test]
+fn branch_replies_and_revision_recovery() {
+    let db = Db::open_memory().unwrap();
+    let run = |a| db.plan(&[], "You", a);
+    let mut item:Lesson=serde_json::from_value(serde_json::json!({
+        "mode":"lesson","title":"Open","fen":START_FEN,"line":["e4","e5","Nf3"],"branches":[["e4","c5","Nf3"]]
+    })).unwrap();
+    assert!(
+        run(Action::Save {
+            lesson: item.clone(),
+            previous: None
+        })
+        .is_err()
+    );
+    item.branches = vec![vec!["d4".into(), "d5".into(), "c4".into()]];
+    let old = run(Action::Save {
+        lesson: item.clone(),
+        previous: None,
+    })
+    .unwrap()
+    .lessons
+    .remove(0);
+    item.course = "1".into();
+    let updated = run(Action::Save {
+        lesson: item,
+        previous: Some(Box::new(old.clone())),
+    })
+    .unwrap();
+    assert_eq!(updated.revisions[0].1, old);
+    let s = run(start(Mode::Lesson)).unwrap().session.unwrap();
+    let grade = |second: &str| Action::Grade {
+        seq: 0,
+        id: s.id,
+        index: 0,
+        seconds: 12,
+        grade: Grade::Correct,
+        answers: vec!["d2d4".into(), second.into()],
+    };
+    assert!(run(grade("g1f3")).is_err());
+    let done = run(grade("c2c4")).unwrap();
+    assert_eq!(done.stats[0].seconds, Some(12));
+}
+
+#[test]
+fn bundled_courses_are_legal_and_can_coexist() {
+    let db = Db::open_memory().unwrap();
+    for raw in [
+        include_str!("../../../docs/assets/board-essentials.rbc.json"),
+        include_str!("../../../docs/assets/endgame-workshop.rbc.json"),
+    ] {
+        db.plan(
+            &[],
+            "You",
+            Action::Import {
+                pack: serde_json::from_str(raw).unwrap(),
+                metadata: Default::default(),
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(db.plan(&[], "You", Action::Read).unwrap().lessons.len(), 21);
 }

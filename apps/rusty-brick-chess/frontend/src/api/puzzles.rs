@@ -71,15 +71,29 @@ pub async fn daily(
     .await
     .map_err(|e| e.to_string())
 }
-pub async fn insights(player: Option<String>) -> Result<rbc_wire::plans::Overview, String> {
-    get_with("/api/training/insights", &rbc_wire::YouQuery { player })
-        .on_game()
-        .await?
-        .json()
-        .await
-        .map_err(|e| e.to_string())
+pub async fn insights(
+    player: Option<String>,
+    repertoire: Option<i64>,
+    collection: Option<i64>,
+) -> Result<rbc_wire::plans::Overview, String> {
+    get_with(
+        "/api/training/insights",
+        &rbc_wire::plans::Filters {
+            player,
+            repertoire,
+            collection,
+        },
+    )
+    .on_game()
+    .await?
+    .json()
+    .await
+    .map_err(|e| e.to_string())
 }
 
+pub async fn table_files() -> Result<Vec<String>, String> {
+    get("/api/tablebase/files").json().await
+}
 pub async fn endgame(material: &str) -> Result<String, String> {
     get(&format!("/api/training/endgame/{material}"))
         .json()

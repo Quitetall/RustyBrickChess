@@ -7,7 +7,7 @@ use crate::explorer::build_opening_index;
 
 /// Current schema version. Bump this and add a `migrate_vN` step for changes
 /// that `CREATE ... IF NOT EXISTS` cannot express.
-pub const SCHEMA_VERSION: i64 = 20;
+pub const SCHEMA_VERSION: i64 = 21;
 
 /// One schema step: brings the database from the version before it to its own.
 type MigrationStep = fn(&Connection) -> Result<()>;
@@ -36,7 +36,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
     // fails leaves the database at the last finished step, and the next start
     // runs only what is left. (Recording the version once at the end re-ran
     // every step after a failure: v4 then cleared saved sessions again.)
-    let steps: [(i64, MigrationStep); 20] = [
+    let steps: [(i64, MigrationStep); 21] = [
         (1, migrate_v1),
         (2, migrate_v2),
         (3, migrate_v3),
@@ -57,6 +57,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
         (18, crate::repetition::migrate_v18),
         (19, crate::plans::migrate_v19),
         (20, crate::plans::migrate_v20),
+        (21, crate::plans::migrate_v21),
     ];
     debug_assert_eq!(steps.last().map(|(v, _)| *v), Some(SCHEMA_VERSION));
     for (target, step) in steps {
@@ -82,7 +83,12 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
 /// `ALTER TABLE ... ADD COLUMN` has no IF NOT EXISTS: add the column unless the
 /// table has it. Any other failure is an error, so the step is not recorded as
 /// done with a column missing.
-fn add_column(conn: &Connection, table: &str, column: &str, declaration: &str) -> Result<()> {
+pub(crate) fn add_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    declaration: &str,
+) -> Result<()> {
     let present: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
         params![table, column],

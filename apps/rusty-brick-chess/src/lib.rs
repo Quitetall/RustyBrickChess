@@ -496,6 +496,7 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/events", get(api::events))
         .route("/api/positions", get(api::positions))
         .route("/api/openings", get(api::openings))
+        .route("/api/tablebase/files", get(api::table_files))
         .route("/api/tablebase", get(api::tablebase))
         .route("/api/puzzles/next", get(api::next_puzzle))
         .route("/api/puzzles/themes", get(api::puzzle_themes))

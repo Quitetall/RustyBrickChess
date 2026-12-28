@@ -106,3 +106,5 @@ checkout — the installer warns about that rather than shipping it.
 ## Daily training in schemas 19 and 20
 
 Schema 19 adds daily_sessions, training_log and local_lessons. Session cursors and trainer writes share a transaction. Schema 20 records lesson_packs installation receipts for removal. Both migrations are additive. Back up the library before trying a development build. [Training](training.md) describes the saved state and portable pack format.
+
+Schema 21 adds elapsed seconds to training_log and creates training_retention and lesson_history. Existing attempts have unknown elapsed time. Existing session JSON defaults to an empty checkpoint. Older lessons without course or branches retain their canonical pack encoding.

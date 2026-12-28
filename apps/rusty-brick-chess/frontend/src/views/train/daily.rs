@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use rbc_wire::plans::Action;
 use rbc_wire::plans::*;
 mod editor;
+mod lab;
 mod report;
 mod session;
 
@@ -27,6 +28,7 @@ enum Page {
     Report,
     Editor,
     Probe,
+    Lab,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Daily {
@@ -36,6 +38,8 @@ pub(super) struct Daily {
     pub(super) open: RwSignal<bool>,
     data: RwSignal<Option<Overview>>,
     report: RwSignal<Option<Overview>>,
+    repertoire: RwSignal<Option<i64>>,
+    collection: RwSignal<Option<i64>>,
     goal: RwSignal<usize>,
     options: RwSignal<Options>,
     mode: RwSignal<Mode>,
@@ -57,6 +61,8 @@ impl Daily {
             open: RwSignal::new(false),
             data: RwSignal::new(None),
             report: RwSignal::new(None),
+            repertoire: RwSignal::new(None),
+            collection: RwSignal::new(None),
             goal: RwSignal::new(10),
             options: RwSignal::new(Options::default()),
             mode: RwSignal::new(Mode::Mixed),
@@ -74,6 +80,8 @@ impl Daily {
             s.busy.set(false);
             s.data.set(None);
             s.report.set(None);
+            s.repertoire.set(None);
+            s.collection.set(None);
             s.receipt.set(String::new());
             s.metadata.set(Default::default());
             s.confirm.set(false);
@@ -120,8 +128,24 @@ impl Daily {
         self.error.set(String::new());
         self.tasks.spawn(async move {
             let initial = matches!(action, Action::Read);
+            let discard = match &action {
+                Action::Grade { id, index, .. } | Action::Checkpoint { id, index, .. } => {
+                    Some((*id, *index))
+                }
+                Action::Start {
+                    previous: Some(id),
+                    index,
+                    ..
+                } => Some((*id, *index)),
+                _ => None,
+            };
             let answer = if page == Page::Report {
-                api::insights(player.clone()).await
+                api::insights(
+                    player.clone(),
+                    self.repertoire.get_untracked(),
+                    self.collection.get_untracked(),
+                )
+                .await
             } else {
                 api::daily(player.clone(), action).await
             };
@@ -134,6 +158,18 @@ impl Daily {
             self.busy.set(false);
             match answer {
                 Ok(data) => {
+                    if let Some((id, index)) = discard
+                        && let Some(key) = self.data.with_untracked(|o| {
+                            let session = o
+                                .as_ref()?
+                                .session
+                                .as_ref()
+                                .filter(|session| session.id == id)?;
+                            session::cache_key(self, session, index)
+                        })
+                    {
+                        crate::store::remove(&key);
+                    }
                     if page == Page::Report {
                         self.report.set(Some(data))
                     } else {
@@ -208,6 +244,7 @@ impl Daily {
             (Page::Report, "plan.report"),
             (Page::Editor, "plan.lessons"),
             (Page::Probe, "plan.probe"),
+            (Page::Lab, "plus.lab"),
         ];
         view! {<section class="daily" aria-busy=move||self.busy.get().to_string()>
         <header><button class="daily-back" disabled=move||self.busy.get() on:click=move |_|{if self.page.get_untracked()==Page::Run{self.go(Page::Plan)}else{self.open.set(false);}}>{crate::views::icons::icon("prev")}{move||self.tr("nav.train")}</button>
@@ -215,7 +252,7 @@ impl Daily {
         {move||self.busy.get().then(||view!{<span role="status">{self.tr("train.loading")}</span>})}
         {move||(!self.error.get().is_empty()).then(||view!{<div class="daily-error" role="alert">{self.error.get()} <button on:click=move |_|self.send(Action::Read,Page::Plan)>{self.tr("puzzles.retry")}</button></div>})}
         {move||match self.page.get(){
-        Page::Plan=>self.plan().into_any(),Page::Run=>session::run(self).into_any(),Page::Report=>report::show(self).into_any(),Page::Editor=>editor::lessons(self).into_any(),Page::Probe=>session::probe(self).into_any()
+        Page::Plan=>self.plan().into_any(),Page::Run=>session::run(self).into_any(),Page::Report=>report::show(self).into_any(),Page::Editor=>editor::lessons(self).into_any(),Page::Lab=>lab::lab(self).into_any(),Page::Probe=>session::probe(self).into_any()
         }}
         </section>}
     }
@@ -248,6 +285,10 @@ impl Daily {
  <progress max=goal value=today aria-label=self.tr("plan.today")></progress>
  <div class="daily-week">{d.daily.iter().take(7).map(|(date,n,correct)| view!{<small>{date.clone()}" · "{*correct}"/"{*n}</small>}).collect_view()}</div>
  <p>{self.tr(if today>=goal as i64{"plan.goal_done"}else{"plan.rotate"})}</p>
+ {d.stats.iter().filter(|a|a.attempts>=3).min_by_key(|a|a.correct*10000/a.attempts).and_then(|stat|{
+ let mode=serde_json::from_value::<Mode>(stat.mode.clone().into()).ok()?;
+ Some(view!{<button class="daily-recommend" on:click=move |_|self.mode.set(mode)>{self.tr("plus.suggest")}" · "{self.label(mode)}" · "{stat.correct}" / "{stat.attempts}</button>})
+ })}
  {active.map(|(at,n,day)|view!{<button class="primary daily-resume" on:click=move |_|self.go(Page::Run)>{self.tr("plan.resume")}" · "{at}"/"{n}" · "{day}</button>})}
  {done.map(|n|view!{<p>{self.tr("plan.done")}" · "{n}" "{self.tr("plan.clean")}</p>})}
  </section>

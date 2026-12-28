@@ -12,6 +12,12 @@ use shakmaty::{
 };
 use std::collections::{HashSet, VecDeque};
 
+pub(crate) fn migrate_v21(c: &Connection) -> Result<()> {
+    crate::migrate::add_column(c, "training_log", "seconds", "INTEGER")?;
+    c.execute_batch("CREATE TABLE IF NOT EXISTS lesson_history(id INTEGER PRIMARY KEY,title TEXT NOT NULL COLLATE NOCASE,payload TEXT NOT NULL);")?;
+    c.execute_batch("CREATE TABLE IF NOT EXISTS training_retention(owner TEXT COLLATE NOCASE NOT NULL,mode TEXT NOT NULL,item TEXT NOT NULL,attempts INTEGER NOT NULL,retained INTEGER NOT NULL,PRIMARY KEY(owner,mode,item)) WITHOUT ROWID;")?;
+    Ok(())
+}
 pub(crate) fn migrate_v19(c: &Connection) -> Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS daily_sessions(id INTEGER PRIMARY KEY,owner TEXT COLLATE NOCASE UNIQUE NOT NULL,payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS training_log(session INTEGER NOT NULL,step INTEGER NOT NULL,owner TEXT COLLATE NOCASE NOT NULL,day TEXT NOT NULL,mode TEXT NOT NULL,grade TEXT NOT NULL,PRIMARY KEY(session,step));
@@ -76,8 +82,35 @@ fn plan_validate(mut l: Lesson) -> Result<Lesson> {
     for token in &mut l.alternatives {
         *token = plan_advance(&mut pos.clone(), token)?;
     }
+    l.course = l.course.trim().to_owned();
+    ensure!(
+        l.course.len() <= 120
+            && l.branches.len() <= 12
+            && (l.branches.is_empty() || l.mode == Mode::Lesson),
+        invalid("Use up to 12 branches in guided lessons.")
+    );
+    for route in &mut l.branches {
+        ensure!(
+            (1..=128).contains(&route.len()),
+            invalid("Check branch length.")
+        );
+        let mut start = pos.clone();
+        for token in route {
+            *token = plan_advance(&mut start, token)?;
+        }
+    }
     for token in &mut l.line {
         *token = plan_advance(&mut pos, token)?;
+    }
+    // An opponent reply must be unambiguous until the student diverges.
+    for (i, a) in l.branches.iter().enumerate() {
+        for b in std::iter::once(&l.line).chain(&l.branches[..i]) {
+            let common = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+            ensure!(
+                common < a.len().min(b.len()) && common.is_multiple_of(2),
+                invalid("Branches must diverge on a learner move.")
+            );
+        }
     }
     Ok(l)
 }
@@ -88,6 +121,8 @@ fn lesson(mode: Mode, title: &str, fen: &str, line: &str) -> Lesson {
         fen: fen.into(),
         line: line.split_whitespace().map(String::from).collect(),
         alternatives: vec![],
+        course: String::new(),
+        branches: vec![],
         prerequisite: String::new(),
         hint: String::new(),
         explanation: String::new(),
@@ -205,7 +240,7 @@ fn deck(
     let mut scheduled = VecDeque::new();
     if want(Mode::Mistake) && !names.is_empty() {
         let sql = format!(
-            "SELECT x.game_id,x.ply,x.fen,x.best,x.played,x.position,CASE WHEN x.white THEN g.white ELSE g.black END {} AND x.variant='standard' AND (coalesce(p.solved,0)=0 OR r.due_at<=datetime('now')) ORDER BY r.due_at IS NULL,r.due_at,x.game_id DESC,x.ply LIMIT {}",
+            "SELECT x.game_id,x.ply,x.fen,x.best,x.played,x.position,CASE WHEN x.white THEN g.white ELSE g.black END {} AND x.variant='standard' AND (coalesce(p.solved,0)=0 OR r.due_at<=datetime('now')) ORDER BY r.due_at IS NULL,r.due_at,coalesce(r.lapses,0) DESC,coalesce(p.attempts,0) DESC,x.game_id DESC,x.ply LIMIT {}",
             crate::exercises::eligible_sources(names),
             limit * 10
         );
@@ -246,7 +281,7 @@ fn deck(
         groups.push(list);
     }
     if want(Mode::Recall) {
-        let mut stmt=c.prepare("SELECT c.id,r.name,c.fen,c.uci,r.id FROM repertoire_cards c JOIN repertoires r ON r.id=c.repertoire_id WHERE c.due_at<=datetime('now') AND instr(c.fen,'|')=0 ORDER BY c.due_at,c.id LIMIT ?")?;
+        let mut stmt=c.prepare("SELECT c.id,r.name,c.fen,c.uci,r.id FROM repertoire_cards c JOIN repertoires r ON r.id=c.repertoire_id WHERE c.due_at<=datetime('now') AND instr(c.fen,'|')=0 ORDER BY c.due_at,c.lapses DESC,c.id LIMIT ?")?;
         let mut rows = stmt.query([limit])?;
         let mut list = VecDeque::new();
         while let Some(r) = rows.next()? {
@@ -419,10 +454,9 @@ fn plan_apply(
     let l = &card.lesson;
     let correct = grade == Grade::Correct;
     if correct || grade == Grade::Assisted {
-        let expected = l.line.iter().step_by(2);
         ensure!(
-            expected.eq(answers.iter())
-                || (answers.len() == 1 && card.alternatives.contains(&answers[0])),
+            card.route(answers)
+                .is_some_and(|line| line.len().div_ceil(2) == answers.len()),
             invalid("The submitted answer does not match this exercise.")
         );
     }
@@ -544,7 +578,9 @@ fn plan_remove(c: &Connection, l: &Lesson) -> Result<()> {
     Ok(())
 }
 fn lessons(c: &Connection) -> Result<Vec<Lesson>> {
-    let mut stmt = c.prepare("SELECT payload FROM local_lessons ORDER BY title")?;
+    let mut stmt = c.prepare(
+        "SELECT payload FROM local_lessons ORDER BY json_extract(payload,'$.course'),title",
+    )?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
     rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
 }
@@ -579,6 +615,36 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
     let mut current = plan_load(tx, owner)?;
     match action {
         Action::Read => {}
+        Action::Checkpoint { id, index, state } => {
+            let s = current
+                .as_mut()
+                .filter(|s| s.id == id && s.results.len() == index)
+                .ok_or_else(stale)?;
+            let card = s.cards.get(index).ok_or_else(stale)?;
+            let old = &s.checkpoint;
+            ensure!(
+                state.seq == old.seq.saturating_add(1)
+                    && state.seconds >= old.seconds
+                    && state.seconds <= 86400
+                    && state.draft.len() <= 4096
+                    && state.answers.starts_with(&old.answers)
+                    && (!old.helped || state.helped),
+                stale()
+            );
+            let route = card.route(&state.answers).ok_or_else(stale)?;
+            let done = state.answers.len() == route.len().div_ceil(2);
+            ensure!(
+                (!done || state.finished.is_some())
+                    && (!matches!(state.finished, Some(Grade::Correct | Grade::Assisted)) || done)
+                    && (old.finished.is_none() || old.finished == state.finished),
+                stale()
+            );
+            s.checkpoint = state;
+            tx.execute(
+                "UPDATE daily_sessions SET payload=? WHERE id=?",
+                params![serde_json::to_string(s)?, id],
+            )?;
+        }
         Action::Prepare {
             fen,
             uci,
@@ -643,6 +709,7 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 |r| r.get(0),
             )?;
             let session = Session {
+                checkpoint: Checkpoint::default(),
                 options,
                 seconds: vec![],
                 id,
@@ -662,6 +729,7 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
             current = Some(session);
         }
         Action::Grade {
+            seq,
             seconds,
             id,
             index,
@@ -677,16 +745,32 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 stale()
             );
             let card = s.cards.get(index).ok_or_else(stale)?;
+            ensure!(
+                seq == s.checkpoint.seq
+                    && seconds >= s.checkpoint.seconds
+                    && (!s.checkpoint.helped || grade != Grade::Correct)
+                    && (grade == Grade::Skipped
+                        || (answers.starts_with(&s.checkpoint.answers)
+                            && s.checkpoint.finished.is_none_or(|prior| prior == grade))),
+                stale()
+            );
             plan_apply(tx, owner, card, grade, &answers)?;
+            let identity = serde_json::to_string(&(&card.lesson.fen, &card.lesson.line))?;
+            if grade != Grade::Skipped {
+                tx.execute("INSERT INTO training_retention(owner,mode,item,attempts,retained) VALUES(?,?,?,1,0)
+             ON CONFLICT(owner,mode,item) DO UPDATE SET attempts=attempts+1,retained=retained+?4",
+             params![owner,mode_name(card.lesson.mode)?,identity,grade==Grade::Correct])?;
+            }
+            s.checkpoint = Checkpoint::default();
             tx.execute(
-                "INSERT INTO training_log(session,step,owner,day,mode,grade) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO training_log(session,step,owner,day,mode,grade,seconds) VALUES(?,?,?,?,?,?,?)",
                 params![
                     id,
                     index as i64,
                     owner,
                     day,
                     mode_name(card.lesson.mode)?,
-                    serde_json::to_string(&grade)?.trim_matches('"')
+                    serde_json::to_string(&grade)?.trim_matches('"'),seconds.min(86400)
                 ],
             )?;
             s.results.push(grade);
@@ -739,10 +823,25 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
         Action::Save { lesson, previous } => {
             if let Some(old) = previous {
                 plan_remove(tx, &old)?;
+                let title = lesson.title.trim();
+                if !title.eq_ignore_ascii_case(&old.title) {
+                    tx.execute(
+                        "UPDATE lesson_history SET title=? WHERE title=?",
+                        params![title, old.title],
+                    )?;
+                }
+                tx.execute(
+                    "INSERT INTO lesson_history(title,payload) VALUES(?,?)",
+                    params![title, serde_json::to_string(&old)?],
+                )?;
+                tx.execute("DELETE FROM lesson_history WHERE title=?1 AND id NOT IN (SELECT id FROM lesson_history WHERE title=?1 ORDER BY id DESC LIMIT 5)",[title])?;
             }
             plan_put(tx, lesson)?;
         }
-        Action::Remove { lesson } => plan_remove(tx, &lesson)?,
+        Action::Remove { lesson } => {
+            plan_remove(tx, &lesson)?;
+            tx.execute("DELETE FROM lesson_history WHERE title=?", [lesson.title])?;
+        }
     }
     let mut packs=tx.prepare("SELECT id,metadata,length(CAST(payload AS BLOB)),json_array_length(payload,'$.lessons'),json_extract(payload,'$.version') FROM lesson_packs ORDER BY id DESC")?;
     let installed = packs
@@ -770,7 +869,7 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 .ok_or_else(|| invalid("Missing lesson prerequisite."))?;
         }
     }
-    let mut stmt=tx.prepare("SELECT mode,count(*) FILTER(WHERE grade!='skipped'),sum(grade='correct'),sum(grade='assisted'),sum(grade='skipped') FROM training_log WHERE owner=? AND day>=date('now','localtime','-29 days') GROUP BY mode ORDER BY mode")?;
+    let mut stmt=tx.prepare("SELECT mode,count(*) FILTER(WHERE grade!='skipped'),sum(grade='correct'),sum(grade='assisted'),sum(grade='skipped'),sum(seconds) FROM training_log WHERE owner=? AND day>=date('now','localtime','-29 days') GROUP BY mode ORDER BY mode")?;
     let stats = stmt
         .query_map([owner], |r| {
             Ok(Stat {
@@ -779,6 +878,7 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 correct: r.get(2)?,
                 assisted: r.get(3)?,
                 skipped: r.get(4)?,
+                seconds: r.get(5)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -804,7 +904,21 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
     let daily = daily
         .query_map([owner], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
+    let mut stmt=tx.prepare("SELECT mode,sum(attempts-1),sum(retained) FROM training_retention WHERE owner=? AND attempts>1 GROUP BY mode ORDER BY mode")?;
+    let retention = stmt
+        .query_map([owner], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut history=tx.prepare("SELECT title,payload FROM lesson_history WHERE title IN (SELECT title FROM local_lessons) ORDER BY id DESC LIMIT 100")?;
+    let revisions = history
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .map(|row| {
+            let (title, data) = row?;
+            Ok((title, serde_json::from_str(&data)?))
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok(Overview {
+        revisions,
+        retention,
         prior,
         daily,
         today: plan_count(tx, owner, &day)?,
@@ -829,5 +943,31 @@ impl Db {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?
             .collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+impl Db {
+    pub fn reference_moves(
+        &self,
+        fen: &str,
+        collection: Option<i64>,
+    ) -> Result<Vec<(String, i64)>> {
+        let id = collection;
+        let pos = position(fen)?;
+        let key = crate::positions::position_key(&pos);
+        let conn = self.read();
+        let mut stmt=conn.prepare("SELECT p2.uci,count(DISTINCT p1.game_id) AS n FROM positions p1 JOIN positions p2 ON p1.game_id=p2.game_id AND p2.ply=p1.ply+1 JOIN games g ON g.id=p1.game_id WHERE (?1 IS NULL OR EXISTS(SELECT 1 FROM collection_games cg WHERE cg.game_id=g.id AND cg.collection_id=?1)) AND p1.key=?2 AND p2.uci IS NOT NULL GROUP BY p2.uci ORDER BY n DESC,p2.uci LIMIT 12")?;
+        let mut rows = stmt.query(params![id, key])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let token: String = row.get(0)?;
+            if let Some(m) = UciMove::from_ascii(token.as_bytes())
+                .ok()
+                .and_then(|u| u.to_move(&pos).ok())
+            {
+                out.push((SanPlus::from_move(pos.clone(), m).to_string(), row.get(1)?));
+            }
+        }
+        Ok(out)
     }
 }

@@ -23,9 +23,43 @@ fn decode(text: &str) -> Option<Pack> {
     Some(pack)
 }
 
+const CATALOG: [(&str, &str); 2] = [
+    (
+        "board-essentials.rbc.json",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/assets/board-essentials.rbc.json"
+        )),
+    ),
+    (
+        "endgame-workshop.rbc.json",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/assets/endgame-workshop.rbc.json"
+        )),
+    ),
+];
+fn catalog(s: Daily) -> impl IntoView {
+    view! {<details class="pack-catalog"><summary>{s.tr("plus.catalog")}</summary>
+        {CATALOG.into_iter().filter_map(|(file,raw)|{
+            let doc:serde_json::Value=serde_json::from_str(raw).ok()?;
+            let pack=decode(raw)?;
+            let keys=["title","author","source","license"].map(|k|doc[k].as_str().unwrap_or_default().to_owned());
+            let name=keys[0].clone();
+            let installed=s.data.with_untracked(|o|o.as_ref().is_some_and(|o|o.installed.iter().any(|p|p.metadata==keys)));
+            let info=format!("{} · {} · {} B · {}",keys[1],pack.lessons.len(),raw.len(),keys[3]);
+            Some(view!{<article><strong>{name}</strong><small>{info}</small>
+                <button class="pack-install" disabled=move||installed||s.busy.get() on:click=move |_|s.send(Action::Import{pack:pack.clone(),metadata:keys.clone()},Page::Editor)>{s.tr(if installed{"plus.installed"}else{"plus.install"})}</button>
+                <button on:click=move |_|model::download(file,raw)>{s.tr("plus.download")}</button>
+            </article>})
+        }).collect_view()}
+    </details>}
+}
 fn blank() -> Lesson {
     Lesson {
         alternatives: vec![],
+        course: String::new(),
+        branches: vec![],
         prerequisite: String::new(),
         mode: Mode::Lesson,
         title: String::new(),
@@ -42,12 +76,27 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     let draft = RwSignal::new(seed);
     let original = RwSignal::new(None::<Lesson>);
     let line = RwSignal::new(initial);
+    let branches = RwSignal::new(draft.with_untracked(|l| {
+        l.branches
+            .iter()
+            .map(|r| r.join(" "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }));
     let removing = RwSignal::new(false);
     let choose = move |item: Option<Lesson>| {
         removing.set(false);
         original.set(item.clone());
         let value = item.unwrap_or_else(blank);
         line.set(value.line.join(" "));
+        branches.set(
+            value
+                .branches
+                .iter()
+                .map(|r| r.join(" "))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
         draft.set(value);
     };
     let chapter = move |_| {
@@ -99,6 +148,15 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     let preview = RwSignal::new(false);
     let save = move |_| {
         let mut lesson = draft.get_untracked();
+        lesson.branches = branches
+            .get_untracked()
+            .lines()
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| v.split_whitespace().map(String::from).collect())
+            .collect();
+        if lesson.mode != Mode::Lesson {
+            lesson.branches.clear();
+        }
         lesson.line = line
             .get_untracked()
             .split_whitespace()
@@ -107,7 +165,7 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
         s.send(
             Action::Save {
                 lesson,
-                previous: original.get_untracked(),
+                previous: original.get_untracked().map(Box::new),
             },
             Page::Editor,
         );
@@ -173,10 +231,11 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     <section class="daily-card">
     <h2>{s.tr("plan.lessons")}</h2>
     <button on:click=move |_|choose(None)>{s.tr("plan.add")}</button>
-    {move||s.data.with(|v|v.as_ref().map(|d|d.lessons.iter().cloned().map(|item|{let title=item.title.clone();view!{
+    {move||s.data.with(|v|v.as_ref().map(|d|d.lessons.iter().cloned().map(|item|{let title=if item.course.is_empty(){item.title.clone()}else{format!("{} · {}",item.course,item.title)};view!{
     <button class="lesson-row" on:click=move |_|choose(Some(item.clone()))>{title}</button>
     }}).collect_view()))}
     <h3>{s.tr("plan.packs")}</h3><p>{s.tr("plan.pack_help")}</p>
+    {catalog(s)}
     <label>{s.tr("plan.import")}<input type="file" class="pack-file" accept=".json,application/json" on:change=upload/></label>
     {move||s.data.with(|d|d.as_ref().map(|o|o.installed.iter().cloned().map(|pack|{
         let [name,author,source,license]=pack.metadata;
@@ -193,10 +252,27 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     {["plan.title","plan.author","plan.origin","plan.license"].into_iter().enumerate().map(|(index,k)|view!{
     <label>{s.tr(k)}<input prop:value=move||metadata.with(|m|m[index].clone()) on:input=move|e|metadata.update(|m|m[index]=event_target_value(&e))/></label>}).collect_view()}
     </details><small class="pack-receipt">{move||receipt.get()}</small>
+    <button class="lesson-print" on:click=move |_|{
+        let text=s.data.with_untracked(|o|o.as_ref().map(|o|o.lessons.iter().map(|l|{
+            let moves=review::line_text(&l.fen,&l.line,"standard").unwrap_or_default();
+            format!("{} · {}\n{}\n{}\n{}\n{}",l.course,l.title,l.fen,l.hint,moves,l.explanation)
+        }).collect::<Vec<_>>().join("\n\n")).unwrap_or_default());
+        if !text.is_empty(){model::download("lessons.txt",&text);}
+    }>{s.tr("plus.print")}</button>
     <button class="pack-export" disabled=move||s.data.with(|o|o.as_ref().is_none_or(|d|d.lessons.is_empty())) on:click=export>{s.tr("plan.export")}</button>
     </section>
     <section class="daily-card">
     <h2>{s.tr("plan.editor")}</h2>
+    {move||original.get().map(|current|view!{
+    <details class="lesson-history"><summary>{s.tr("plus.history")}</summary>
+    <p>{current.line.join(" ")}</p>
+    {s.data.with(|o|o.as_ref().map(|o|o.revisions.iter().filter(|(k,_)|k==&current.title).map(|(_,l)|{
+        let saved=l.clone();
+        view!{<p>{l.title.clone()}" · "{l.line.join(" ")}" · "{l.hint.clone()}" · "{l.explanation.clone()}</p>
+        <button on:click=move |_|{
+            line.set(saved.line.join(" "));branches.set(saved.branches.iter().map(|r|r.join(" ")).collect::<Vec<_>>().join("\n"));draft.set(saved.clone());
+        }>{s.tr("plus.restore")}</button>}
+    }).collect_view()))}</details>})}
     <label>{s.tr("plan.title")}<input class="lesson-title" prop:value=move||draft.with(|d|d.title.clone()) on:input=move|e|draft.update(|d|d.title=event_target_value(&e))/></label>
     <label>{s.tr("plan.kind")}<select class="lesson-mode" prop:value=move||draft.with(|d|MODES.iter().position(|(m,_)|*m==d.mode).unwrap_or(9).to_string()) on:change=move|e|{if let Ok(i)=event_target_value(&e).parse::<usize>()&&let Some((m,_))=MODES.get(i){draft.update(|d|d.mode = *m)}}>
     {MODES.iter().enumerate().skip(5).map(|(i,(_,k))|view!{<option value=i.to_string() selected=i==9>{s.tr(k)}</option>}).collect_view()}</select></label>
@@ -209,6 +285,8 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     line.set(doc.moves.join(" "));
     }>{s.tr("plan.use_analysis")}</button>
     <label>{s.tr("plan.line")}<input class="lesson-line" prop:value=move||line.get() on:input=move|e|line.set(event_target_value(&e))/></label>
+    <label>{s.tr("plus.course")}<input class="lesson-course" prop:value=move||draft.with(|l|l.course.clone()) on:input=move|e|draft.update(|l|l.course=event_target_value(&e))/></label>
+    <label hidden=move||draft.with(|l|l.mode!=Mode::Lesson)>{s.tr("plus.branches")}<textarea class="lesson-branches" prop:value=move||branches.get() on:input=move|e|branches.set(event_target_value(&e))></textarea></label>
     <label>{s.tr("plan.alt")}<input class="lesson-alt" prop:value=move||draft.with(|d|d.alternatives.join(" ")) on:change=move|e|draft.update(|d|d.alternatives=event_target_value(&e).split_whitespace().map(String::from).collect())/></label>
     <label>{s.tr("plan.required")}<select class="lesson-required" prop:value=move||draft.with(|d|d.prerequisite.clone()) on:change=move|e|draft.update(|d|d.prerequisite=event_target_value(&e))>
     <option value="">"—"</option>{s.data.with_untracked(|o|o.as_ref().map(|d|d.lessons.iter().map(|l|view!{<option value=l.title.clone()>{l.title.clone()}</option>}).collect_view()))}

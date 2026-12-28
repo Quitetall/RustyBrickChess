@@ -31,6 +31,7 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  await tab(2);await ready(".lesson-title");
  await setField(".lesson-title","Italian lesson");
  await setField(".lesson-line","e4 e5 Nf3");
+ await setField(".lesson-branches","e4 e5 Bc4");
  await setField(".lesson-hint","Occupy the centre");
  await setField(".lesson-note","Develop with tempo");
  await tap(".lesson-preview");
@@ -39,8 +40,16 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  assert.match(await evaluate('document.querySelector(".lesson-diagram .daily-buttons").textContent'),/1 \/ 3/);
  await tap(".lesson-save");await ready(".lesson-row");
  await screenshot("lesson");
+ await tap(".lesson-row");await setField(".lesson-hint","Play in the centre");
+ await tap(".lesson-save");await ready(".daily[aria-busy=false]");await tap(".lesson-row");await tap(".lesson-history summary");
+ await tap(".lesson-history button");
+ assert.equal(await evaluate('document.querySelector(".lesson-hint").value'),"Occupy the centre");
  await tab(0);await start(9);
  await move("e2e4");await waitFor(()=>evaluate('document.querySelector(".daily-feedback")?.textContent.includes("Good move")'),"lesson reply missing",4000);
+ await tap(".daily-pause");await ready(".daily-resume");
+ await evaluate("window.beforePause=true");await command("Page.reload");
+ await waitFor(()=>evaluate('!window.beforePause && !!document.querySelector(".app:not([inert]) main")'),"pause reload failed");
+ await plan();await tap(".daily-resume");await ready(".daily-board .board");
  await move("g1f3");await ready(".daily-next");
  assert.match(await evaluate('document.querySelector(".daily-explain").textContent'),/Develop with tempo/);
  await tap(".daily-next");await ready(".daily-summary");await tab(0);
@@ -101,7 +110,7 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  await tap(".daily-options summary");await tap(".plan-defer");await tap(".plan-auto");await start(9);
  await move("e2e4");
  await waitFor(()=>evaluate('document.querySelector(".daily-feedback")?.textContent.includes("Good move")'),"automatic reply missing",5000);
- await move("g1f3");await ready(".daily-summary");
+ await move("f1c4");await ready(".daily-summary");
  await destination("train");await view("train");
  await tap("[data-open-view=practice]");await view("practice");await tap(".practice-endgames");await view("train");await ready(".daily-fen");
  await tab(2);
@@ -109,5 +118,18 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  await evaluate(`(()=>{const input=document.querySelector(".pack-file");const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(course)}],"essentials.json",{type:"application/json"}));input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
  await waitFor(()=>evaluate('document.querySelectorAll(".lesson-row").length===16'),"starter course rejected",6000);
  await screenshot("course");
+ await tap(".pack-catalog summary");
+ await tap(".pack-catalog article:last-child .pack-install");
+ await waitFor(()=>evaluate('document.querySelectorAll(".lesson-row").length===22'),"endgame course not installed",6000);
+ await tab(4);
+ await tap('.coord-grid [aria-label="e4"]');
+ await waitFor(()=>evaluate('document.querySelector(".lab-result")?.textContent.includes("Correct")'),"coordinate grading");
+ for (const [mode,answer] of [[1,"kh8 Kf6 Qg6"],[2,"f3"],[4,"Q"]]) {
+   await setField(".lab-mode",String(mode),"change");
+   if(mode!==2) await tap(".lab-hide");
+   await setField(".lab-entry",answer);await tap(".lab-check");
+   await waitFor(()=>evaluate('document.querySelector(".lab-result")?.textContent.includes("Correct")'),"vision drill "+mode);
+ }
+ await screenshot("vision");
  console.log("RBC_DAILY_PASS");
 }).catch(e=>{console.error(e);process.exitCode=1});

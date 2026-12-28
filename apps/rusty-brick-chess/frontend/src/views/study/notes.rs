@@ -110,7 +110,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                             if !matches!(b.variant.as_str(),"standard"|"chess"|""){message.set(t("plan.no_chapter").into());return}
                             page.ctx.training.lesson.set(Some(rbc_wire::plans::Lesson{
                               title:ch.title,fen:b.start_fen,line:page.board_moves.get_untracked(),mode:rbc_wire::plans::Mode::Lesson,
-                              hint:String::new(),alternatives:vec![],prerequisite:String::new(),explanation:notes_for(typed_notes,chapters,&ch.id)
+                              hint:String::new(),alternatives:vec![],course:String::new(),branches:vec![],prerequisite:String::new(),explanation:notes_for(typed_notes,chapters,&ch.id)
                             }));
                             crate::handlers::switch_tab(page.ctx)(crate::model::Tab::Train);
                           }

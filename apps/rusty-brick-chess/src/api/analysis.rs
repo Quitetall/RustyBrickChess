@@ -477,6 +477,35 @@ type TablebaseSlot = Option<(String, Tablebase<Chess>)>;
 
 static TABLEBASE: OnceLock<Mutex<TablebaseSlot>> = OnceLock::new();
 
+pub async fn table_files(State(state): State<AppState>) -> Result<Json<Vec<String>>, ApiError> {
+    let Some(path) = effective(&state).await?.syzygy_path else {
+        return Ok(Json(vec![]));
+    };
+    let names = tokio::task::spawn_blocking(move || {
+        let entries = std::fs::read_dir(&path)
+            .map_err(|_| ApiError::Unavailable("the syzygy path could not be read"))?;
+        let mut files: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let (material, ext) = name.split_once('.')?;
+                (matches!(ext, "rtbw" | "rtbz")
+                    && material.starts_with('K')
+                    && material.contains("vK")
+                    && material.len() <= 8
+                    && material.chars().all(|c| "KQRBNPv".contains(c))
+                    && e.file_type().ok()?.is_file())
+                .then_some(name)
+            })
+            .take(4096)
+            .collect();
+        files.sort_unstable();
+        Ok::<_, ApiError>(files)
+    })
+    .await??;
+    Ok(Json(names))
+}
+
 pub async fn tablebase(
     State(state): State<AppState>,
     Query(q): Query<OpeningQuery>,

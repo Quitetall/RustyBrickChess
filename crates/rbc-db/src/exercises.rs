@@ -83,6 +83,17 @@ pub(crate) fn extract(conn: &Connection, game: &Game, depth: u32, json: &str) ->
                 "mate"
             } else if best.is_promotion() {
                 "promotion"
+            } else if next.checkers().count() > 1 {
+                "double check"
+            } else if next.is_check() && !next.checkers().contains(best.to()) {
+                "discovered check"
+            } else if (next.board().attacks_from(best.to())
+                & next.board().by_color(next.turn())
+                & !next.board().pawns())
+            .count()
+                >= 2
+            {
+                "fork"
             } else if best.is_capture() {
                 "capture"
             } else if next.is_check() {
