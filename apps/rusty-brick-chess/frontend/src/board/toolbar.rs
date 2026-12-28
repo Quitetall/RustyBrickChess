@@ -133,6 +133,20 @@ pub(crate) fn actions(
             "document" => doc.analyze(ctx, true),
             "play" => doc.transfer(ctx, Target::Play),
             "library" => doc.transfer(ctx, Target::Library),
+            "research" if standard => {
+                let game = match doc.source {
+                    crate::handoff::Source::Analysis { game, .. } => game,
+                    crate::handoff::Source::Review { game, .. } => Some(game),
+                    _ => None,
+                };
+                ctx.library.research.set(Some(rbc_wire::research::Query {
+                    scope: rbc_wire::research::Scope::Exact,
+                    fen: doc.fen,
+                    game,
+                    ..Default::default()
+                }));
+                handlers::switch_tab(ctx)(Tab::Stats);
+            }
             "openings" => doc.transfer(ctx, Target::Explorer),
             "spar" => doc.transfer(ctx, Target::Spar),
             "study" if standard && !saving.get_untracked() => {
@@ -162,10 +176,10 @@ pub(crate) fn actions(
     };
     view! {
         <div class="position-actions">
-            { [("document","handoff.line"),("analysis","position.analyze"),("play","handoff.play"),("library","db.find_position"),("study","position.study"),("openings","analysis.open_openings"),("spar","practice.spar_from_here")].into_iter().map(|(action,key)|{
+            { [("document","handoff.line"),("analysis","position.analyze"),("play","handoff.play"),("library","db.find_position"),("research","plus.research"),("study","position.study"),("openings","analysis.open_openings"),("spar","practice.spar_from_here")].into_iter().map(|(action,key)|{
                 let current=matches!((ctx.shell.tab.get_untracked(),action),(Tab::Openings,"openings")|(Tab::Study,"study"));
                 view!{<button type="button" hidden=move ||current || (action=="play" && ctx.shell.tab.get()==Tab::Play) data-position=action
-                    disabled=move || (action=="study" && saving.get()) ||matches!(action,"play"|"spar"|"openings"|"study") && !matches!(position().1.as_str(),"standard"|"chess"|"")
+                    disabled=move || (action=="study" && saving.get()) ||matches!(action,"play"|"spar"|"openings"|"study"|"research") && !matches!(position().1.as_str(),"standard"|"chess"|"")
                     on:click=move |_|open(action)>{t(key)}</button>}
             }).collect_view()}
             <button data-position="save" disabled=move ||ctx.library.db_list.with(|l|crate::model::open_database(l).is_none()) on:click=move |_|open("save")>{t("handoff.save")}</button>

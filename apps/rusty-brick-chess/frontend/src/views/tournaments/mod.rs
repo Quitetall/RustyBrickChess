@@ -63,7 +63,17 @@ impl Page {
                 return;
             }
             match list {
-                Ok(list) => self.list.set(Some(list)),
+                Ok(list) => {
+                    if self.selected.with_untracked(|s| {
+                        s.as_ref()
+                            .is_some_and(|id| !list.iter().any(|r| r.id == *id))
+                    }) {
+                        self.selected.set(None);
+                        self.following.cancel();
+                        self.detail.set(None);
+                    }
+                    self.list.set(Some(list))
+                }
                 Err(error) => self.message.set(error),
             }
         });
@@ -159,7 +169,7 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
         language: ctx.settings.language,
         message: ctx.shell.status,
         list: RwSignal::new(None),
-        selected: RwSignal::new(None),
+        selected: ctx.library.event,
         detail: RwSignal::new(None),
         following: Latest::new(),
         list_load: Latest::new(),
@@ -169,6 +179,14 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
     };
     let board = leaderboard::Board::new(page);
     let leaderboard_open = RwSignal::new(false);
+    let benchmarks = RwSignal::new(false);
+    Effect::new(move |_| {
+        if ctx.library.benchmarks.get() {
+            ctx.library.benchmarks.set(false);
+            leaderboard_open.set(false);
+            benchmarks.set(true);
+        }
+    });
     Effect::new(move |_| page.reload_list());
     // A finished game can close a rating period: read the leaderboard again.
     Effect::new(move |decided: Option<Option<usize>>| {
@@ -203,10 +221,11 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
                 <div class="panel-head">
                     <h2>{page.tr("screen.competition")}</h2>
                     <div class="section-links">
-                        <button type="button" data-competition="tournaments" aria-pressed=move || (!leaderboard_open.get()).to_string()
-                            on:click=move |_| leaderboard_open.set(false)>{page.tr("play.tournaments")}</button>
+                        <button type="button" data-competition="tournaments" aria-pressed=move || (!leaderboard_open.get()&&!benchmarks.get()).to_string()
+                            on:click=move |_|{benchmarks.set(false);leaderboard_open.set(false)}>{page.tr("play.tournaments")}</button>
                         <button type="button" data-competition="leaderboard" aria-pressed=move || leaderboard_open.get().to_string()
-                            on:click=move |_| leaderboard_open.set(true)>{page.tr("play.leaderboard")}</button>
+                            on:click=move |_|{benchmarks.set(false);leaderboard_open.set(true)}>{page.tr("play.leaderboard")}</button>
+                        <button type="button" data-competition="benchmarks" aria-pressed=move||benchmarks.get().to_string() on:click=move |_|{leaderboard_open.set(false);benchmarks.set(true)}>{page.tr("plus.bench")}</button>
                         <button type="button" data-competition="matches" on:click=move |_| {
                             ctx.practice.practice_mode.set(crate::model::PracticeMode::Engine);
                             crate::handlers::switch_tab(ctx)(crate::model::Tab::Practice);
@@ -222,12 +241,13 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
                     }>{page.tr("approvals.refresh")}</button>
                 </div>
                 <div class="match-panel">
+                    <div class="bench-page" hidden=move||!benchmarks.get()>{bench::panel(page)}</div>
                     <div hidden=move || !leaderboard_open.get()>{leaderboard::leaderboard(page, board)}</div>
-                    <section class="tournaments" hidden=move || leaderboard_open.get()>
+                    <section class="tournaments" hidden=move || leaderboard_open.get()||benchmarks.get()>
                         <section class="competition-setup">
                             <h3>{page.tr("tour.create")}</h3>
                             {entry::form(page)}
-                            {bench::panel(page)}
+
                         </section>
                         <section class="competition-event">
                         <h3>{page.tr("play.tournaments")}</h3>

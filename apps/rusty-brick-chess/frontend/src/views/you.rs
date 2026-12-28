@@ -244,6 +244,7 @@ fn last_hero(page: Page, game: YourGame) -> impl IntoView {
     let ctx = page.ctx;
     let (outcome, them) = result_of(&game);
     let opponent = them.clone();
+    let prepare = them.clone();
     let numbers = game.accuracy.zip(game.their_accuracy);
     let counts = game.counts.as_ref().map(|c| counts_line(page, c));
     let names = [("white", game.white.clone()), ("black", game.black.clone())];
@@ -276,6 +277,10 @@ fn last_hero(page: Page, game: YourGame) -> impl IntoView {
                     <button class="btn" data-home="review-last" on:click=move |_| page.review(id, &white, &black)>
                         {move || page.tr("you.review_last")}
                     </button>
+                    <button class="btn" data-home="prepare" on:click=move |_|{
+                        ctx.library.research.set(Some(rbc_wire::research::Query{player:prepare.clone(),game:Some(id),fen:ctx.analysis.fen.get_untracked(),..Default::default()}));
+                        crate::handlers::switch_tab(ctx)(Tab::Stats)
+                    }>{move||page.tr("plus.prep")}</button>
                 </div>
             </div>
         </div>

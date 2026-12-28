@@ -2,6 +2,7 @@
 //! (`Nf3`, `e2e4`) on the Analysis board. And the `?` sheet of keyboard shortcuts.
 
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 
 use crate::i18n;
 use crate::model::Tab;
@@ -13,6 +14,10 @@ use crate::views::ShellState;
 #[derive(Clone, PartialEq)]
 enum Action {
     Go(Tab),
+    Storage,
+    Daily(bool),
+    Benchmarks,
+    Prepare,
     NewTab,
     CloseTab,
     Shortcuts,
@@ -84,6 +89,20 @@ fn items(ctx: AppState, query: &str) -> Vec<Item> {
             action: Action::Go(tab),
         })
         .collect();
+    for (key, tab, action) in [
+        ("plus.prep", Tab::Database, Action::Prepare),
+        ("plus.research", Tab::Database, Action::Go(Tab::Stats)),
+        ("plan.today", Tab::Train, Action::Daily(false)),
+        ("plan.lessons", Tab::Train, Action::Daily(true)),
+        ("plus.bench", Tab::Tournaments, Action::Benchmarks),
+        ("storage.title", Tab::Settings, Action::Storage),
+    ] {
+        all.push(Item {
+            label: t(key),
+            hint: t(tab.label()),
+            action,
+        });
+    }
     let act = t("cmd.action");
     all.push(Item {
         label: t("ws.new_tab"),
@@ -141,6 +160,33 @@ fn items(ctx: AppState, query: &str) -> Vec<Item> {
 fn run(state: AppState, action: Action) {
     match action {
         Action::Go(tab) => crate::handlers::switch_tab(state)(tab),
+        Action::Storage => super::settings::open_section(state, ".storage-settings"),
+        Action::Daily(editor) => {
+            state.training.open_daily.set(Some(editor));
+            if state.shell.tab.get_untracked() != Tab::Train {
+                crate::handlers::switch_tab(state)(Tab::Train);
+            }
+        }
+        Action::Benchmarks => {
+            state.library.benchmarks.set(true);
+            if state.shell.tab.get_untracked() != Tab::Tournaments {
+                crate::handlers::switch_tab(state)(Tab::Tournaments);
+            }
+        }
+        Action::Prepare => {
+            state.library.research.set(None);
+            state.library.prepare_focus.set(true);
+            if state.shell.tab.get_untracked() != Tab::Stats {
+                crate::handlers::switch_tab(state)(Tab::Stats);
+            }
+            request_animation_frame(move || {
+                if let Ok(Some(field)) = document().query_selector(".research-player")
+                    && let Some(input) = field.dyn_ref::<web_sys::HtmlInputElement>()
+                {
+                    let _ = input.focus();
+                }
+            });
+        }
         Action::NewTab => crate::handlers::new_blank_tab(state)(),
         Action::CloseTab => {
             let key = state.shell.active_ws.get_untracked();

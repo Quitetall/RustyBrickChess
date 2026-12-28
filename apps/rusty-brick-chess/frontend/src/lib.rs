@@ -280,7 +280,12 @@ pub fn App() -> impl IntoView {
     let session_now = move || {
         let mut list = workspaces.get_untracked();
         let active = active_ws.get_untracked();
-        if let Some(ws) = list.iter_mut().find(|w| w.key == active) {
+        // Only Analysis owns tree_ply and selected_pgn. Review records its
+        // own cursor and page tabs must not inherit the last analysed PGN.
+        if let Some(ws) = list
+            .iter_mut()
+            .find(|w| w.key == active && w.kind == WorkspaceKind::Analysis)
+        {
             ws.ply = tree_ply.get_untracked();
             let pgn = selected_pgn.get_untracked();
             if !pgn.is_empty() {

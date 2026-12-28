@@ -1,6 +1,6 @@
 # Training in a local library
 
-Open **Train → Daily training**. The original Puzzles, Openings, Study and Practice routes still work independently. No account, engine, AI model or network connection is needed for the built-in exercises.
+Open **Train → Daily training**. Train also offers a direct link to Lessons & packs. The current unsaved lesson draft stays in memory while you navigate this library. Resume lesson draft returns to the editor. Save before replacing the draft with a different lesson, changing libraries or reloading the app. The original Puzzles, Openings, Study and Practice routes still work independently. No account, engine, AI model or network connection is needed for the built-in exercises.
 
 ## Session behavior
 

@@ -178,11 +178,15 @@ pub(super) fn panel(page: Page) -> impl IntoView {
             status.set(t("plus.finished")().into());
         }));
     };
-    view! {<details class="bench"><summary>{t("plus.bench")}</summary>
+    view! {<section class="bench"><h3>{t("plus.bench")}</h3>
     <p>{t("plus.benchhelp")}</p>
     <fieldset disabled=move||busy.get()>
     {crate::views::profiles::picker(page.ctx,selected)}
     <label>{t("plus.repeat")}<input class="bench-repeat" type="number" min="1" max="10" prop:value=move||times.get().to_string() on:change=move|e|times.set(event_target_value(&e).parse::<u32>().unwrap_or(1).clamp(1,10))/></label>
+    <button class="bench-current" on:click=move |_|{
+        let fen=page.ctx.analysis.fen.get_untracked();
+        if !fen.is_empty(){text.update(|s|{if !s.trim().is_empty(){s.push('\n');}s.push_str(&fen);});}
+    }>{t("plus.usefen")}</button>
     <textarea aria-label="EPD" class="bench-input" rows="4" prop:value=move||text.get() on:input=move|e|text.set(event_target_value(&e))></textarea>
     <input class="bench-file" type="file" accept=".epd,.fen,.txt" on:change=move|ev|{
         let input=event_target::<web_sys::HtmlInputElement>(&ev);
@@ -202,7 +206,7 @@ pub(super) fn panel(page: Page) -> impl IntoView {
         let title=format!("{} · {} · d{} · {} ms · {} N/s {}",r.line.engine,r.line.best_move,r.line.depth,r.elapsed_ms,r.line.nps.unwrap_or_default(),match r.correct{Some(true)=>"✓",Some(false)=>"×",_=>"—"});
         view!{<button on:click=move |_|{let mut doc=crate::handoff::Document::analysis(page.ctx);doc.start=fen.clone();doc.fen=fen.clone();doc.variant="standard".into();doc.moves.clear();doc.ply=0;doc.analyze(page.ctx,false);}>{title}</button>}
     }).collect_view())}</div>
-    </details>}
+    </section>}
 }
 #[cfg(test)]
 mod tests {

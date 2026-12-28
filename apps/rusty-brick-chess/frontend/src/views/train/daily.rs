@@ -97,6 +97,15 @@ impl Daily {
                 s.send(Action::Read, Page::Probe);
             }
         });
+        Effect::new(move |_| {
+            if let Some(editor) = ctx.training.open_daily.get()
+                && !s.busy.get()
+            {
+                ctx.training.open_daily.set(None);
+                s.open.set(true);
+                s.send(Action::Read, if editor { Page::Editor } else { Page::Plan });
+            }
+        });
         s
     }
     fn tr(self, key: &'static str) -> &'static str {
@@ -128,6 +137,7 @@ impl Daily {
         self.error.set(String::new());
         self.tasks.spawn(async move {
             let initial = matches!(action, Action::Read);
+            let saved_lesson = matches!(action, Action::Save { .. } | Action::Remove { .. });
             let discard = match &action {
                 Action::Grade { id, index, .. } | Action::Checkpoint { id, index, .. } => {
                     Some((*id, *index))
@@ -158,6 +168,9 @@ impl Daily {
             self.busy.set(false);
             match answer {
                 Ok(data) => {
+                    if saved_lesson {
+                        self.ctx.training.lesson_draft.set(None);
+                    }
                     if let Some((id, index)) = discard
                         && let Some(key) = self.data.with_untracked(|o| {
                             let session = o
@@ -236,7 +249,9 @@ impl Daily {
         );
     }
     pub(super) fn button(self) -> impl IntoView {
-        view! {<button class="daily-open" on:click=move |_|{self.open.set(true);self.send(Action::Read,Page::Plan)}>{crate::views::icons::icon("train")}{move||self.tr("plan.today")}</button>}
+        view! {<div class="train-shortcuts">
+        <button class="lesson-direct" on:click=move |_|{self.open.set(true);self.send(Action::Read,Page::Editor)}>{move||self.tr(if self.ctx.training.lesson_draft.with(Option::is_some){"plus.resumeedit"}else{"plan.lessons"})}</button>
+        <button class="daily-open" on:click=move |_|{self.open.set(true);self.send(Action::Read,Page::Plan)}>{crate::views::icons::icon("train")}{move||self.tr("plan.today")}</button></div>}
     }
     pub(super) fn panel(self) -> impl IntoView {
         let tabs = [

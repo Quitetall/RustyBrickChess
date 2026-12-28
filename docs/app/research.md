@@ -2,7 +2,7 @@
 
 ## Prepare for an opponent
 
-Open Workbench → Stats → Library research. Enter the opponent's full name, choose their side or both, and optionally restrict the year and collection. The name match ignores ASCII case. Scores use one point for a win, half for a draw and exclude unfinished games. Without a player the perspective is White. Each line shows the first four half-moves and the deepest opening classification found in the first 24 half-moves. Open an example in Analysis or use Spar to practise the resulting position.
+Open Workbench → Research & stats → Library research. In Library → Players, Prepare runs the same search for that player. Home offers opponent preparation after a recorded game. Use the position menu on a board to search for that exact standard position. Returning to Research & stats reruns your last search in the current library. Clear research resets the filters. Enter the opponent's full name, choose their side or both, and optionally restrict the year and collection. The name match ignores ASCII case. Scores use one point for a win, half for a draw and exclude unfinished games. Without a player the perspective is White. Each line shows the first four half-moves and the deepest opening classification found in the first 24 half-moves. Open an example in Analysis or use Spar to practise the resulting position.
 
 Research covers indexed standard chess. A page covers up to 500 games in descending import order. Use Older games to examine the next batch. Statistics, groups and downloads describe the current page. Opening groups display the 20 most frequent lines. Examples show up to 60 half-moves of context. A repeated position counts once per game.
 
@@ -24,11 +24,11 @@ In Workbench → Engines, save at least two named UCI profiles. In Tournaments s
 
 Open Openings and adjudication to enter up to 128 playable standard FENs, one per line. The entrant pair determines the opening, including for reversed colors. Choose profile depth, a per-move time limit or a node limit. Natural endings take precedence over the configured draw limit of 1–1000 half-moves. The default is 300. The event retains profile display names. Engine settings are resolved from the registered profiles, so preserve their settings if you need to reproduce a run.
 
-Watch boards shows up to eight games at a time, prioritizing live games. Running events refresh every two seconds. Select an individual game to open Play. Export PGN for replay or CSV for standings, tie-breaks, results and termination reasons. Engine games stay out of the model rating pool.
+Watch boards shows up to eight games at a time, prioritizing live games. Running events refresh every two seconds. Select an individual game to open Play. Back to tournament returns to the selected event with Watch boards enabled. Export PGN for replay or CSV for standings, tie-breaks, results and termination reasons. Engine games stay out of the model rating pool.
 
 ## Benchmarks
 
-Under Create tournament, expand Engine benchmarks. Choose a profile or the default local engine. Paste positions or load a text file up to 512 KiB. Each suite accepts 1–128 FEN or EPD rows and 1–10 repetitions. Blank lines and lines starting with # are skipped. For example, this row expects a mating move.
+Select Engine benchmarks in Competition. Add Analysis position appends the current position to the suite. Choose a profile or the default local engine. Paste positions or load a text file up to 512 KiB. Each suite accepts 1–128 FEN or EPD rows and 1–10 repetitions. Blank lines and lines starting with # are skipped. For example, this row expects a mating move.
 
     7k/8/5KQ1/8/8/8/8/8 w - - bm Qg7;
 

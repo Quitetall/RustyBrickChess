@@ -89,3 +89,36 @@
 .research-hit .research-example{flex:1;min-width:0}
 .research-spar{max-width:9rem}
 .event-rules [hidden]{display:none!important}
+
+.research-heading,.train-shortcuts,.lesson-unsaved{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.research-heading h3{margin:0}
+.research-empty,.lesson-unsaved{padding:.75rem 1rem;border-left:3px solid var(--live);background:var(--sunk);border-radius:var(--radius-s)}
+.research .research-total{font-variant-numeric:tabular-nums;font-size:1.15rem}
+.research-results .research-example{flex-direction:column;align-items:flex-start;text-align:left}
+.research-results .research-group span{font-weight:600}
+.research-form label{color:var(--ink-2)}
+.train-shortcuts{justify-content:flex-end}
+@media(max-width:680px){.research-hit{flex-direction:column}.research-spar{max-width:none}.train-top{flex-wrap:wrap}.train-shortcuts{justify-content:flex-start}}
+
+.library-stats .stat-grid{grid-template-columns:repeat(9,minmax(0,1fr));gap:.4rem}
+.library-stats .stat-card{min-width:0;padding:.65rem;overflow-wrap:anywhere}
+.library-stats .stat-label{letter-spacing:.035em;font-size:.72rem}
+.library-stats .stat-value{font-size:1.4rem}
+.bench-page[hidden],.competition-view .tournaments[hidden]{display:none!important}
+.bench-page .bench{max-width:900px;margin:0 auto;display:grid;gap:.8rem}
+.bench-page .bench fieldset{display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,10rem);gap:.75rem}
+.bench-page .bench-input,.bench-page .bench-file,.bench-page .bench-current,.bench-page .bench-run{grid-column:1/-1}
+.bench-page .bench-input{font:1rem/1.6 monospace;min-height:9rem;padding:.8rem}
+.bench-page .bench-current{justify-self:start}
+.bench-page .bench-run{background:var(--act);color:var(--act-ink);min-height:44px}
+.bench-page .bench-results button{text-align:left;font-variant-numeric:tabular-nums}
+.bench-page .bench-summary:empty,.bench-page [role=status]:empty{display:none}
+.event-empty{padding:.75rem;background:var(--sunk);border-radius:var(--radius-s)}
+.event-board .home-still{max-width:min(55vh,420px);justify-self:center}
+@media(max-width:1250px){.library-stats .stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.library-stats .stat-card{display:flex;align-items:center;justify-content:space-between;gap:.25rem}}
+@media(max-width:660px){.library-stats .stat-card{display:block;padding:.4rem}.library-stats .stat-value{font-size:1.1rem}.library-stats .stat-label{font-size:.65rem}.research-form label{flex:1 1 100%}.bench-page .bench fieldset{grid-template-columns:minmax(0,1fr)}}
+
+.player-catalog-row{display:flex;align-items:center;gap:.55rem;justify-content:space-between}
+.player-catalog-row .link{min-width:0;overflow-wrap:anywhere}
+.player-catalog-row .prepare-player{font-size:.82rem;padding:.32rem .6rem}
+.event-board .open-event-game{width:100%;overflow-wrap:anywhere}

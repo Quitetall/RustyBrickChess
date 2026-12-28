@@ -289,6 +289,20 @@ impl Review {
                 }
             };
             let plies = game.plies();
+            if self.inline.with_value(Option::is_none) {
+                let active = self.ctx.shell.active_ws.get_untracked();
+                if let Some(at) = self.ctx.shell.workspaces.with_untracked(|list| {
+                    list.iter()
+                        .find(|w| {
+                            w.key == active
+                                && w.kind == WorkspaceKind::Review
+                                && w.game_id() == Some(self.id)
+                        })
+                        .map(|w| w.ply)
+                }) {
+                    self.pos.set(at.min(plies));
+                }
+            }
             self.inline.with_value(|entry| {
                 if let Some(entry) = entry {
                     self.pos.set(entry.ply.min(plies));
@@ -421,6 +435,27 @@ pub(super) fn review_game(ctx: AppState, id: i64, inline: Option<InlineReview>) 
         flipped: RwSignal::new(false),
         marks: RwSignal::new(Vec::new()),
     };
+    if rv.inline.with_value(Option::is_none) {
+        let key = ctx.shell.active_ws.get_untracked();
+        Effect::new(move |_| {
+            let ply = rv.pos.get();
+            if !rv.game.with(|g| matches!(g, Some(Ok(_)))) {
+                return;
+            }
+            ctx.shell.workspaces.maybe_update(|list| {
+                let Some(w) = list.iter_mut().find(|w| {
+                    w.key == key && w.kind == WorkspaceKind::Review && w.game_id() == Some(id)
+                }) else {
+                    return false;
+                };
+                if w.ply == ply {
+                    return false;
+                }
+                w.ply = ply;
+                true
+            });
+        });
+    }
     rv.load();
     keys(rv);
     let language = ctx.settings.language;

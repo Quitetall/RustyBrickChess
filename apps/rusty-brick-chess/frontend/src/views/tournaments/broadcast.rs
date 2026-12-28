@@ -52,7 +52,7 @@ fn report(detail: &TournamentDetail, names: &HashMap<String, String>) -> String 
 }
 pub(super) fn panel(page: Page) -> impl IntoView {
     let t = move |k| page.tr(k);
-    let enabled = RwSignal::new(false);
+    let enabled = page.ctx.library.watching;
     let boards = RwSignal::new(Vec::<(String, MatchView)>::new());
     let batch = RwSignal::new(0usize);
     let selected = page.selected;
@@ -126,6 +126,7 @@ pub(super) fn panel(page: Page) -> impl IntoView {
     }))}
     <div hidden=move||!enabled.get()>
     <p role="status">{move||notice.get()}</p>
+    {move||page.detail.with(|d|d.as_ref().filter(|d|d.matches.iter().flatten().flatten().next().is_none()).map(|_|view!{<p class="event-empty">{t("plus.eventempty")}</p>}))}
     <button hidden=move||page.detail.with(|d|d.as_ref().is_none_or(|d|d.matches.iter().flatten().flatten().count()<=8)) disabled=move||batch.get()==0 on:click=move |_|batch.update(|n|*n=n.saturating_sub(8))>{t("plan.prev")}</button>
     <button hidden=move||page.detail.with(|d|d.as_ref().is_none_or(|d|d.matches.iter().flatten().flatten().count()<=8)) disabled=move||page.detail.with(|d|d.as_ref().is_none_or(|d|d.matches.iter().flatten().flatten().count()<=batch.get()+8)) on:click=move |_|batch.update(|n|*n+=8)>{t("plan.forward")}</button>
     <div class="event-grid">{move||boards.with(|rows|rows.iter().map(|(name,m)|{
@@ -133,7 +134,7 @@ pub(super) fn panel(page: Page) -> impl IntoView {
         let line=m.moves.iter().rev().take(4).rev().map(|mv|mv.san.as_str()).collect::<Vec<_>>().join(" ");
         view!{<article class="event-board"><strong>{name.clone()}</strong>
         {super::super::you::still_board(m.fen.clone(),"white")}
-        <button on:click=move |_|{page.ctx.shell.play_match_id.set(Some(id.clone()));crate::handlers::switch_tab(page.ctx)(model::Tab::Play);}>{t("tour.open_game")}" · "{m.moves.len()}" · "{line}</button></article>}
+        <button class="open-event-game" on:click=move |_|{page.ctx.shell.play_match_id.set(Some(id.clone()));crate::handlers::switch_tab(page.ctx)(model::Tab::Play);}>{t("tour.open_game")}" · "{m.moves.len()}" · "{line}</button></article>}
     }).collect_view())}</div>
     </div></div>}
 }

@@ -61,6 +61,13 @@ withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, 
   const dbSelector = '.dbs:has(input[placeholder="New database…"]) select';
   const original = await evaluate(`document.querySelector(${JSON.stringify(dbSelector)})?.value`);
   await stats({Games:4,"White wins":2,Draws:1,"Black wins":0,Unfinished:1,Players:5,Events:2,Collections:1});
+  await library();await click("[data-library-mode=players]");
+  await waitFor(()=>evaluate(`!!document.querySelector('.prepare-player[data-player="Profile Player"]')`),"missing player preparation");
+  await click('.prepare-player[data-player="Profile Player"]');await view("stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-total")?.textContent.includes("4 / 4")'),"player handoff");
+  await click(".research-example");await view("analysis");await open("workbench","stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-player")?.value==="Profile Player" && !!document.querySelector(".research-total")'),"research lost on return");
+  await click(".research-clear");
   await setField(".research-player","Profile Player");
   await click(".research-run");
   await waitFor(()=>evaluate('document.querySelector(".research-total")?.textContent.includes("4 / 4 · 1 / 1 / 1")'),"opponent record");
@@ -91,6 +98,7 @@ withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, 
   await click(".lib-search button");
   await waitFor(() => evaluate('document.querySelector("[data-game-id]")?.textContent.includes("Fifth")'), "second game list not refreshed");
   await stats({Games:1,"White wins":0,Draws:0,"Black wins":1,Unfinished:0,Players:2,Events:1,Collections:0});
+  if(await evaluate('document.querySelector(".research-player").value||document.querySelector(".research-game").value||!!document.querySelector(".research-total")'))throw Error("previous library research leaked");
   await homeProfile();
   await select();
   await profile("1W · 0D · 0L");

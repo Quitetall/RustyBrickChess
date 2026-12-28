@@ -70,19 +70,54 @@ fn blank() -> Lesson {
     }
 }
 pub(super) fn lessons(s: Daily) -> impl IntoView {
-    let seed = s.ctx.training.lesson.get_untracked().unwrap_or_else(blank);
+    let memory = s.ctx.training.lesson_draft;
+    let from_study = s.ctx.training.lesson.get_untracked();
     s.ctx.training.lesson.set(None);
-    let initial = seed.line.join(" ");
+    let prior = memory.get_untracked().filter(|_| from_study.is_none());
+    let seed = from_study
+        .or_else(|| prior.as_ref().map(|p| p.value.clone()))
+        .unwrap_or_else(blank);
+    let line = RwSignal::new(
+        prior
+            .as_ref()
+            .map_or_else(|| seed.line.join(" "), |p| p.line.clone()),
+    );
+    let branches = RwSignal::new(prior.as_ref().map_or_else(
+        || {
+            seed.branches
+                .iter()
+                .map(|r| r.join(" "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        },
+        |p| p.branches.clone(),
+    ));
+    let original = RwSignal::new(prior.and_then(|p| p.original));
     let draft = RwSignal::new(seed);
-    let original = RwSignal::new(None::<Lesson>);
-    let line = RwSignal::new(initial);
-    let branches = RwSignal::new(draft.with_untracked(|l| {
-        l.branches
-            .iter()
-            .map(|r| r.join(" "))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }));
+    let dirty = Memo::new(move |_| {
+        let baseline = original.get().unwrap_or_else(blank);
+        draft.get() != baseline
+            || line.get() != baseline.line.join(" ")
+            || branches.get()
+                != baseline
+                    .branches
+                    .iter()
+                    .map(|r| r.join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+    });
+    Effect::new(move |_| {
+        let value = draft.get();
+        let line = line.get();
+        let branches = branches.get();
+        let original = original.get();
+        memory.set(dirty.get().then_some(super::super::LessonDraft {
+            value,
+            line,
+            branches,
+            original,
+        }));
+    });
     let removing = RwSignal::new(false);
     let choose = move |item: Option<Lesson>| {
         removing.set(false);
@@ -263,6 +298,8 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     </section>
     <section class="daily-card">
     <h2>{s.tr("plan.editor")}</h2>
+    <div class="lesson-unsaved" hidden=move||!dirty.get()><span>{s.tr("plus.draft")}</span>
+    <button on:click=move |_|choose(original.get_untracked())>{s.tr("plus.discard")}</button></div>
     {move||original.get().map(|current|view!{
     <details class="lesson-history"><summary>{s.tr("plus.history")}</summary>
     <p>{current.line.join(" ")}</p>

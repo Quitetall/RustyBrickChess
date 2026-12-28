@@ -168,6 +168,7 @@ pub(super) fn game_panel(play: Play, payload: MatchView) -> impl IntoView {
     let local = is_local(&payload);
     let watching = !is_person(&payload.white) && !is_person(&payload.black);
     let tournament = payload.tournament;
+    let event = payload.id.rsplit_once("-r").map(|(id, _)| id.to_owned());
     let opponent_name = your_side(&payload).map(|you| seat_name(&lang, payload.seat(you.other())));
     let has_model = [&payload.white, &payload.black]
         .into_iter()
@@ -275,6 +276,10 @@ pub(super) fn game_panel(play: Play, payload: MatchView) -> impl IntoView {
                 }>{t("playai.use_bot")}</button>
             })}
             <div class="match-actions">
+                {tournament.then(||view!{<button type="button" class="btn return-event" on:click=move |_|{
+                    play.ctx.library.event.set(event.clone());play.ctx.library.watching.set(true);
+                    crate::handlers::switch_tab(play.ctx)(crate::model::Tab::Tournaments)
+                }>{t("plus.backevent")}</button>})}
                 {(machine_turn && !tournament).then(|| view! {
                     <button type="button" class="btn match-model-move" hidden=move || play.busy.get()
                         on:click=move |_| play.ask_move()>{t("play.ask_move")}</button>
@@ -387,6 +392,7 @@ pub(super) fn result_panel(play: Play, payload: MatchView) -> impl IntoView {
     // The names the screen shows, as in the Library copy.
     let pgn = named_pgn(&language.get_untracked(), &payload);
     let tournament = payload.tournament;
+    let event = payload.id.rsplit_once("-r").map(|(id, _)| id.to_owned());
     let coach = RwSignal::new(false);
     let moves_only = RwSignal::new(false);
     let mounted = RwSignal::new(false);
@@ -427,6 +433,10 @@ pub(super) fn result_panel(play: Play, payload: MatchView) -> impl IntoView {
                 {reasoning_box(play, &payload)}
             </div>
             <div class="result-actions">
+                {tournament.then(||view!{<button type="button" class="btn return-event" on:click=move |_|{
+                    play.ctx.library.event.set(event.clone());play.ctx.library.watching.set(true);
+                    crate::handlers::switch_tab(play.ctx)(crate::model::Tab::Tournaments)
+                }>{t("plus.backevent")}</button>})}
                 {(!tournament).then(|| view! {
                     <button type="button" class="btn match-rematch" disabled=move || play.busy.get()
                         on:click=move |_| play.rematch()>{t("play.rematch")}</button>

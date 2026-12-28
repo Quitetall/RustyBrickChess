@@ -258,6 +258,10 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   const jobs=await evaluate('fetch("/api/engines/scheduler").then(r=>r.json()).then(s=>s.jobs.length)');
   assert.equal(jobs,0);
   console.log("workspaces",JSON.stringify({switchTimes,samples,idleTaskMs:1000*(afterIdle.task-beforeIdle.task),jobs}));
+  for(const [name,selector] of [["Engine benchmarks",".bench-run"],["Lessons & packs",".lesson-title"],["Daily training",".daily-start"],["Data, storage and recovery",".storage-settings[open]"],["Opponent preparation",".research-player"]]){
+    await palette(name);await enter();
+    await waitFor(()=>evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`),"command did not reach "+name,6500);
+  }
   console.log("RBC_SHELL_TABS_PASS");
 }).catch(error => {
   console.error(error);

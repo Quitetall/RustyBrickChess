@@ -148,11 +148,12 @@ with open(${JSON.stringify(path+".log")},"ab",buffering=0) as log:
   await click(".event-watch");
   await waitFor(()=>evaluate('!!document.querySelector(".event-board .board")'),"live engine board missing");
   await screenshot("tournament");
-  await click(".bench summary");
+  await click("[data-competition=benchmarks]");
   await setField(".bench .profile-picker select","profile:"+quick.id,"change");
   await setField(".bench-repeat","2","change");
   await click(".bench-run");
   await waitFor(()=>evaluate('document.querySelector(".bench-summary")?.textContent.includes("2/2")'),"benchmark did not resolve the forced mate",20000);
+  await screenshot("bench-page");await click("[data-competition=tournaments]");
   await click(".event-rules summary");
   await setField(".tournament-format","single-round-robin","change");
   await setField(".event-unit","nodes","change");await setField(".event-budget","1000");
@@ -193,6 +194,10 @@ with open(${JSON.stringify(path+".log")},"ab",buffering=0) as log:
   await click(".event-csv");
   await waitFor(()=>evaluate('window.csv?.includes("round,board,white,black,result,termination") && window.csv.includes("Fourth")'),"event report missing");
   await screenshot("multi-board");
+  await click(".event-board > button");await view("play");
+  await waitFor(()=>evaluate('!!document.querySelector(".return-event")'),"return from spectator missing");
+  await click(".return-event");await view("tournaments");
+  await waitFor(()=>evaluate('document.querySelector(".tournament-row.active")?.textContent.includes("Four profiles") && document.querySelectorAll(".event-board .board").length===2'),"lost spectator wall");
   assert.equal(await save({engines:[registry]}),200);
   await manage();
   await click(".profile-delete");

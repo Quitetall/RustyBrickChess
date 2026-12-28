@@ -34,6 +34,10 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  await setField(".lesson-branches","e4 e5 Bc4");
  await setField(".lesson-hint","Occupy the centre");
  await setField(".lesson-note","Develop with tempo");
+ await tab(0);await tab(2);
+ await destination("home");await view("home");await destination("train");await view("train");await tap(".lesson-direct");await ready(".lesson-title");
+ assert.equal(await evaluate('document.querySelector(".lesson-line").value'),"e4 e5 Nf3");
+ assert.equal(await evaluate('document.querySelector(".lesson-branches").value'),"e4 e5 Bc4");
  await tap(".lesson-preview");
  await ready(".lesson-diagram .board");
  await tap(".lesson-diagram .daily-buttons button:last-child");

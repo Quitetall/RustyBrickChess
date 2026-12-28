@@ -3,6 +3,11 @@ use super::*;
 /// and Home's recent games.
 #[derive(Clone, Copy)]
 pub struct LibraryState {
+    pub prepare_focus: RwSignal<bool>,
+    pub research: RwSignal<Option<rbc_wire::research::Query>>,
+    pub benchmarks: RwSignal<bool>,
+    pub watching: RwSignal<bool>,
+    pub event: RwSignal<Option<String>>,
     // Keep the Library-only handles out of every copied WASM event closure.
     browse: StoredValue<crate::views::bulk::Browse>,
     pub home_recent: RwSignal<Vec<Game>>,
@@ -53,6 +58,11 @@ impl LibraryState {
     }
     pub(super) fn new() -> Self {
         Self {
+            prepare_focus: RwSignal::new(false),
+            research: RwSignal::new(None),
+            benchmarks: RwSignal::new(false),
+            watching: RwSignal::new(false),
+            event: RwSignal::new(None),
             browse: StoredValue::new(crate::views::bulk::Browse::new()),
             home_recent: RwSignal::new(Vec::<api::Game>::new()),
             games: RwSignal::new(Vec::<api::Game>::new()),

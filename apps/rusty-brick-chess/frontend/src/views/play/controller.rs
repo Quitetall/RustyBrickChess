@@ -690,10 +690,8 @@ impl Play {
         };
         let lang = self.language.get_untracked();
         let pgn = named_pgn(&lang, &payload);
-        let ply = self
-            .replay_ply
-            .get_untracked()
-            .unwrap_or(payload.moves.len());
+        let replay = self.replay_ply.get_untracked();
+        let ply = replay.unwrap_or(payload.moves.len());
         let ctx = self.ctx;
         // Outlives the view: a write is finished even if the view closes.
         spawn_detached(async move {
@@ -732,7 +730,7 @@ impl Play {
             match db_api::get_game(id).await {
                 Ok(game) if then == Then::Review => {
                     let title = crate::views::review::review_title(&lang, &game.white, &game.black);
-                    crate::handlers::open_review(ctx)((id, title));
+                    crate::handlers::open_review_at(ctx, id, title, replay);
                 }
                 Ok(game) => crate::handlers::open_game_at(ctx)((game, ply)),
                 Err(error) => self.fail(&error),

@@ -10,7 +10,9 @@ use leptos::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct Training {
+    lesson_draft: RwSignal<Option<LessonDraft>>,
     recent: RwSignal<Vec<Exercise>>,
+    pub open_daily: RwSignal<Option<bool>>,
     pub endgames: RwSignal<bool>,
     pub lesson: RwSignal<Option<rbc_wire::plans::Lesson>>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
@@ -36,12 +38,21 @@ pub struct ChapterRun {
     pub fen: String,
 }
 
+#[derive(Clone)]
+struct LessonDraft {
+    value: rbc_wire::plans::Lesson,
+    original: Option<rbc_wire::plans::Lesson>,
+    line: String,
+    branches: String,
+}
 impl Training {
     pub(super) fn new() -> Self {
         Self {
             recent: RwSignal::new(Vec::new()),
+            open_daily: RwSignal::new(None),
             endgames: RwSignal::new(false),
             lesson: RwSignal::new(None),
+            lesson_draft: RwSignal::new(None),
             puzzle_source: RwSignal::new(None),
             review_drill: RwSignal::new(None),
             mistake: RwSignal::new(None),
@@ -60,6 +71,8 @@ impl Training {
         });
     }
     pub fn clear(self, ctx: AppState) {
+        self.lesson_draft.set(None);
+        self.open_daily.set(None);
         self.endgames.set(false);
         self.lesson.set(None);
         self.puzzle_source.set(None);

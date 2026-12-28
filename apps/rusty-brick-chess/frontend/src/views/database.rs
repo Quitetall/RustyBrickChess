@@ -369,8 +369,9 @@ pub fn database(ctx: AppState) -> impl IntoView {
                             .get()
                             .into_iter()
                             .map(|p| {
-                                let name = p.name.clone();
+                                let name = p.name.clone();let opponent=p.name.clone();
                                 view! {
+                                    <div class="player-catalog-row">
                                     <button
                                         class="link"
                                         on:click=move |_| {
@@ -381,6 +382,10 @@ pub fn database(ctx: AppState) -> impl IntoView {
                                     >
                                         {format!("{} ({})", p.name, p.games)}
                                     </button>
+                                    <button class="prepare-player" data-player=opponent.clone() on:click=move |_|{
+                                        ctx.library.research.set(Some(rbc_wire::research::Query{player:opponent.clone(),collection:ctx.library.active_collection.get_untracked(),fen:ctx.analysis.fen.get_untracked(),game:ctx.analysis.selected_game_id.get_untracked(),..Default::default()}));
+                                        crate::handlers::switch_tab(ctx)(Tab::Stats)
+                                    }>{move||i18n::t(&language.get(),"plus.prepare")}</button></div>
                                 }
                             })
                             .collect_view()

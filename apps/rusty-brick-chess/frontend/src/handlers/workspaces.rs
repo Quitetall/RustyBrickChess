@@ -1426,6 +1426,9 @@ pub(crate) fn open_page_tab(s: AppState) -> impl Fn(WorkspaceKind) + Copy + 'sta
 /// Open a Library game in a review tab of its own. A game already under review
 /// goes to its tab; a blank New tab becomes the review.
 pub(crate) fn open_review(s: AppState) -> impl Fn((i64, String)) + Copy + 'static {
+    move |(game, title)| open_review_at(s, game, title, None)
+}
+pub(crate) fn open_review_at(s: AppState, game: i64, title: String, position: Option<usize>) {
     let ShellState {
         active_ws,
         tab,
@@ -1434,7 +1437,7 @@ pub(crate) fn open_review(s: AppState) -> impl Fn((i64, String)) + Copy + 'stati
     } = s.shell;
     let LibraryState { db_list, .. } = s.library;
     let save_workspace = crate::handlers::save_workspace(s);
-    move |(game, title): (i64, String)| {
+    {
         save_workspace();
         let active = active_ws.get_untracked();
         let existing =
@@ -1454,6 +1457,9 @@ pub(crate) fn open_review(s: AppState) -> impl Fn((i64, String)) + Copy + 'stati
                 key
             }
         };
+        if let Some(ply) = position {
+            update_workspace(workspaces, key, |w| w.ply = ply);
+        }
         active_ws.set(key);
         tab.set(Tab::Review);
     }

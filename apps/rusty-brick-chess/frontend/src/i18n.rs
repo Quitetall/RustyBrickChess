@@ -277,7 +277,11 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "No se encontraron ajustes",
     ),
     ("settings.manage", "Manage engines", "Gestionar motores"),
-    ("library.insights", "Insights", "Estadísticas"),
+    (
+        "library.insights",
+        "Research & stats",
+        "Investigación y estadísticas",
+    ),
     ("position.snapshot", "Position", "Posición"),
     (
         "position.analyze",
@@ -1559,6 +1563,40 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     ("plus.earlier", "Newer games", "Partidas más recientes"),
     ("plus.older", "Older games", "Partidas anteriores"),
+    ("plus.prepare", "Prepare", "Preparar"),
+    ("plus.resetfilters", "Clear research", "Limpiar búsqueda"),
+    (
+        "plus.activegame",
+        "Use Analysis game",
+        "Usar partida de Análisis",
+    ),
+    (
+        "plus.nodeviation",
+        "No deviation found. Check the source game and reference collection.",
+        "Sin novedad. Comprueba la partida y la colección de referencia.",
+    ),
+    (
+        "plus.emptysearch",
+        "No matching games. Try a different position or broaden the filters.",
+        "Sin partidas. Prueba otra posición o amplía los filtros.",
+    ),
+    (
+        "plus.draft",
+        "Unsaved draft · kept while you navigate this library",
+        "Borrador sin guardar · se conserva al navegar por esta biblioteca",
+    ),
+    ("plus.discard", "Revert edits", "Deshacer cambios"),
+    (
+        "plus.resumeedit",
+        "Resume lesson draft",
+        "Continuar borrador",
+    ),
+    ("plus.backevent", "Back to tournament", "Volver al torneo"),
+    (
+        "plus.eventempty",
+        "Start the tournament or use Step to create the first boards.",
+        "Inicia el torneo o avanza un paso para crear los primeros tableros.",
+    ),
     ("plus.pause", "Pause and save", "Pausar y guardar"),
     ("plus.retention", "Repeat accuracy", "Aciertos al repetir"),
     (
@@ -3406,8 +3444,8 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ),
     (
         "hub.stats_sub",
-        "Counts for the database you have open",
-        "Cifras de la base de datos abierta",
+        "Prepare for opponents and search positions",
+        "Preparar rivales y buscar posiciones",
     ),
     (
         "newtab.review_sub",

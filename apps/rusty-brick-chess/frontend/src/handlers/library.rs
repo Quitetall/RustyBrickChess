@@ -152,6 +152,10 @@ fn forget_old_database(s: AppState, name: &str) {
         .update(|list| list.iter_mut().for_each(Workspace::forget_game));
     s.library.library_page.cancel();
     s.library.browse().clear();
+    s.library.research.set(None);
+    s.library.event.set(None);
+    s.library.watching.set(false);
+    s.library.benchmarks.set(false);
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
