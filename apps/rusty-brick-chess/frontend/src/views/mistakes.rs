@@ -33,10 +33,7 @@ pub(crate) fn unsolved(you: &Option<Result<You, String>>, solved: &Solved) -> Ve
         Some(Ok(you)) => you
             .mistakes
             .iter()
-            .filter(|m| {
-                !m.exercise.as_ref().is_some_and(|e| e.solved && !e.due)
-                    && !solved.contains(&(m.game_id, m.ply))
-            })
+            .filter(|m| m.eligible() && !solved.contains(&(m.game_id, m.ply)))
             .cloned()
             .collect(),
         _ => Vec::new(),

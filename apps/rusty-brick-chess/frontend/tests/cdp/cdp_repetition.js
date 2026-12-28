@@ -13,7 +13,13 @@ withBrowser(async({evaluate,command,destination,view,click,clickSquare,screensho
     if(!r.ok)throw Error(r.status+" "+await r.text());
     return r.json();
   })()`);
-  const queue=()=>api("training/due");
+  const queue=async()=>{
+    const due=await api("training/due");
+    const dashboard=await api("training/dashboard?rating=1500");
+    assert.equal(dashboard.failed,false);
+    assert.deepEqual(dashboard.queue,due,"Train and the standalone queue disagree");
+    return due;
+  };
   const hub=async n=>{
     await destination("train");
     await view("train");

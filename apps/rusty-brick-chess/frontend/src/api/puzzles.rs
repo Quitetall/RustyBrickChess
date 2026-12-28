@@ -46,11 +46,10 @@ pub async fn puzzle_attempts(limit: u32) -> Result<Vec<PuzzleAttempt>, String> {
     get_with("/api/puzzles/attempts", &query).json().await
 }
 
-pub async fn review_queue(player: &str) -> Result<rbc_wire::repetition::Queue, String> {
-    let query = rbc_wire::YouQuery {
-        player: (!player.is_empty()).then(|| player.to_owned()),
-    };
-    get_with("/api/training/due", &query)
+pub async fn training_dashboard(
+    query: &rbc_wire::repetition::DashboardQuery,
+) -> Result<rbc_wire::repetition::Dashboard, String> {
+    get_with("/api/training/dashboard", query)
         .on_game()
         .await?
         .json()

@@ -133,28 +133,6 @@ struct Chosen {
     options: knightlm_engine::EngineOptions,
 }
 
-/// The configured engine called `name`, by its name or its path.
-pub(crate) fn configured(
-    settings: &Settings,
-    name: &str,
-) -> Result<(EngineEntry, Option<u32>), ApiError> {
-    if let Some(id) = name.strip_prefix("profile:") {
-        for entry in &settings.engines {
-            if let Some(p) = entry.profiles.iter().find(|p| p.id == id && p.valid()) {
-                return Ok((entry.configured(p), Some(p.depth)));
-            }
-        }
-        return Err(ApiError::BadRequest("Unknown engine profile".into()));
-    }
-    let entry = settings
-        .engines
-        .iter()
-        .find(|e| e.path == name)
-        .or_else(|| settings.engines.iter().find(|e| e.name == name))
-        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))?;
-    Ok((entry.clone(), entry.active().map(|p| p.depth)))
-}
-
 /// The engine that answers about `fen`: `entry`, else the variant engine for a
 /// variant and the default engine for chess. `variant` is normalized.
 fn choose(

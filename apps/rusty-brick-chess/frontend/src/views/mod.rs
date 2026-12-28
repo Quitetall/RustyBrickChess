@@ -8,6 +8,7 @@ pub(crate) mod bulk;
 pub mod command;
 pub mod compare;
 pub mod database;
+mod feedback;
 pub mod home;
 pub mod icons;
 pub mod layouts;

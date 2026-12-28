@@ -1074,11 +1074,16 @@ impl Db {
                 let revision = board.revision;
                 crate::repetition::record(
                     tx,
-                    "study",
-                    &run.user,
-                    &run.board_id,
-                    &revision.to_string(),
-                    run.missed == 0 && run.hints == 0,
+                    crate::repetition::ExerciseRef::Study {
+                        user: &run.user,
+                        board: &run.board_id,
+                        revision,
+                    },
+                    if run.hints > 0 {
+                        crate::repetition::AttemptOutcome::Assisted
+                    } else {
+                        (run.missed == 0).into()
+                    },
                 )?;
             }
             let mut rows = tx.prepare(

@@ -8,6 +8,7 @@ the HTTP contract, the packet format, `knightlm-uci`, and the match driver.
 """
 
 import argparse
+import socket
 import tempfile
 from pathlib import Path
 
@@ -83,11 +84,18 @@ def main():
     import uvicorn
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--port-file", type=Path)
     parser.add_argument("--illegal", action="store_true", help="always answer an illegal move")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        uvicorn.run(build_app(tmp, args.illegal), host="127.0.0.1", port=args.port, log_level="warning")
+        config = uvicorn.Config(build_app(tmp, args.illegal), log_level="warning")
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", args.port))
+            listener.listen()
+            if args.port_file:
+                args.port_file.write_text(str(listener.getsockname()[1]))
+            uvicorn.Server(config).run(sockets=[listener])
 
 
 if __name__ == "__main__":

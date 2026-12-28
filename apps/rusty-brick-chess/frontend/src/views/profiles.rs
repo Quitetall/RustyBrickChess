@@ -32,11 +32,24 @@ pub fn profiles(entries: &[EngineEntry]) -> Vec<(String, String)> {
 }
 
 pub fn picker(ctx: AppState, selected: RwSignal<String>) -> impl IntoView {
+    profile_field(ctx, selected, "uci.profile")
+}
+
+/// Persist only explicit choices from the manager. Workspace overrides stay temporary.
+pub(super) fn defaults(ctx: AppState) -> impl IntoView {
+    let settings = ctx.settings;
+    view! {<div class="engine-defaults">
+    {[(settings.play_profile,"nav.play","rbc.engine.play"),(settings.analysis_profile,"nav.analysis","rbc.engine.analysis"),(settings.spar_profile,"nav.train","rbc.engine.train")].into_iter().map(|(signal,label,key)|view!{
+    <div on:change=move |_|crate::store::set(key,&signal.get_untracked())>{profile_field(ctx,signal,label)}</div>
+    }).collect_view()}
+    </div>}
+}
+fn profile_field(ctx: AppState, selected: RwSignal<String>, label: &'static str) -> impl IntoView {
     let language = ctx.settings.language;
     let entries = ctx.settings.engines;
     view! {
         <label class="profile-picker" hidden=move ||entries.with(|v|v.iter().all(|e|e.profiles.is_empty()))>
-            {move ||i18n::t(&language.get(),"uci.profile")}
+            {move ||i18n::t(&language.get(),label)}
             <select disabled=move ||ctx.shell.tab.get()==crate::model::Tab::Analysis && ctx.analysis.thinking.get() prop:value=move ||selected.get() on:change=move |ev|selected.set(event_target_value(&ev))>
                 <option value="">{move ||i18n::t(&language.get(),"play.default_engine")}</option>
                 {move ||profiles(&entries.get()).into_iter().map(|(key,name)|view!{

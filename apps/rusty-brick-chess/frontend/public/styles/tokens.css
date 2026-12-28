@@ -90,3 +90,5 @@
   --radius: 0px; --radius-s: 0px;
   --shadow: none; --board-shadow: none; --rail-hover: rgba(0, 0, 0, .1);
 }
+
+:root { --control-gap: .5rem; --panel-gap: 1rem; --focus-width: 2px; }

@@ -400,7 +400,12 @@ def exercise(root):
     api("/api/settings", {"sound_enabled": False, "sound_volume": 0})
     assert not json.loads(api("/api/settings"))["sound_enabled"]
     assets = {}
-    for name in ["index.html", "pkg/rbc-frontend.js", "pkg/rbc-frontend_bg.wasm", "styles/shell.css", "styles/app.css"]:
+    for name in [
+        "index.html",
+        "pkg/rbc-frontend.js",
+        "pkg/rbc-frontend_bg.wasm",
+        *sorted(str(path.relative_to(resources)).replace("\\", "/") for path in (resources / "styles").glob("*.css")),
+    ]:
         data = api("/" if name == "index.html" else "/" + name)
         digest = hashlib.sha256(data).hexdigest()
         assert digest == hashlib.sha256((resources / name).read_bytes()).hexdigest(), name

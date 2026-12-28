@@ -248,3 +248,122 @@ fn your_chess(db: &Db, player: Option<String>) -> anyhow::Result<You> {
     out.openings.truncate(OPENINGS);
     Ok(out)
 }
+
+use rbc_wire::repetition::{BoardPreview, Dashboard, DashboardQuery, Reading};
+
+pub async fn training_dashboard(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Query(q): Query<DashboardQuery>,
+) -> Result<Json<Dashboard>, ApiError> {
+    Ok(Json(
+        state
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                dashboard(db, q)
+            })
+            .await?,
+    ))
+}
+
+// Each section can fail independently. Never replace cached repertoires on error.
+fn dashboard(db: &Db, mut q: DashboardQuery) -> anyhow::Result<Dashboard> {
+    let names = your_names(db, q.player.take())?;
+    let mut d = Dashboard::default();
+    let mut partial = || {
+        d.failed = true;
+    };
+    match db.review_queue(&names, "you") {
+        Ok(queue) => d.queue = queue,
+        Err(_) => partial(),
+    }
+    match db.repertoires() {
+        Ok(sets) => {
+            if let Some(rep) = sets
+                .iter()
+                .filter(|s| s.due > 0)
+                .min_by_key(|s| Some(s.id) != d.queue.repertoire)
+            {
+                match db.next_repertoire_card(rep.id) {
+                    Ok(card) => d.due = card.map(|c| (rep.clone(), c)),
+                    Err(_) => partial(),
+                }
+            }
+            d.sets = Some(sets);
+        }
+        Err(_) => partial(),
+    }
+    match db.exercises(&names) {
+        Ok(rows) => {
+            d.mistake = rows
+                .into_iter()
+                .filter(|m| m.eligible())
+                .min_by_key(|m| Some((m.game_id, m.ply)) != d.queue.mistake)
+        }
+        Err(_) => partial(),
+    }
+    match reading(db, &q) {
+        Ok(r) => d.reading = r,
+        Err(_) => partial(),
+    }
+    if d.due.is_none() && d.mistake.is_none() && d.queue.puzzle.is_none() {
+        match db.next_puzzle(Some(q.rating), q.theme.as_deref().filter(|s| !s.is_empty())) {
+            Ok(p) => d.puzzle = p,
+            Err(_) => partial(),
+        }
+    }
+    Ok(d)
+}
+
+fn reading(db: &Db, q: &DashboardQuery) -> anyhow::Result<Option<Reading>> {
+    let Some(item) = db
+        .studies()?
+        .into_iter()
+        .find(|s| q.study.as_ref().is_none_or(|id| id == &s.id))
+    else {
+        return Ok(None);
+    };
+    let id = item.id;
+    let list = db.chapters(&id)?;
+    let progress = db.study_progress(&id, "you")?;
+    let pending =
+        |c: &&rbc_wire::Chapter| !progress.iter().any(|p| p.chapter_id == c.id && p.completed);
+    let Some(ch) = list
+        .iter()
+        .filter(pending)
+        .find(|c| Some(&c.id) == q.chapter.as_ref())
+        .or_else(|| list.iter().find(pending))
+        .or_else(|| list.first())
+    else {
+        return Ok(None);
+    };
+    let board_id = q
+        .board
+        .clone()
+        .filter(|b| ch.board_ids().contains(b) || ch.primary_board_id == *b)
+        .unwrap_or_else(|| {
+            ch.board_ids()
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| ch.primary_board_id.clone())
+        });
+    if board_id.is_empty() {
+        return Ok(None);
+    }
+    let board = db
+        .board(&board_id)?
+        .ok_or_else(|| anyhow::anyhow!("missing study board"))?;
+    Ok(Some(Reading {
+        id,
+        title: item.title,
+        chapter: ch.id.clone(),
+        name: ch.title.clone(),
+        done: list.len() - list.iter().filter(pending).count(),
+        total: list.len(),
+        board: BoardPreview {
+            id: board.id,
+            revision: board.revision,
+            start_fen: board.start_fen,
+        },
+    }))
+}

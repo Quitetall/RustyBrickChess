@@ -1,0 +1,199 @@
+/* Guided review uses the same board and report for every attempt. */
+.guide-summary {display:grid;gap:.8rem}
+.review-side .guide-summary[hidden],.review-side .guided-controls[hidden],.review-now [hidden] {display:none}
+.guided-controls {display:grid;gap:.45rem;flex:none}
+.guide-row {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.guide-row:empty,.moment-actions:empty {display:none}
+.review-side .guide-row button,.review-side .guide-lines button {background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s);font:inherit;font-size:.86rem;cursor:pointer;padding:.43rem .65rem}
+.review-side .guide-row button:hover,.review-side .guide-lines button:hover {border-color:var(--live)}
+.review-side .guide-row button:disabled {opacity:.5;cursor:default}
+.review-side .guide-progress {color:var(--muted);font-variant-numeric:tabular-nums;margin-inline-start:auto}
+.guide-lines {display:grid;gap:.4rem;min-width:0}
+.guide-lines .guide-pv {display:grid;grid-template-columns:4rem 1fr;gap:.4rem;text-align:left;align-items:baseline}
+.guide-pv strong,.guide-sequence {font-family:var(--num)}
+.review-side .guide-pv[aria-pressed=true] {border-color:var(--live)}
+.guide-lesson .guide-row {margin-top:.65rem}
+.review-side .guide-lesson .guide-row button:first-child {color:var(--live);border-color:var(--live)}
+.guided-attempt[data-grade=correct] strong {color:var(--live)}
+.guided-attempt[data-grade=retry] strong {color:var(--act)}
+.guide-sequence {max-height:5em;overflow:auto}
+.review-side .review-now {max-height:42vh;overflow-y:auto}
+
+/* Bounded Library pages and selection tools */
+.lib-record {display:grid;grid-template-columns:2rem minmax(510px,1fr);align-items:center;min-width:542px}
+.lib-record.chosen {background:var(--raised);outline:1px solid var(--live);outline-offset:-1px}
+.lib-record .select-game,.page-check input {width:1rem;height:1rem;accent-color:var(--live);cursor:pointer}
+.lib-record .select-game {justify-self:center}
+.lib-list .lib-table .row.head {margin-inline-start:2rem;position:sticky;top:0;z-index:1;background:var(--surface)}
+.lib-list .lib-table {max-height:clamp(18rem,60dvh,56rem);overscroll-behavior:contain}
+.bulk-controls,.bulk-actions,.bulk-choices,.page-jump,.page-check {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;min-width:0}
+.bulk-bar {display:grid;gap:.4rem;padding:.25rem 0}
+.bulk-actions {padding:.6rem;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--surface)}
+.bulk-bar :is(button,input,select),.bulk-filters :is(input,select){font:inherit;font-size:.85rem;color:var(--ink);background:var(--sunk);padding:.4rem .6rem;border:1px solid var(--line-strong);border-radius:var(--radius-s);width:auto;min-width:0;max-width:100%;box-sizing:border-box}
+.bulk-bar button {background:var(--raised);cursor:pointer}
+.bulk-bar button[aria-pressed=true] {color:var(--live);border-color:var(--live)}
+.bulk-bar :is(.bulk-apply,.bulk-restore){background:var(--act);color:var(--act-ink)}
+.bulk-bar [hidden],.lib-preview [hidden],.lib-filters[hidden],.bulk-message:empty {display:none!important}
+.bulk-bar button:disabled {opacity:.55;cursor:default}
+.bulk-bar .page-jump input {width:5.4rem}
+.page-jump {margin-inline-start:auto;font: .86rem var(--num)}
+.page-check,.bulk-message {font-size:.86rem}
+.bulk-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.5rem;grid-column:1/-1;flex:1 0 100%;width:100%}
+.bulk-filters label {min-width:0}
+.bulk-filters input:not([type=checkbox]),.bulk-filters select {width:100%}
+.bulk-filters .checkline {display:flex;align-items:center;gap:.4rem;flex-direction:row}
+.lib-tags {color:var(--live);overflow-wrap:anywhere}
+.saved-search summary {cursor:pointer;color:var(--ink);font-size:.86rem}
+.saved-search[open] {flex:1 0 100%}
+.saved-content {padding:.55rem 0;display:grid;gap:.35rem}
+.saved-row {display:flex;gap:.35rem}
+.saved-row .saved-open,.saved-row .search-name {flex:1;overflow-wrap:anywhere;text-align:left}
+.trash-note {color:var(--muted);font-size:.85rem}
+.library .lib-empty [hidden] {display:none}
+.lib-peek {display:none}
+@media(max-width:1099px){
+ .library .lib-peek:not([hidden]) {display:block;align-self:start;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s);padding:.5rem;cursor:pointer}
+ .library .lib-main.peek .lib-preview {display:grid;grid-template-columns:minmax(120px,210px) 1fr;grid-auto-rows:min-content;align-items:start;grid-row:1}
+ .library .lib-main.peek .lib-preview > :first-child {grid-row:1/6}
+ .library .lib-main.peek .lib-preview .row-btns {flex-wrap:wrap}
+}
+@media(max-width:560px){
+ .library .lib-main.peek .lib-preview {grid-template-columns:minmax(0,1fr)}
+ .library .lib-main.peek .lib-preview > :first-child {max-width:180px;grid-row:auto}
+}
+
+/* The repertoire uses the same board allocation as Explorer. */
+.book-editor {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(365px,32vw,520px);
+  max-width:calc(100dvh - 80px + clamp(365px,32vw,520px));margin:auto;gap:clamp(14px,2vw,32px);
+  --board-reserve:112px;--board-max:100%;align-items:start
+}
+.book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,max(280px,100dvh - 112px))!important;margin-inline:auto 0!important}
+.book-editor .panel {min-width:0;max-height:calc(100dvh - 100px);overflow:auto;gap:.85rem;overflow-wrap:anywhere}
+.book-editor fieldset {display:grid;gap:.7rem;margin:0;padding:0;border:none;min-width:0}
+.book-editor summary {cursor:pointer;font-weight:600;padding:.5rem 0}
+.book-editor :is(h2,.panel-head) {margin:0}
+.book-editor [role=status]:empty {display:none}
+.book-editor textarea {width:100%;resize:vertical;margin-top:.45rem}
+.book-editor button,.book-editor .muted {font-size:.86rem}
+.tree-trail,.tree-line {display:flex;gap:.32rem;align-items:center;flex-wrap:wrap}
+.tree-trail {max-height:9rem;overflow:auto;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
+.tree-trail button,.tree-line button {padding:.48rem .62rem}
+.tree-trail [aria-current=true],.opening-inspector .tree-open {background:var(--act);color:var(--act-ink);border-color:transparent}
+.tree-lines {display:grid;gap:.45rem}
+.tree-step {flex:1;text-align:left;display:flex;gap:.7rem;align-items:center}
+.tree-step strong {font-size:1.02rem}
+.tree-confirm {flex-basis:100%;padding:.65rem;background:var(--surface)}
+.tree-confirm button {margin:.5rem .3rem 0}
+.tree-shared {color:var(--live)}
+.tree-jump {display:block;width:100%;text-align:left;margin:.3rem 0;white-space:normal;overflow-wrap:anywhere}
+.opening-inspector .rep-row .rep-name {flex-basis:100%}
+@media (max-width:850px) {
+  .book-editor {grid-template-columns:minmax(0,1fr);max-width:600px}
+  .book-editor .panel {max-height:none;overflow:visible}
+  .book-editor .board-wrap:not([style*="px, 100%"]) {width:min(100%,58dvh)!important;margin-inline:auto!important}
+}
+.tree-scroll {max-height:27dvh;overflow:auto;background:var(--sunk);border-radius:var(--radius-s)}
+.tree-scroll button {display:block;width:100%;border:0;text-align:left;padding:.42rem;background:transparent}
+.tree-scroll button:hover {background:var(--raised)}
+.tree-scroll [aria-current=true] {color:var(--live);font-weight:700;background:var(--raised)}
+
+/* Study and Analysis share PGN annotation controls. */
+.annotation-palette,.annotation-index {display:grid;gap:.5rem;margin-top:.6rem;min-width:0}
+.annotation-palette .move-glyphs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.annotation-palette .move-glyphs button {min-width:0;padding:.45rem .12rem;font-size:.93rem}
+.annotation-palette summary {cursor:pointer;color:var(--ink-2);font-size:.83rem;padding:.2rem 0}
+.annotation-actions,.lesson-format {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:.5rem 0}
+.annotation-actions button,.lesson-format button {padding:.35rem .46rem;font-size:.8rem}
+.lesson-draft,.annotation-state {font-size:.78rem;color:var(--live)}
+.annotation-state {margin-left:auto}
+.chapter-row.has-draft .chapter-name::after {content:" •";color:var(--live)}
+.annotation-index[hidden],.lesson-draft[hidden],.clear-diagram[hidden],
+.split-workspace[data-inspector=lesson] .annotation-index,
+[data-study-mode=edit] .study-inspector .current-comment {display:none}
+.annotation-index .annotation-rows {display:grid;gap:.5rem}
+.annotation-index .annotation-row {display:grid;gap:.22rem;padding:.45rem 0;border-bottom:1px solid var(--line)}
+.annotation-index .annotation-move {text-align:left;justify-self:start}
+.annotation-index [aria-current=true] {color:var(--live)}
+.annotation-index .annotation-text {white-space:pre-wrap;overflow-wrap:anywhere}
+.annotation-search {width:100%;padding:.55rem;background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-s)}
+.study-inspector .move-note-label {display:grid;gap:.4rem}
+.study-inspector .move-note-hint {font-size:.8rem}
+.split-workspace[data-study-mode=edit] .study-content .move-tree {max-height:20vh}
+
+/* Settings: portable preferences and database recovery. */
+.preference-save,.storage-head {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.preference-state,.storage-result,.profile-message {color:var(--live);font-size:.87rem}
+.storage-error {color:var(--act);overflow-wrap:anywhere}
+.preferences .storage-settings {min-width:0;padding:1rem;border:1px solid var(--line);background:var(--bg);border-radius:var(--radius);scroll-margin-top:1rem}
+.storage-settings fieldset {display:grid;gap:1rem;min-width:0;border:none;padding:0;margin:1rem 0 0}
+.storage-block,.backup-row {display:grid;min-width:0;gap:.6rem;overflow-wrap:anywhere}
+.storage-block+.storage-block,.preference-profiles {border-top:1px solid var(--line);padding-top:1rem}
+.storage-block h4,.storage-block p {margin:0}
+.storage-block code,.storage-block .muted,.preference-profiles .muted {font-size:.86rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.storage-block code {color:var(--ink-2);user-select:all}
+.storage-block>.row-btns,.backup-row .row-btns,.preference-profiles .row-btns,.preferences .preference-reset {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.storage-block>button,.storage-head button {justify-self:start}
+.storage-settings .make-backup,.preference-save .commit-settings {background:var(--act);color:var(--act-ink);font-weight:650;border-color:transparent}
+.backup-row {border-radius:var(--radius-s);background:var(--surface);padding:.85rem}
+.preferences .preference-reset {margin-top:.35rem}
+.preferences .preference-reset select {flex:0 1 14rem}
+.preferences .preference-reset button,.preferences .reset-key {padding:.4rem .65rem;font-size:.82rem}
+.preferences .keybinds label {min-width:0}
+.preferences .reset-key {align-self:start}
+.preference-profiles .row-btns {margin-bottom:.65rem}
+.preference-profiles .profile-item strong {margin-right:auto;overflow-wrap:anywhere}
+.preference-profiles input[type=file] {display:block;margin-top:.3rem}
+.preference-save [hidden] {display:none}
+.preferences .storage-settings button:not(.primary,.restore-confirm),.preferences .preference-profiles button {
+  background:var(--raised);color:var(--ink);border:1px solid var(--line-strong)
+}
+.preferences .storage-settings button:not(:disabled):hover,.preferences .preference-profiles button:not(:disabled):hover {border-color:var(--live)}
+.storage-block .backup-row {grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:1rem}
+.backup-row>strong,.backup-row>span,.backup-row>details {grid-column:1}
+.backup-row>.row-btns:first-of-type {grid-column:2;grid-row:1/4}
+.backup-row>p,.backup-row>.row-btns:last-child:not(:first-of-type) {grid-column:1/-1}
+.storage-block>.row-btns {justify-content:space-between}
+.storage-block>.row-btns:has(.make-backup) {justify-content:flex-start}
+.preferences .storage-settings code {display:block;max-width:100%;word-break:break-word}
+@media(max-width:960px){
+ .storage-block .backup-row {display:flex;flex-direction:column;align-items:stretch}
+ .storage-block .backup-row input {width:100%}
+}
+
+/* Personal exercises share the Trainer board and index. */
+.drill-filters:not([hidden]) {display:flex;flex-wrap:wrap;gap:.45rem;margin:.25rem 0 .65rem}
+.drill-filters :is(select,input) {flex:1 1 8rem;min-width:0;width:100%;font:inherit;font-size:.85rem;color:var(--ink);background:var(--sunk);border:1px solid var(--line);padding:.5rem;border-radius:var(--radius-s)}
+.drill-context,.drill-feedback {display:grid;gap:.35rem;line-height:1.45;overflow-wrap:anywhere;font-size:.9rem;color:var(--ink-2)}
+.drill-context strong {color:var(--ink)}
+.drill-context .drill-repeat,.drill-select[aria-pressed=true] {color:var(--live)}
+.drill-feedback {margin:.4rem 0;background:var(--sunk);border-left:3px solid var(--live);padding:.7rem;border-radius:var(--radius-s)}
+.drill-feedback button {justify-self:start}
+.drill-generated {display:block;color:var(--ink-2);line-height:1.4;margin-bottom:.4rem}
+.drill-error:empty {display:none}
+
+/* Fit the review strip beside its shortcuts at desktop widths. */
+.train-hub .review-schedule {
+  display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;
+  padding:.75rem 0;border-bottom:1px solid var(--line);min-width:0
+}
+.srs-summary {display:grid;gap:.2rem}
+.srs-summary span,.review-schedule details {font-size:.83rem;color:var(--ink-2)}
+.srs-summary span:empty,.srs-actions:empty {display:none}
+.srs-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.srs-actions button {display:flex;align-items:center;gap:.5rem;font-size:.9rem;padding:.5rem .65rem}
+.srs-actions b {font-variant-numeric:tabular-nums;color:var(--live)}
+.review-schedule details {margin-inline-start:auto}
+.review-schedule details[open] {flex-basis:100%}
+.review-schedule summary {cursor:pointer}
+.review-schedule p {max-width:72ch;line-height:1.55}
+@container (min-width:42rem) {
+  .train-hub:has(.review-schedule) .train-feature {min-height:184px;padding-block:12px}
+  .train-hub:has(.review-schedule) .home-still {width:158px}
+  .train-hub:has(.review-schedule) .train-choose {margin:.9rem 0 .65rem}
+  .train-hub:has(.review-schedule) .train-tile .newtab-card {min-height:84px;padding-block:.8rem}
+}
+@container (max-width:42rem) {
+  .review-schedule .srs-actions {flex-basis:100%;order:2}
+  .srs-actions button {flex:1 1 8rem;justify-content:space-between}
+}

@@ -141,7 +141,7 @@ impl Db {
                 reviews: card.reviews,
                 lapses: card.lapses,
             }
-            .grade(correct);
+            .grade(correct.into());
             tx.execute(
                 "UPDATE repertoire_cards
              SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,

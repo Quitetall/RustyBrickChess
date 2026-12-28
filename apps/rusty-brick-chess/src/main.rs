@@ -14,6 +14,7 @@ Usage:
   rusty-brick-chess --version  print the version
   rusty-brick-chess --help     show this message
 
+  rusty-brick-chess health     inspect RBC_DB read-only without migration
   rusty-brick-chess backups    list local database snapshots without opening RBC_DB
   rusty-brick-chess recover ID NAME
                                verify and restore to a new NAME.db beside RBC_DB
@@ -43,6 +44,15 @@ Environment:
 async fn main() -> anyhow::Result<()> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.first().map(String::as_str) {
+        Some("health") if arguments.len() == 1 => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&rbc_db::health_report(
+                    &rusty_brick_chess::db_path_from_env()?
+                )?)?
+            );
+            return Ok(());
+        }
         Some("backups" | "recover") => {
             let dir = rusty_brick_chess::data_dir_from_env()?.join("backups");
             match arguments.as_slice() {

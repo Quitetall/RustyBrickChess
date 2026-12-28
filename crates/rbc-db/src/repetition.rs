@@ -26,7 +26,8 @@ impl Default for State {
 }
 
 impl State {
-    pub fn grade(self, correct: bool) -> Self {
+    pub fn grade(self, outcome: AttemptOutcome) -> Self {
+        let correct = outcome == AttemptOutcome::Correct;
         let ease = (self.ease + if correct { 0.1 } else { -0.2 }).clamp(1.3, 3.);
         let interval = if !correct || self.reviews == 0 {
             1.
@@ -76,17 +77,69 @@ pub(crate) fn migrate_v18(conn: &Connection) -> Result<()> {
 /// retry still updates the exercise's ordinary score, but cannot farm reviews.
 pub(crate) fn record(
     conn: &Connection,
-    kind: &str,
-    owner: &str,
-    item: &str,
-    answer: &str,
-    correct: bool,
+    exercise: ExerciseRef<'_>,
+    outcome: AttemptOutcome,
 ) -> Result<()> {
+    record_at(conn, exercise, outcome, "now")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttemptOutcome {
+    Correct,
+    Incorrect,
+    Assisted,
+    Revealed,
+}
+impl From<bool> for AttemptOutcome {
+    fn from(ok: bool) -> Self {
+        if ok { Self::Correct } else { Self::Incorrect }
+    }
+}
+
+/// Stable scheduling keys. Multiple source games can share a mistake.
+/// Repertoire cards have their own persisted state.
+#[derive(Clone, Copy)]
+pub(crate) enum ExerciseRef<'a> {
+    Puzzle(&'a str),
+    Mistake {
+        player: &'a str,
+        position: &'a str,
+        best: &'a str,
+    },
+    Study {
+        user: &'a str,
+        board: &'a str,
+        revision: i64,
+    },
+}
+fn record_at(
+    conn: &Connection,
+    exercise: ExerciseRef<'_>,
+    outcome: AttemptOutcome,
+    now: &str,
+) -> Result<()> {
+    let version;
+    let (kind, owner, item, answer) = match exercise {
+        ExerciseRef::Puzzle(id) => ("puzzle", "", id, ""),
+        ExerciseRef::Mistake {
+            player,
+            position,
+            best,
+        } => ("mistake", player, position, best),
+        ExerciseRef::Study {
+            user,
+            board,
+            revision,
+        } => {
+            version = revision.to_string();
+            ("study", user, board, version.as_str())
+        }
+    };
     let previous = conn
         .query_row(
-            "SELECT interval_days,ease,reviews,lapses,due_at<=datetime('now') FROM repetition
+            "SELECT interval_days,ease,reviews,lapses,due_at<=datetime(?) FROM repetition
          WHERE kind=? AND owner=? AND item=? AND answer=?",
-            params![kind, owner, item, answer],
+            params![now, kind, owner, item, answer],
             |r| {
                 Ok((
                     State {
@@ -105,9 +158,9 @@ pub(crate) fn record(
         Some((s, true)) => s,
         None => State::default(),
     }
-    .grade(correct);
+    .grade(outcome);
     conn.execute("INSERT OR REPLACE INTO repetition(kind,owner,item,answer,due_at,interval_days,ease,reviews,lapses)
-        VALUES (?,?,?,?,datetime('now',?),?,?,?,?)",params![kind,owner,item,answer,state.delay(),state.interval,state.ease,state.reviews,state.lapses])?;
+        VALUES (?,?,?,?,datetime(?,?),?,?,?,?)",params![kind,owner,item,answer,now,state.delay(),state.interval,state.ease,state.reviews,state.lapses])?;
     Ok(())
 }
 
@@ -175,17 +228,11 @@ impl Db {
         if !names.is_empty() {
             // The same player may have reached this position by several
             // move orders. Select the newest eligible source, as Trainer does.
-            let bind = (1..=names.len())
-                .map(|i| format!("?{i}"))
-                .collect::<Vec<_>>()
-                .join(",");
+            let sources = crate::exercises::eligible_sources(names);
             let mut stmt=conn.prepare(&format!(
                 "WITH eligible AS (SELECT x.game_id,x.ply,r.due_at,
                  row_number() OVER(PARTITION BY r.owner,r.item,r.answer ORDER BY x.game_id DESC,x.ply) AS n
-                 FROM review_exercises x JOIN games g ON g.id=x.game_id JOIN repetition r
-                 ON r.kind='mistake' AND r.item=x.position AND r.answer=x.best
-                 AND r.owner=CASE WHEN x.white THEN g.white ELSE g.black END
-                 WHERE r.owner IN ({bind}) AND CASE WHEN x.white THEN g.black ELSE g.white END COLLATE NOCASE NOT IN ({bind}))
+                 {sources} AND r.due_at IS NOT NULL)
                  SELECT game_id,ply,due_at,due_at<=datetime('now') FROM eligible WHERE n=1 ORDER BY due_at,game_id DESC,ply"))?;
             let mut rows = stmt.query(rusqlite::params_from_iter(names))?;
             while let Some(row) = rows.next()? {
@@ -201,4 +248,25 @@ impl Db {
         queue.scheduled = scheduled;
         Ok(queue)
     }
+}
+
+#[test]
+fn free_practice_does_not_move_the_due_boundary() {
+    let db = Db::open_memory().unwrap();
+    let mut writer = db.conn();
+    let conn = writer.savepoint().unwrap();
+    let id = ExerciseRef::Puzzle("example");
+    for (at, correct) in [
+        ("2026-01-01 00:00:00", true),
+        ("2026-01-01 23:59:59", false),
+        ("2026-01-02 00:00:00", true),
+    ] {
+        record_at(&conn, id, correct.into(), at).unwrap();
+    }
+    let row: (String, i64, i64) = conn
+        .query_row("SELECT due_at,reviews,lapses FROM repetition", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .unwrap();
+    assert_eq!(row, ("2026-01-05 00:00:00".into(), 2, 0));
 }

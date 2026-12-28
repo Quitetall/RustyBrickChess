@@ -2470,8 +2470,8 @@ const STRINGS: &[(&str, &str, &str)] = &[
     ("srs.many", "{n} reviews due", "{n} repasos pendientes"),
     (
         "srs.next",
-        "Next review · {date} UTC",
-        "Próximo repaso · {date} UTC",
+        "Next review · {date}",
+        "Próximo repaso · {date}",
     ),
     ("srs.how", "How reviews work", "Cómo funcionan los repasos"),
     (

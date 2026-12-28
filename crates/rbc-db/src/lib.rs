@@ -8,6 +8,8 @@
 //! One module per kind of record. Each holds its types, the `Db` methods for
 //! them, and the `&Connection` helpers those methods share.
 
+mod health;
+pub use health::health_report;
 pub mod rating;
 pub mod tournament;
 
