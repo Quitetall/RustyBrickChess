@@ -104,6 +104,17 @@ pub(super) fn column(page: Page) -> impl IntoView {
                                 ></textarea>
                             }.into_any()
                         }}
+                        <button class="study-make-lesson" disabled=move||page.board_moves.with(Vec::is_empty) on:click=move |_|{
+                          if let Some(b)=page.board.get_untracked(){
+                            let Some(ch)=page.chapters.with_untracked(|list|list.iter().find(|ch|Some(&ch.id)==page.active_chapter.get_untracked().as_ref()).cloned())else{return};
+                            if !matches!(b.variant.as_str(),"standard"|"chess"|""){message.set(t("plan.no_chapter").into());return}
+                            page.ctx.training.lesson.set(Some(rbc_wire::plans::Lesson{
+                              title:ch.title,fen:b.start_fen,line:page.board_moves.get_untracked(),mode:rbc_wire::plans::Mode::Lesson,
+                              hint:String::new(),alternatives:vec![],prerequisite:String::new(),explanation:notes_for(typed_notes,chapters,&ch.id)
+                            }));
+                            crate::handlers::switch_tab(page.ctx)(crate::model::Tab::Train);
+                          }
+                        }>{move||t("plan.make")}</button>
                         <div class="study-meta">
                             <label>
                                 {move || t("study.description")}

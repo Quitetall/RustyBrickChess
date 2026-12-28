@@ -529,7 +529,28 @@ pub async fn tablebase(
             .best_move(&pos)
             .map_err(refused)?
             .map(|(mv, _)| UciMove::from_move(mv, CastlingMode::Standard).to_string());
+        let current_wdl = tb.probe_wdl(&pos).ok().map(|outcome| {
+            use shakmaty_syzygy::AmbiguousWdl::*;
+            match outcome {
+                Win => "win",
+                MaybeWin => "maybe-win",
+                CursedWin => "cursed-win",
+                Draw => "draw",
+                BlessedLoss => "blessed-loss",
+                MaybeLoss => "maybe-loss",
+                Loss => "loss",
+            }
+            .to_owned()
+        });
+        let (dtz, rounded) = match tb.probe_dtz(&pos).ok() {
+            Some(shakmaty_syzygy::MaybeRounded::Rounded(d)) => (Some(d.0), true),
+            Some(shakmaty_syzygy::MaybeRounded::Precise(d)) => (Some(d.0), false),
+            None => (None, false),
+        };
         Ok(TablebaseReply {
+            current_wdl,
+            dtz,
+            rounded,
             wdl: wdl.to_owned(),
             best_move: best,
             pieces,

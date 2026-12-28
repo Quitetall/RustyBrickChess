@@ -133,6 +133,12 @@ pub struct CloudQuery {
 /// pieces.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TablebaseReply {
+    #[serde(default)]
+    pub current_wdl: Option<String>,
+    #[serde(default)]
+    pub dtz: Option<i32>,
+    #[serde(default)]
+    pub rounded: bool,
     pub wdl: String,
     pub best_move: Option<String>,
     pub pieces: usize,

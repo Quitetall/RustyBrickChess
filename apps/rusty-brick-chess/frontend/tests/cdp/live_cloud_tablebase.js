@@ -95,6 +95,10 @@ withBrowser(async ({ base, evaluate, click, clickText, destination, setField, vi
   await setField(".daily-fen",position);
   await click(".daily-query");
   await waitFor(()=>evaluate(`document.querySelector(".daily-card [role=status]")?.textContent.includes(${JSON.stringify(table.body.best_move)})`),"Trainer Syzygy reply missing");
+  assert.ok(Number.isInteger(table.body.dtz));
+  await setField(".daily-resistance","optimal","change");
+  await click(".daily-reply");
+  await waitFor(()=>evaluate('!!document.querySelector(".daily-trace")?.textContent.trim()'),"Optimal reply was not played");
   console.log("RBC_CLOUD_TABLEBASE_PASS");
 }).catch(error => {
   console.error(error);

@@ -83,7 +83,7 @@ fn gap(s: Daily, g: Gap) -> impl IntoView {
     <button class="daily-gap" on:click=move |_|s.analyze(fen.clone(),title.clone())>
     <strong>{g.opening}" · "{g.played}</strong><small>{g.losses}" / "{g.count}" "{s.tr("plan.losses")}" · "{s.tr("nav.analysis")}</small>
     </button>
-    <small>{s.tr(if g.prepared.is_empty(){"plan.missing"}else{"plan.departed"})}" "{g.prepared.join(", ")}</small>
+    <small>{s.tr(if g.reason=="unexpected"{"plan.unexpected"}else if g.prepared.is_empty(){"plan.missing"}else{"plan.departed"})}" "{g.prepared.join(", ")}</small>
     <details><summary>{s.tr("plan.prepare")}</summary>
     <button on:click=game_link>{s.tr("plan.source")}</button>
     <label>{s.tr("plan.recall")}<select on:change=move|e|key.set(event_target_value(&e).parse().unwrap_or_default())><option value="0">"—"</option>

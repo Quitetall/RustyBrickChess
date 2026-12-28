@@ -30,9 +30,12 @@ fn blank() -> Lesson {
     }
 }
 pub(super) fn lessons(s: Daily) -> impl IntoView {
-    let draft = RwSignal::new(blank());
+    let seed = s.ctx.training.lesson.get_untracked().unwrap_or_else(blank);
+    s.ctx.training.lesson.set(None);
+    let initial = seed.line.join(" ");
+    let draft = RwSignal::new(seed);
     let original = RwSignal::new(None::<Lesson>);
-    let line = RwSignal::new(String::new());
+    let line = RwSignal::new(initial);
     let removing = RwSignal::new(false);
     let choose = move |item: Option<Lesson>| {
         removing.set(false);
@@ -87,6 +90,7 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
             }
         });
     };
+    let preview = RwSignal::new(false);
     let save = move |_| {
         let mut lesson = draft.get_untracked();
         lesson.line = line
@@ -174,6 +178,7 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     <label>{s.tr("plan.kind")}<select class="lesson-mode" prop:value=move||draft.with(|d|MODES.iter().position(|(m,_)|*m==d.mode).unwrap_or(9).to_string()) on:change=move|e|{if let Ok(i)=event_target_value(&e).parse::<usize>()&&let Some((m,_))=MODES.get(i){draft.update(|d|d.mode = *m)}}>
     {MODES.iter().enumerate().skip(5).map(|(i,(_,k))|view!{<option value=i.to_string() selected=i==9>{s.tr(k)}</option>}).collect_view()}</select></label>
     <label>"FEN"<input class="lesson-fen" prop:value=move||draft.with(|d|d.fen.clone()) on:input=move|e|draft.update(|d|d.fen=event_target_value(&e))/></label>
+    <button on:click=move |_|{original.set(None);draft.update(|l|l.title.push_str(" (2)"));}>{s.tr("plan.duplicate")}</button>
     <button class="lesson-chapter" on:click=chapter>{s.tr("plan.from_study")}</button>
     <button class="lesson-current" on:click=move |_|{
     let doc=crate::handoff::Document::analysis(s.ctx);
@@ -187,6 +192,22 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     </select></label>
     <label>{s.tr("plan.hint")}<input class="lesson-hint" prop:value=move||draft.with(|d|d.hint.clone()) on:input=move|e|draft.update(|d|d.hint=event_target_value(&e))/></label>
     <label>{s.tr("plan.note")}<textarea class="lesson-note" prop:value=move||draft.with(|d|d.explanation.clone()) on:input=move|e|draft.update(|d|d.explanation=event_target_value(&e))></textarea></label>
+    <button class="lesson-preview" on:click=move |_|preview.update(|on|*on= !*on)>{s.tr("plan.preview")}</button>
+    {move||preview.get().then(||{
+        let l=draft.get();let start=l.fen.clone();
+        let moves=line.get().split_whitespace().map(String::from).collect::<Vec<_>>();
+        let frames=review::play_line(&start,&moves,"standard").map(|rows|rows.into_iter().map(|(_,f)|f).collect::<Vec<_>>()).unwrap_or_else(||review::replay(&start,&moves,"standard").into_iter().skip(1).map(|st|st.fen).collect());
+        let mut positions=vec![start];positions.extend(frames);
+        let last=positions.len()-1;let at=RwSignal::new(0usize);let positions=StoredValue::new(positions);
+        view!{<div class="lesson-diagram">
+            <Board pgn=Signal::derive(String::new) board_only=true read_only=true load_fen=Signal::derive(move||Some((positions.with_value(|p|p[at.get()].clone()),"standard".into())))/>
+            <div class="daily-buttons"><button disabled=move||at.get()==0 on:click=move |_|at.update(|n|*n=n.saturating_sub(1))>{s.tr("plan.prev")}</button>
+            <span>{move||at.get()}" / "{last}</span>
+            <button disabled=move||at.get()==last on:click=move |_|at.update(|n|*n=(*n+1).min(last))>{s.tr("plan.forward")}</button></div>
+            {(last!=moves.len()).then(||s.tr("plan.invalid"))}
+            <div inner_html=crate::markdown::render(&l.explanation)></div>
+        </div>}
+    })}
     <button class="primary lesson-save" disabled=move||s.busy.get() on:click=save>{s.tr("common.save")}</button>
     {move||original.get().map(|lesson|view!{<button class="lesson-delete" disabled=move||s.busy.get() on:click=move |_|{
     if removing.get_untracked(){s.send(Action::Remove{lesson:lesson.clone()},Page::Editor);}else{removing.set(true);}

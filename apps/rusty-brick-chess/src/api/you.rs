@@ -481,12 +481,34 @@ pub async fn training_insights(
             .await?,
     ))
 }
+fn clock_seconds(text: &str) -> Option<f64> {
+    let clock = text.split_once("[%clk ")?.1.split_once(']')?.0;
+    let mut parts = clock.trim().split(':');
+    let hours: f64 = parts.next()?.parse().ok()?;
+    let minutes: f64 = parts.next()?.parse().ok()?;
+    let seconds: f64 = parts.next()?.parse().ok()?;
+    (parts.next().is_none()
+        && hours >= 0.
+        && (0.0..60.).contains(&minutes)
+        && (0.0..60.).contains(&seconds))
+    .then_some(hours * 3600. + minutes * 60. + seconds)
+}
 fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overview> {
     use rbc_wire::plans::{Gap, Overview};
     let mut prepared: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut opponent: BTreeMap<(bool, String), Vec<String>> = BTreeMap::new();
 
     for rep in db.repertoires()? {
         for (key, node) in db.repertoire_book(rep.id)?.nodes {
+            if !key.contains('|')
+                && !rbc_wire::book::ours(&key, &rep.color)
+                && !node.moves.is_empty()
+            {
+                opponent
+                    .entry((rep.color == "white", key.clone()))
+                    .or_default()
+                    .extend(node.moves.iter().map(|m| m.san.clone()));
+            }
             if !key.contains('|') && rbc_wire::book::ours(&key, &rep.color) {
                 let moves = prepared.entry(key).or_default();
                 for branch in node.moves {
@@ -552,6 +574,12 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
             _ => out.losses += 1,
         }
         let review = review(db, g)?;
+        let white_first = g.fen.split_whitespace().nth(1) != Some("b");
+        let nodes = g
+            .movetext
+            .as_deref()
+            .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(json).ok())
+            .unwrap_or_default();
         let mut labels = vec![if white {
             "White".into()
         } else {
@@ -564,7 +592,11 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
             labels.push(date.to_string());
         }
         if let (Some(w), Some(b)) = (g.white_elo, g.black_elo) {
-            let diff = if white { w - b } else { b - w };
+            let diff = if white {
+                w.saturating_sub(b)
+            } else {
+                b.saturating_sub(w)
+            };
             labels.push(
                 if diff > 100 {
                     "Elo +100"
@@ -600,8 +632,21 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
                 .moves
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| (*i % 2 == 0) == white)
+                .filter(|(i, _)| (*i % 2 == 0) == (white == white_first))
             {
+                if let Some(clock) = i
+                    .checked_sub(2)
+                    .and_then(|n| nodes.get(n))
+                    .and_then(|node| node.get("post_comment").and_then(serde_json::Value::as_str))
+                    .and_then(clock_seconds)
+                {
+                    let label = if clock < 30. {
+                        "⏱ <30s"
+                    } else {
+                        "⏱ ≥30s"
+                    };
+                    segments.entry(label.into()).or_default().3.push(m.accuracy);
+                }
                 let phase = if m.ply < 20 {
                     "Opening"
                 } else if m.ply < 60 {
@@ -652,6 +697,8 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
             _ => row.losses += 1,
         }
         let mut covered = true;
+        let mut unexpected = false;
+        let mut encountered = false;
         for (ply, (fen, played)) in fens
             .iter()
             .take(16)
@@ -659,8 +706,13 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
             .enumerate()
         {
             if (fen.split_whitespace().nth(1) == Some("w")) != white {
+                let key = fen.rsplitn(3, ' ').last().unwrap_or(fen);
+                unexpected = opponent
+                    .get(&(white, key.into()))
+                    .is_some_and(|moves| !moves.iter().any(|m| m == played));
                 continue;
             }
+            encountered = true;
             let key = fen.rsplitn(3, ' ').last().unwrap_or(fen);
             let choices = prepared.get(key).cloned().unwrap_or_default();
             if !choices.iter().any(|m| m == played) {
@@ -670,7 +722,9 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
                     .or_insert_with(|| Gap {
                         game: g.id,
                         ply,
-                        reason: if choices.is_empty() {
+                        reason: if unexpected {
+                            "unexpected"
+                        } else if choices.is_empty() {
                             "missing"
                         } else {
                             "deviation"
@@ -688,7 +742,7 @@ fn insights(db: &Db, names: &[String]) -> anyhow::Result<rbc_wire::plans::Overvi
                 break;
             }
         }
-        if covered {
+        if covered && encountered {
             out.coverage += 1;
         }
     }

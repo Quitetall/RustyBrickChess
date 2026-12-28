@@ -79,7 +79,10 @@ impl Daily {
             s.confirm.set(false);
             s.page.set(Page::Plan);
             s.open.set(false);
-            if ctx.training.endgames.get_untracked() {
+            if ctx.training.lesson.get_untracked().is_some() {
+                s.open.set(true);
+                s.send(Action::Read, Page::Editor);
+            } else if ctx.training.endgames.get_untracked() {
                 ctx.training.endgames.set(false);
                 s.open.set(true);
                 s.mode.set(Mode::Endgame);
