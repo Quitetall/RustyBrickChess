@@ -231,19 +231,7 @@ impl Db {
     }
 
     pub fn record_exercise(&self, a: &ExerciseAttempt) -> Result<()> {
-        self.write(|tx|{
-            let solved=matches!(a.result,ExerciseResult::Solved|ExerciseResult::Close);
-            let updated=tx.execute(
-                "INSERT INTO exercise_progress(player,position,best,attempts,solved)
-                 SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position,x.best,1,?1
-                 FROM review_exercises x JOIN games g ON g.id=x.game_id
-                 WHERE x.game_id=?2 AND x.ply=?3 AND x.fen=?4 AND x.best=?5 AND x.variant=?6 AND x.played=?7
-                 ON CONFLICT(player,position,best) DO UPDATE SET attempts=attempts+1, solved=max(solved,excluded.solved)",
-                 params![solved,a.game_id,a.ply as i64,a.fen,a.best,a.variant,a.played])?;
-            if updated==0{return Err(Refusal::Invalid("Review changed. Reopen the exercise.".into()).into());}
-            let (player,key):(String,String)=tx.query_row("SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position FROM review_exercises x JOIN games g ON x.game_id=g.id WHERE x.game_id=? AND x.ply=?",params![a.game_id,a.ply as i64],|r|Ok((r.get(0)?,r.get(1)?)))?;
-            crate::repetition::record(tx,crate::repetition::ExerciseRef::Mistake{player:&player,position:&key,best:&a.best},if matches!(a.result,ExerciseResult::Revealed){crate::repetition::AttemptOutcome::Revealed}else{solved.into()})
-        })
+        self.write(|tx| record_in(tx, a))
     }
 }
 
@@ -260,4 +248,32 @@ pub(crate) fn eligible_sources(names: &[String]) -> String {
              WHERE CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE IN ({bind})
               AND CASE WHEN x.white THEN g.black ELSE g.white END COLLATE NOCASE NOT IN ({bind})
 ")
+}
+
+pub(crate) fn record_in(tx: &Connection, a: &ExerciseAttempt) -> Result<()> {
+    let solved = matches!(a.result, ExerciseResult::Solved | ExerciseResult::Close);
+    let updated=tx.execute(
+                "INSERT INTO exercise_progress(player,position,best,attempts,solved)
+                 SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position,x.best,1,?1
+                 FROM review_exercises x JOIN games g ON g.id=x.game_id
+                 WHERE x.game_id=?2 AND x.ply=?3 AND x.fen=?4 AND x.best=?5 AND x.variant=?6 AND x.played=?7
+                 ON CONFLICT(player,position,best) DO UPDATE SET attempts=attempts+1, solved=max(solved,excluded.solved)",
+                 params![solved,a.game_id,a.ply as i64,a.fen,a.best,a.variant,a.played])?;
+    if updated == 0 {
+        return Err(Refusal::Invalid("Review changed. Reopen the exercise.".into()).into());
+    }
+    let (player,key):(String,String)=tx.query_row("SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position FROM review_exercises x JOIN games g ON x.game_id=g.id WHERE x.game_id=? AND x.ply=?",params![a.game_id,a.ply as i64],|r|Ok((r.get(0)?,r.get(1)?)))?;
+    crate::repetition::record(
+        tx,
+        crate::repetition::ExerciseRef::Mistake {
+            player: &player,
+            position: &key,
+            best: &a.best,
+        },
+        if matches!(a.result, ExerciseResult::Revealed) {
+            crate::repetition::AttemptOutcome::Revealed
+        } else {
+            solved.into()
+        },
+    )
 }

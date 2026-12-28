@@ -1,0 +1,195 @@
+use super::*;
+use sha2::{Digest, Sha256};
+fn digest(pack: &Pack) -> Result<String, serde_json::Error> {
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(pack)?)))
+}
+fn decode(text: &str) -> Option<Pack> {
+    let doc: serde_json::Value = serde_json::from_str(text).ok()?;
+    let pack: Pack = serde_json::from_value(doc.clone()).ok()?;
+    if pack.version != 1 || pack.lessons.is_empty() || pack.lessons.len() > 200 {
+        return None;
+    }
+    if let Some(expected) = doc.get("sha256")
+        && expected.as_str()? != digest(&pack).ok()?
+    {
+        return None;
+    }
+    Some(pack)
+}
+
+fn blank() -> Lesson {
+    Lesson {
+        alternatives: vec![],
+        prerequisite: String::new(),
+        mode: Mode::Lesson,
+        title: String::new(),
+        fen: START.into(),
+        line: vec![],
+        hint: String::new(),
+        explanation: String::new(),
+    }
+}
+pub(super) fn lessons(s: Daily) -> impl IntoView {
+    let draft = RwSignal::new(blank());
+    let original = RwSignal::new(None::<Lesson>);
+    let line = RwSignal::new(String::new());
+    let removing = RwSignal::new(false);
+    let choose = move |item: Option<Lesson>| {
+        removing.set(false);
+        original.set(item.clone());
+        let value = item.unwrap_or_else(blank);
+        line.set(value.line.join(" "));
+        draft.set(value);
+    };
+    let chapter = move |_| {
+        let Some(id) = s.ctx.shell.study_id.get_untracked() else {
+            s.error.set(s.tr("plan.no_chapter").into());
+            return;
+        };
+        let ticket = s.latest.ticket();
+        s.tasks.spawn(async move {
+            let fetch = async {
+                let chapters = api::list_chapters(&id).await?;
+                let selected = api::last_chapter(&id);
+                let ch = chapters
+                    .iter()
+                    .find(|c| Some(&c.id) == selected.as_ref())
+                    .or_else(|| chapters.first())
+                    .ok_or_else(|| s.tr("plan.no_chapter").to_string())?;
+                let board = api::get_board(&ch.primary_board_id).await?;
+                let content: serde_json::Value =
+                    serde_json::from_str(&board.content_json).map_err(|e| e.to_string())?;
+                let moves: Vec<String> =
+                    serde_json::from_value(content["moves"].clone()).map_err(|e| e.to_string())?;
+                if moves.is_empty() || !matches!(board.variant.as_str(), "" | "standard" | "chess")
+                {
+                    return Err(s.tr("plan.no_chapter").to_owned());
+                }
+                Ok(Lesson {
+                    title: ch.title.clone(),
+                    fen: board.start_fen,
+                    line: moves,
+                    explanation: ch.notes_md.clone(),
+                    ..blank()
+                })
+            }
+            .await;
+            if ticket.current() && draft.try_get_untracked().is_some() {
+                match fetch {
+                    Ok(value) => {
+                        choose(None);
+                        line.set(value.line.join(" "));
+                        draft.set(value);
+                        s.error.set(String::new());
+                    }
+                    Err(e) => s.error.set(e),
+                }
+            }
+        });
+    };
+    let save = move |_| {
+        let mut lesson = draft.get_untracked();
+        lesson.line = line
+            .get_untracked()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        s.send(
+            Action::Save {
+                lesson,
+                previous: original.get_untracked(),
+            },
+            Page::Editor,
+        );
+    };
+    let receipt = s.receipt;
+    let metadata = s.metadata;
+    let upload = move |ev: leptos::ev::Event| {
+        let input = event_target::<web_sys::HtmlInputElement>(&ev);
+        let Some(file) = input.files().and_then(|f| f.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        if file.size() > 1_000_000.0 {
+            s.error.set(s.tr("plan.bad_pack").into());
+            return;
+        }
+        let epoch = s.ctx.settings.database_epoch.get_untracked();
+        model::read_file_as(&file, model::ReadAs::Text, move |text| {
+            if s.page.try_get_untracked() != Some(Page::Editor)
+                || s.ctx.settings.database_epoch.get_untracked() != epoch
+            {
+                return;
+            }
+            match text.and_then(|t| {
+                let pack = decode(&t)?;
+                let doc: serde_json::Value = serde_json::from_str(&t).ok()?;
+                let values = ["title", "author", "source", "license"]
+                    .map(|k| doc[k].as_str().unwrap_or_default().to_string());
+                metadata.try_set(values);
+                receipt.try_set(format!("{} B · SHA-256 {}", t.len(), digest(&pack).ok()?));
+                Some(pack)
+            }) {
+                Some(pack) => s.send(Action::Import { pack }, Page::Editor),
+                None => s.error.set(s.tr("plan.bad_pack").into()),
+            }
+        });
+    };
+    let export = move |_| {
+        let lessons = s
+            .data
+            .with_untracked(|v| v.as_ref().map(|d| d.lessons.clone()).unwrap_or_default());
+        let pack = Pack {
+            version: 1,
+            lessons,
+        };
+        let Ok(checksum) = digest(&pack) else { return };
+        let [title, author, source, license] = metadata.get_untracked();
+        let json=serde_json::json!({"version":1,"lessons":pack.lessons,"author":author,"source":source,"title":title,"license":license,"sha256":checksum,"format":"rbc-training/1"}).to_string();
+        if json.len() > 1_000_000 || pack.lessons.len() > 200 {
+            s.error.set(s.tr("plan.bad_pack").into());
+            return;
+        }
+        receipt.set(format!("{} B · SHA-256 {checksum}", json.len()));
+        model::download("training.rbc.json", &json);
+    };
+    view! {<div class="daily-grid">
+    <section class="daily-card">
+    <h2>{s.tr("plan.lessons")}</h2>
+    <button on:click=move |_|choose(None)>{s.tr("plan.add")}</button>
+    {move||s.data.with(|v|v.as_ref().map(|d|d.lessons.iter().cloned().map(|item|{let title=item.title.clone();view!{
+    <button class="lesson-row" on:click=move |_|choose(Some(item.clone()))>{title}</button>
+    }}).collect_view()))}
+    <h3>{s.tr("plan.packs")}</h3><p>{s.tr("plan.pack_help")}</p>
+    <label>{s.tr("plan.import")}<input type="file" class="pack-file" accept=".json,application/json" on:change=upload/></label>
+    <details class="pack-meta"><summary>{s.tr("plan.metadata")}</summary>
+    {["plan.title","plan.author","plan.origin","plan.license"].into_iter().enumerate().map(|(index,k)|view!{
+    <label>{s.tr(k)}<input prop:value=move||metadata.with(|m|m[index].clone()) on:input=move|e|metadata.update(|m|m[index]=event_target_value(&e))/></label>}).collect_view()}
+    </details><small class="pack-receipt">{move||receipt.get()}</small>
+    <button class="pack-export" disabled=move||s.data.with(|o|o.as_ref().is_none_or(|d|d.lessons.is_empty())) on:click=export>{s.tr("plan.export")}</button>
+    </section>
+    <section class="daily-card">
+    <h2>{s.tr("plan.editor")}</h2>
+    <label>{s.tr("plan.title")}<input class="lesson-title" prop:value=move||draft.with(|d|d.title.clone()) on:input=move|e|draft.update(|d|d.title=event_target_value(&e))/></label>
+    <label>{s.tr("plan.kind")}<select class="lesson-mode" prop:value=move||draft.with(|d|MODES.iter().position(|(m,_)|*m==d.mode).unwrap_or(9).to_string()) on:change=move|e|{if let Ok(i)=event_target_value(&e).parse::<usize>()&&let Some((m,_))=MODES.get(i){draft.update(|d|d.mode = *m)}}>
+    {MODES.iter().enumerate().skip(5).map(|(i,(_,k))|view!{<option value=i.to_string() selected=i==9>{s.tr(k)}</option>}).collect_view()}</select></label>
+    <label>"FEN"<input class="lesson-fen" prop:value=move||draft.with(|d|d.fen.clone()) on:input=move|e|draft.update(|d|d.fen=event_target_value(&e))/></label>
+    <button class="lesson-chapter" on:click=chapter>{s.tr("plan.from_study")}</button>
+    <button class="lesson-current" on:click=move |_|{
+    let doc=crate::handoff::Document::analysis(s.ctx);
+    draft.update(|d|{d.fen=doc.start;d.title=doc.title;});
+    line.set(doc.moves.join(" "));
+    }>{s.tr("plan.use_analysis")}</button>
+    <label>{s.tr("plan.line")}<input class="lesson-line" prop:value=move||line.get() on:input=move|e|line.set(event_target_value(&e))/></label>
+    <label>{s.tr("plan.alt")}<input class="lesson-alt" prop:value=move||draft.with(|d|d.alternatives.join(" ")) on:change=move|e|draft.update(|d|d.alternatives=event_target_value(&e).split_whitespace().map(String::from).collect())/></label>
+    <label>{s.tr("plan.required")}<select class="lesson-required" prop:value=move||draft.with(|d|d.prerequisite.clone()) on:change=move|e|draft.update(|d|d.prerequisite=event_target_value(&e))>
+    <option value="">"—"</option>{s.data.with_untracked(|o|o.as_ref().map(|d|d.lessons.iter().map(|l|view!{<option value=l.title.clone()>{l.title.clone()}</option>}).collect_view()))}
+    </select></label>
+    <label>{s.tr("plan.hint")}<input class="lesson-hint" prop:value=move||draft.with(|d|d.hint.clone()) on:input=move|e|draft.update(|d|d.hint=event_target_value(&e))/></label>
+    <label>{s.tr("plan.note")}<textarea class="lesson-note" prop:value=move||draft.with(|d|d.explanation.clone()) on:input=move|e|draft.update(|d|d.explanation=event_target_value(&e))></textarea></label>
+    <button class="primary lesson-save" disabled=move||s.busy.get() on:click=save>{s.tr("common.save")}</button>
+    {move||original.get().map(|lesson|view!{<button class="lesson-delete" disabled=move||s.busy.get() on:click=move |_|{
+    if removing.get_untracked(){s.send(Action::Remove{lesson:lesson.clone()},Page::Editor);}else{removing.set(true);}
+    }>{move||s.tr(if removing.get(){"plan.delete_confirm"}else{"plan.delete"})}</button>})}
+    </section></div>}
+}

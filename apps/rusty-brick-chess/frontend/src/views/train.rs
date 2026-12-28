@@ -11,6 +11,7 @@ use leptos::prelude::*;
 #[derive(Clone, Copy)]
 pub struct Training {
     recent: RwSignal<Vec<Exercise>>,
+    pub endgames: RwSignal<bool>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
     pub review_drill: RwSignal<Option<(api::YourMistake, String)>>,
     pub mistake: RwSignal<Option<(i64, usize)>>,
@@ -38,6 +39,7 @@ impl Training {
     pub(super) fn new() -> Self {
         Self {
             recent: RwSignal::new(Vec::new()),
+            endgames: RwSignal::new(false),
             puzzle_source: RwSignal::new(None),
             review_drill: RwSignal::new(None),
             mistake: RwSignal::new(None),
@@ -56,6 +58,7 @@ impl Training {
         });
     }
     pub fn clear(self, ctx: AppState) {
+        self.endgames.set(false);
         self.puzzle_source.set(None);
         self.review_drill.set(None);
         self.mistake.set(None);
@@ -96,6 +99,7 @@ impl Training {
 }
 
 use rbc_wire::repetition::Reading;
+mod daily;
 mod dashboard;
 use dashboard::load;
 mod launch;
@@ -147,6 +151,7 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
     let data = RwSignal::new(None::<Data>);
     let latest = Latest::new();
     let refresh = RwSignal::new(0u32);
+    let daily = daily::Daily::new(ctx, tasks, refresh);
     let focus = window_event_listener(leptos::ev::focus, move |_| {
         refresh.update(|n| *n = n.wrapping_add(1))
     });
@@ -239,30 +244,31 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
             </article>
         }
     }).collect_view();
-    super::layouts::hub(
-        "panel destination-hub train-hub",
-        view! {<h1>{t("nav.train")}</h1>},
-        view! {
-            <div class="train-feature">
-                {move ||data.with(|d|{
-                    let Some(d)=d else{return view!{{super::feedback::loading(language,"train.loading","muted")}}.into_any()};
-                    let s=suggestion(ctx,d,&language.get());
-                    let action=s.action;
-                    view!{
-                        <div class="train-copy">
-                            <span>{icon("train")}{t(s.label)}</span><h2>{s.title}</h2><p>{s.detail}</p>
-                            <button class="primary train-start" on:click=move |_|go(action)>{t(s.button)}{icon("next")}</button>
-                        </div>
-                        {you::still_board(s.fen,you::side(!s.black))}
-                    }.into_any()
+    view! {<div class="daily-host" hidden=move||!daily.open.get()>{move||daily.open.get().then(||daily.panel())}</div>
+    <div class="train-host" hidden=move||daily.open.get()>{super::layouts::hub(
+            "panel destination-hub train-hub",
+            view! {<header class="train-top"><h1>{t("nav.train")}</h1>{daily.button()}</header>},
+            view! {
+                <div class="train-feature">
+                    {move ||data.with(|d|{
+                        let Some(d)=d else{return view!{{super::feedback::loading(language,"train.loading","muted")}}.into_any()};
+                        let s=suggestion(ctx,d,&language.get());
+                        let action=s.action;
+                        view!{
+                            <div class="train-copy">
+                                <span>{icon("train")}{t(s.label)}</span><h2>{s.title}</h2><p>{s.detail}</p>
+                                <button class="primary train-start" on:click=move |_|go(action)>{t(s.button)}{icon("next")}</button>
+                            </div>
+                            {you::still_board(s.fen,you::side(!s.black))}
+                        }.into_any()
+                    })}
+                </div>
+                {move ||data.with(|d|d.as_ref().is_some_and(|d|d.failed)).then(||view!{
+                    <div role="status">{t("train.error")} <button on:click=move |_|refresh.update(|n|*n+=1)>{t("puzzles.retry")}</button></div>
                 })}
-            </div>
-            {move ||data.with(|d|d.as_ref().is_some_and(|d|d.failed)).then(||view!{
-                <div role="status">{t("train.error")} <button on:click=move |_|refresh.update(|n|*n+=1)>{t("puzzles.retry")}</button></div>
-            })}
-            {move ||data.with(|d|d.as_ref().and_then(|d|due_panel(ctx,d,go)))}
-            <h2 class="train-choose">{t("train.choose")}</h2>
-            <div class="hub-cards train-cards">{cards}</div>
-        },
-    )
+                {move ||data.with(|d|d.as_ref().and_then(|d|due_panel(ctx,d,go)))}
+                <h2 class="train-choose">{t("train.choose")}</h2>
+                <div class="hub-cards train-cards">{cards}</div>
+            },
+        )}</div>}
 }

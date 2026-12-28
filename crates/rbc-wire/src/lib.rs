@@ -106,5 +106,6 @@ pub use you::{
 
 pub mod book;
 pub mod marks;
+pub mod plans;
 pub mod repetition;
 pub mod storage;

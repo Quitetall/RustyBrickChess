@@ -67,7 +67,7 @@ for changed in git("diff", "--name-only", sha, suite_sha).decode().splitlines():
 assert manifest["runtime"]
 for path, digest in manifest["runtime"].items():
     assert sha256(git("show", sha + ":" + path)) == digest, path
-assert len(manifest["suites"]) == 114
+assert len(manifest["suites"]) == 115
 proof = {}
 for run in ["acceptance/run-1", "accounts", "services", "knight"]:
     folder = out
@@ -88,7 +88,7 @@ for run in ["acceptance/run-1", "accounts", "services", "knight"]:
         assert log.read_text().strip().endswith("_PASS"), suite
         assert read(log.with_name("assets.json")) == manifest["assets"]
         proof[suite] = str(log)
-assert set(proof) == set(sum(checks.values(), [])) and len(proof) == 118
+assert set(proof) == set(sum(checks.values(), [])) and len(proof) == 119
 assert "ALL CHECKS PASSED" in (out / "acceptance.log").read_text()
 assert '"authenticated":true' in Path(proof["live_online_accounts"]).read_text()
 assert read(Path(proof["live_model_controls"]).with_name("runtime-cleanup.json")) == {

@@ -58,29 +58,7 @@ impl Db {
     /// Build cards from a PGN: one card per move played by the repertoire's
     /// colour, across the mainline and every variation.
     pub fn import_repertoire_pgn(&self, id: i64, pgn: &str) -> Result<usize> {
-        self.write(|tx| {
-            let mut book = read_book(tx, id)?;
-            let color = rep_color(tx, id)?;
-            let games = knightlm_notation::pgn::parse_all(pgn.as_bytes())
-                .map_err(|e| Refusal::Invalid(e.to_string()))?;
-            let mut builder = Builder {
-                book: &mut book,
-                cards: Vec::new(),
-                color: &color,
-            };
-            for game in &games {
-                let variant_name = normalize_variant(game.tags.get("Variant").map(String::as_str));
-                let fen = game.tags.get("FEN").map_or(START_FEN, String::as_str);
-                let (start, mode) = variant_start(fen, Some(&variant_name))
-                    .map_err(|e| Refusal::Invalid(e.to_string()))?;
-                check_variation_depth(&game.movetext)?;
-                root(builder.book, &start, &variant_name);
-                builder.walk(&game.movetext, &start, mode, &variant_name)?;
-            }
-            let added = store_cards(tx, id, builder.cards)?;
-            save_book(tx, id, &mut book)?;
-            Ok(added)
-        })
+        self.write(|tx| import_in(tx, id, pgn))
     }
 
     pub fn next_repertoire_card(&self, id: i64) -> Result<Option<RepertoireCard>> {
@@ -467,4 +445,28 @@ pub(crate) fn schedule_card(
         ],
     )?;
     Ok(())
+}
+
+pub(crate) fn import_in(tx: &Connection, id: i64, pgn: &str) -> Result<usize> {
+    let mut book = read_book(tx, id)?;
+    let color = rep_color(tx, id)?;
+    let games = knightlm_notation::pgn::parse_all(pgn.as_bytes())
+        .map_err(|e| Refusal::Invalid(e.to_string()))?;
+    let mut builder = Builder {
+        book: &mut book,
+        cards: Vec::new(),
+        color: &color,
+    };
+    for game in &games {
+        let variant_name = normalize_variant(game.tags.get("Variant").map(String::as_str));
+        let fen = game.tags.get("FEN").map_or(START_FEN, String::as_str);
+        let (start, mode) =
+            variant_start(fen, Some(&variant_name)).map_err(|e| Refusal::Invalid(e.to_string()))?;
+        check_variation_depth(&game.movetext)?;
+        root(builder.book, &start, &variant_name);
+        builder.walk(&game.movetext, &start, mode, &variant_name)?;
+    }
+    let added = store_cards(tx, id, builder.cards)?;
+    save_book(tx, id, &mut book)?;
+    Ok(added)
 }

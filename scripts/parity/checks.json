@@ -147,7 +147,8 @@
     "cdp_guided_review"
   ],
   "RBCUI-AN-05": [
-    "live_cloud_tablebase"
+    "live_cloud_tablebase",
+    "cdp_daily"
   ],
   "RBCUI-AN-06": [
     "cdp_repetition",
@@ -200,7 +201,8 @@
   "RBCUI-LIB-05": [
     "cdp_library_player_stats",
     "cdp_db_switch_fence",
-    "cdp_screens"
+    "cdp_screens",
+    "cdp_daily"
   ],
   "RBCUI-LIB-06": [
     "cdp_storage_recovery",
@@ -211,14 +213,16 @@
     "cdp_assistant_layout",
     "cdp_study_layout",
     "cdp_chess_core",
-    "cdp_handoff"
+    "cdp_handoff",
+    "cdp_daily"
   ],
   "RBCUI-LIB-07": [
     "cdp_repetition",
     "cdp_study_annotations",
     "cdp_study",
     "cdp_study_v2",
-    "cdp_study_layout"
+    "cdp_study_layout",
+    "cdp_daily"
   ],
   "RBCUI-LIB-08": [
     "cdp_compare"
@@ -230,7 +234,8 @@
     "cdp_puzzle_training",
     "cdp_puzzles_v2",
     "cdp_train",
-    "cdp_guided_review"
+    "cdp_guided_review",
+    "cdp_daily"
   ],
   "RBCUI-TRAIN-02": [
     "cdp_opening_sources",
@@ -244,7 +249,8 @@
     "cdp_repetition",
     "cdp_repertoire_tree",
     "cdp_repertoire_training",
-    "cdp_train"
+    "cdp_train",
+    "cdp_daily"
   ],
   "RBCUI-TRAIN-04": [
     "cdp_guess_practice"

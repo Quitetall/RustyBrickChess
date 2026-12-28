@@ -89,6 +89,12 @@ withBrowser(async ({ base, evaluate, click, clickText, destination, setField, vi
   await evaluate("window.lastEvaluation = null");
   await action("Probe");
   await waitFor(() => evaluate('window.lastEvaluation?.body?.error?.includes("standard chess")'), "unsupported variant did not report refusal");
+  await destination("train");await view("train");await click(".daily-open");
+  await waitFor(()=>evaluate('!!document.querySelector(".daily-start")'),"Daily training not available");
+  await click(".daily nav button:last-child");
+  await setField(".daily-fen",position);
+  await click(".daily-query");
+  await waitFor(()=>evaluate(`document.querySelector(".daily-card [role=status]")?.textContent.includes(${JSON.stringify(table.body.best_move)})`),"Trainer Syzygy reply missing");
   console.log("RBC_CLOUD_TABLEBASE_PASS");
 }).catch(error => {
   console.error(error);

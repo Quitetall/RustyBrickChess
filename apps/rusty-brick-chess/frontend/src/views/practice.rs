@@ -221,6 +221,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 })
                                 .collect_view()}
                         </div>
+                        <button class="practice-endgames" hidden=move||practice_mode.get()==PracticeMode::Engine on:click=move |_|{ctx.training.endgames.set(true);crate::handlers::switch_tab(ctx)(Tab::Train)}>{move||i18n::t(&language.get(),"plan.endgame")}</button>
                         {move || (practice_mode.get()==PracticeMode::Engine).then(|| view!{
                             <div class="section-links">
                                 {super::layouts::link(ctx,Tab::Tournaments,"play.tournaments")}

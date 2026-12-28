@@ -1,5 +1,5 @@
 /* Train keeps a stable grid while the local exercise suggestion loads. */
-.main > .train-hub {
+.main .train-hub {
   width: 100%; max-width: 1120px; margin-inline: auto; padding: 0 clamp(2px, 1.4vw, 22px) 12px;
   display: block; background: none; border: 0; box-shadow: none; border-radius: 0;
 }

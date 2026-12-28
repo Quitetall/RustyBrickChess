@@ -33,6 +33,9 @@ fn interrupted_upgrade_preserves_the_previous_version() {
         assert!(!raw.table_exists(None, "repetition").unwrap());
         raw.execute_batch("DROP TRIGGER interrupt").unwrap();
     }
-    assert_eq!(Db::open(file).unwrap().schema_version().unwrap(), 18);
+    assert_eq!(
+        Db::open(file).unwrap().schema_version().unwrap(),
+        rbc_db::SCHEMA_VERSION
+    );
     std::fs::remove_file(path).unwrap();
 }

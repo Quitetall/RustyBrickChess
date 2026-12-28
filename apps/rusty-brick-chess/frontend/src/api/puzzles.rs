@@ -56,3 +56,32 @@ pub async fn training_dashboard(
         .await
         .map_err(|e| e.to_string())
 }
+
+pub async fn daily(
+    player: Option<String>,
+    action: rbc_wire::plans::Action,
+) -> Result<rbc_wire::plans::Overview, String> {
+    post(
+        "/api/training/plan",
+        &rbc_wire::plans::Request { player, action },
+    )
+    .on_game()
+    .await?
+    .json()
+    .await
+    .map_err(|e| e.to_string())
+}
+pub async fn insights(player: Option<String>) -> Result<rbc_wire::plans::Overview, String> {
+    get_with("/api/training/insights", &rbc_wire::YouQuery { player })
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub async fn endgame(material: &str) -> Result<String, String> {
+    get(&format!("/api/training/endgame/{material}"))
+        .json()
+        .await
+}

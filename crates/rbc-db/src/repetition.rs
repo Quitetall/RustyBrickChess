@@ -104,6 +104,11 @@ pub(crate) enum ExerciseRef<'a> {
         card_id: i64,
         only_due: bool,
     },
+    Lesson {
+        owner: &'a str,
+        title: &'a str,
+        line: &'a str,
+    },
     Puzzle(&'a str),
     Mistake {
         player: &'a str,
@@ -127,6 +132,7 @@ fn record_at(
         ExerciseRef::Repertoire { card_id, only_due } => {
             return crate::repertoire::schedule_card(conn, card_id, only_due, outcome, now);
         }
+        ExerciseRef::Lesson { owner, title, line } => ("lesson", owner, title, line),
         ExerciseRef::Puzzle(id) => ("puzzle", "", id, ""),
         ExerciseRef::Mistake {
             player,

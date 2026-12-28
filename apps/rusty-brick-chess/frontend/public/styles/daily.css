@@ -1,0 +1,57 @@
+/* Daily training uses the normal hub and the shared board/inspector slots. */
+.train-host,.daily-host {min-height:0;overflow:auto;container-type:inline-size}
+.train-top,.daily header,.daily-count,.daily nav,.daily-buttons {display:flex;align-items:center;gap:var(--control-gap);flex-wrap:wrap}
+.train-top,.daily header,.daily-count {justify-content:space-between}
+.train-top {margin-bottom:16px}
+.train-top h1 {margin:0}
+.daily-open,.daily button:not(.sq) {font-family:inherit;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:var(--control-gap);padding:.58rem .85rem;min-height:40px;border:var(--surface-border);border-radius:var(--radius-s);background:var(--raised);color:var(--ink);cursor:pointer}
+.daily-open svg,.daily button svg {width:1.15em;height:1.15em}
+.daily-open,.daily button[aria-pressed=true] {border-color:var(--live);background:color-mix(in srgb,var(--live) 12%,var(--raised));box-shadow:inset 0 -2px var(--live)}
+.daily button.primary {background:var(--act);color:var(--act-ink);border-color:var(--act);min-height:46px}
+.daily button:disabled {opacity:.55;cursor:default}
+.daily-open:hover,.daily button:not(.sq):hover:not(:disabled){border-color:var(--live)}
+.daily {max-width:1280px;margin-inline:auto;display:grid;gap:var(--panel-gap);min-width:0}
+.daily header {border-bottom:1px solid var(--line);padding-bottom:.8rem}
+.daily nav button {border-color:transparent;background:none}
+.daily-grid,.daily-stage {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--panel-gap);align-items:start}
+.daily-grid {width:100%;max-width:1060px;margin-inline:auto}
+.daily-card {padding:clamp(16px,2.2cqi,30px);border-radius:var(--radius);border:1px solid var(--line);background:var(--surface);display:grid;gap:.85rem;min-width:0;overflow-wrap:anywhere}
+.daily-card h2,.daily-card h3,.daily-card p {margin:0}
+.daily-card h2 {font-size:clamp(20px,2.6cqi,30px);line-height:1.15}
+.daily-card p,.daily-card small,.daily-card label {color:var(--ink-2);line-height:1.5}
+.daily-card label,.daily .daily-gap,.daily .stat-line {display:grid;gap:6px;text-align:start;justify-content:stretch}
+.daily-card input,.daily-card select,.daily-card textarea {font-family:inherit;box-sizing:border-box;min-width:0;width:100%;color:var(--ink);background:var(--sunk);border:var(--surface-border);border-radius:var(--radius-s);padding:.65rem}
+.daily-card progress {width:100%;accent-color:var(--live);height:.55rem}
+.daily-total {font-size:clamp(32px,5cqi,60px);color:var(--live);font-variant-numeric:tabular-nums}
+.daily-modes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.daily-modes button {padding-inline:.35rem;overflow-wrap:anywhere}
+.daily-stage {grid-template-columns:minmax(0,min(62%,calc(100dvh - 160px))) minmax(300px,1fr)}
+.daily-board,.daily-stage-board {min-width:0;width:100%;aspect-ratio:1}
+.daily-board .board-wrap,.daily-board .board {width:100%;max-width:100%}
+.daily-board.concealed {background:var(--sunk);border:1px dashed var(--line-strong);border-radius:var(--radius)}
+.daily-board.concealed > * {visibility:hidden}
+.daily-controls {max-height:calc(100dvh - 164px);overflow:auto}
+.daily-count,.daily-feedback {color:var(--live)}
+.daily-error,.daily button.lesson-delete {color:var(--bad)}
+.daily-explain {background:var(--sunk);padding:1rem;border-radius:var(--radius-s)}
+.daily-summary {width:min(100%,540px);margin:3rem auto}
+@container (max-width:760px){
+ .daily-grid,.daily-stage {grid-template-columns:minmax(0,1fr)}
+ .daily-controls {max-height:none}
+ .daily-stage-board,.daily-stage>.daily-board {max-width:520px;justify-self:center}
+ .daily header {align-items:stretch}
+ .daily nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 0 100%}
+ .daily nav button {font-size:.88rem}
+ .daily button:not(.sq),.daily-open {min-height:44px}
+}
+.daily nav {flex-direction:row}.daily .daily-board .sq {min-height:0;padding:0;border:0;border-radius:0}.daily .daily-board .sq svg{height:100%;width:100%}.daily [hidden]{display:none!important}
+.daily-options[open],.daily-options fieldset,.daily-week,.daily-card details[open] {display:grid;gap:.6rem;min-inline-size:0}
+.daily-options fieldset{border:var(--surface-border);border-radius:var(--radius-s);grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}
+.daily-options label:has(input[type=checkbox]){display:flex;align-items:center;gap:.5rem}
+.daily-options input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--live)}
+.daily summary {cursor:pointer;color:var(--ink-2);padding-block:.35rem}
+.daily-week {grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.daily-week small,.daily .stat-line {padding:.7rem;background:var(--sunk);border-radius:var(--radius-s)}
+.daily-clock,.daily-count{font-variant-numeric:tabular-nums}
+.daily .daily-controls .daily-explain{overflow-wrap:anywhere}
+.daily .daily-card .daily-gap{display:grid;justify-content:stretch;text-align:start}

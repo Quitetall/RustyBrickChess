@@ -1025,78 +1025,7 @@ impl Db {
         run: &PracticeRun,
         expected: Option<i64>,
     ) -> Result<StudyProgress> {
-        anyhow::ensure!(
-            run.missed <= run.moves,
-            Refusal::Invalid("a practice run cannot miss more moves than it has".into())
-        );
-        let score =
-            (run.moves > 0).then(|| f64::from(run.moves - run.missed) / f64::from(run.moves));
-        self.write(|tx| {
-            let chapter = read_chapter(tx, study_id, &run.chapter_id)?;
-            let board = read_chapter_boards(tx, &chapter)?
-                .into_iter()
-                .find(|board| board.id == run.board_id)
-                .ok_or_else(|| {
-                    Refusal::Invalid(format!(
-                        "board {} is not in chapter {}",
-                        run.board_id, run.chapter_id
-                    ))
-                })?;
-            anyhow::ensure!(
-                expected.is_none_or(|v| v == board.revision),
-                Refusal::Invalid(
-                    "The study changed. Reopen this chapter before practising.".into()
-                )
-            );
-            tx.execute(
-                &format!(
-                    "INSERT INTO study_progress
-                     (study_id, chapter_id, board_id, user, completed, attempts, score, hints,
-                      mastery, last_seen)
-                     VALUES (?1, ?2, ?3, ?4, 1, 1, ?5, ?6, NULL, {NOW})
-                     ON CONFLICT(study_id, chapter_id, board_id, user) DO UPDATE SET
-                       completed = 1,
-                       attempts = attempts + 1,
-                       score = COALESCE(excluded.score, score),
-                       hints = excluded.hints,
-                       last_seen = excluded.last_seen"
-                ),
-                params![
-                    study_id,
-                    run.chapter_id,
-                    run.board_id,
-                    run.user,
-                    score,
-                    run.hints
-                ],
-            )?;
-            if run.moves > 0 {
-                let revision = board.revision;
-                crate::repetition::record(
-                    tx,
-                    crate::repetition::ExerciseRef::Study {
-                        user: &run.user,
-                        board: &run.board_id,
-                        revision,
-                    },
-                    if run.hints > 0 {
-                        crate::repetition::AttemptOutcome::Assisted
-                    } else {
-                        (run.missed == 0).into()
-                    },
-                )?;
-            }
-            let mut rows = tx.prepare(
-                "SELECT study_id, chapter_id, board_id, user, completed, attempts, score, hints,
-                        mastery, last_seen
-                 FROM study_progress
-                 WHERE study_id = ?1 AND chapter_id = ?2 AND board_id = ?3 AND user = ?4",
-            )?;
-            Ok(rows.query_row(
-                params![study_id, run.chapter_id, run.board_id, run.user],
-                progress_row,
-            )?)
-        })
+        self.write(|tx| record_in(tx, study_id, run, expected))
     }
 
     /// A reader's progress through the chapters the study still has.
@@ -1113,4 +1042,80 @@ impl Db {
             .query_map(params![study_id, user], progress_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?)
     }
+}
+
+pub(crate) fn record_in(
+    tx: &Connection,
+    study_id: &str,
+    run: &PracticeRun,
+    expected: Option<i64>,
+) -> Result<StudyProgress> {
+    anyhow::ensure!(
+        run.missed <= run.moves,
+        Refusal::Invalid("a practice run cannot miss more moves than it has".into())
+    );
+    let score = (run.moves > 0).then(|| f64::from(run.moves - run.missed) / f64::from(run.moves));
+
+    let chapter = read_chapter(tx, study_id, &run.chapter_id)?;
+    let board = read_chapter_boards(tx, &chapter)?
+        .into_iter()
+        .find(|board| board.id == run.board_id)
+        .ok_or_else(|| {
+            Refusal::Invalid(format!(
+                "board {} is not in chapter {}",
+                run.board_id, run.chapter_id
+            ))
+        })?;
+    anyhow::ensure!(
+        expected.is_none_or(|v| v == board.revision),
+        Refusal::Invalid("The study changed. Reopen this chapter before practising.".into())
+    );
+    tx.execute(
+        &format!(
+            "INSERT INTO study_progress
+                     (study_id, chapter_id, board_id, user, completed, attempts, score, hints,
+                      mastery, last_seen)
+                     VALUES (?1, ?2, ?3, ?4, 1, 1, ?5, ?6, NULL, {NOW})
+                     ON CONFLICT(study_id, chapter_id, board_id, user) DO UPDATE SET
+                       completed = 1,
+                       attempts = attempts + 1,
+                       score = COALESCE(excluded.score, score),
+                       hints = excluded.hints,
+                       last_seen = excluded.last_seen"
+        ),
+        params![
+            study_id,
+            run.chapter_id,
+            run.board_id,
+            run.user,
+            score,
+            run.hints
+        ],
+    )?;
+    if run.moves > 0 {
+        let revision = board.revision;
+        crate::repetition::record(
+            tx,
+            crate::repetition::ExerciseRef::Study {
+                user: &run.user,
+                board: &run.board_id,
+                revision,
+            },
+            if run.hints > 0 {
+                crate::repetition::AttemptOutcome::Assisted
+            } else {
+                (run.missed == 0).into()
+            },
+        )?;
+    }
+    let mut rows = tx.prepare(
+        "SELECT study_id, chapter_id, board_id, user, completed, attempts, score, hints,
+                        mastery, last_seen
+                 FROM study_progress
+                 WHERE study_id = ?1 AND chapter_id = ?2 AND board_id = ?3 AND user = ?4",
+    )?;
+    Ok(rows.query_row(
+        params![study_id, run.chapter_id, run.board_id, run.user],
+        progress_row,
+    )?)
 }

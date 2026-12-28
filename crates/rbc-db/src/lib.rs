@@ -9,6 +9,7 @@
 //! them, and the `&Connection` helpers those methods share.
 
 mod health;
+mod plans;
 pub use health::health_report;
 pub mod rating;
 pub mod tournament;

@@ -41,7 +41,7 @@ case "$lane" in
  offline|training)
     mapfile -t suites < <(jq -er '.[]' scripts/parity/offline.json)
     [[ ${#suites[@]} -ge 50 ]]
-    if [[ $lane == training ]]; then suites=(cdp_repetition cdp_mistake_extraction cdp_puzzle_training); fi
+    if [[ $lane == training ]]; then suites=(cdp_daily cdp_repetition cdp_mistake_extraction cdp_puzzle_training); fi
     home=$(mktemp -d)
     trap '/usr/bin/rm -rf -- "$home"' EXIT
     timeout 2200 env -i HOME="$home" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" RBC_CDP_NO_AI=1 \

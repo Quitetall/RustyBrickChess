@@ -451,6 +451,12 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/games/bulk", post(api::bulk_games))
         .route("/api/profile", get(api::profile))
         .route("/api/exercises/attempt", post(api::exercise_attempt))
+        .route(
+            "/api/training/endgame/{material}",
+            get(api::generate_endgame),
+        )
+        .route("/api/training/plan", post(api::training_plan))
+        .route("/api/training/insights", get(api::training_insights))
         .route("/api/training/dashboard", get(api::training_dashboard))
         .route("/api/training/due", get(api::review_queue))
         .route("/api/you", get(api::you))
