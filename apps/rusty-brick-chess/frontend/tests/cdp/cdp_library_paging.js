@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ evaluate, click, clickText, setField, view, open }) => {
+withBrowser(async ({ command, evaluate, click, clickText, setField, view, open }) => {
   await view("home");
   const ids = await evaluate(`(async () => {
     const games = [];
@@ -27,6 +27,13 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open }) => {
   await clickText(".lib-more button", "Show more games");
   await waitFor(async () => (await rows()).length === 105, "the next page was not added");
   const listed = await rows();
+  await evaluate('document.querySelector(".lib-record .game").focus()');
+  for (const [key,index] of [["ArrowDown",1],["End",104],["Home",0]]) {
+    await command("Input.dispatchKeyEvent",{type:"keyDown",key,code:key});
+    await command("Input.dispatchKeyEvent",{type:"keyUp",key,code:key});
+    assert.equal(await evaluate("Number(document.activeElement.dataset.gameId)"),listed[index]);
+    assert.equal(await evaluate('document.activeElement.getAttribute("aria-current")'),"true");
+  }
   assert.equal(new Set(listed).size, 105, "a game is listed twice");
   assert.ok(!listed.includes(outsider), "the next page ignored the player filter");
   assert.equal(await evaluate('!!document.querySelector(".lib-more")'), false, "Show more stays with every game listed");

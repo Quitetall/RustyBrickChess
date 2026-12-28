@@ -7,6 +7,10 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
     await command("Input.dispatchKeyEvent", {type:"keyUp",key,code,windowsVirtualKeyCode:({Enter:13,Tab:9,Escape:27}[key] || 0)});
   };
   await view("home");
+  await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  assert.ok(await evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches'));
+  assert.ok(await evaluate('parseFloat(getComputedStyle(document.querySelector(".nav")).transitionDuration)<0.001'));
+
   await evaluate('document.querySelector(".skip-link").focus()');
   await key("Enter");
   assert.equal(await evaluate("document.activeElement.id"), "app-main", "skip link did not focus main");
@@ -25,18 +29,39 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
     for (const tool of tools) {
       await activate(`[data-destination="${group}"]`);
       await view(group);
-      await activate(`[data-open-view="${tool}"]`);
+      if(tool==="assistant" && await evaluate('document.querySelector("[data-open-view=assistant]").hidden')){
+        await activate('[data-destination="settings"]');
+        await view("settings");
+        await evaluate('const link=document.querySelector("[data-screen-link=assistant]");link.closest("details")?.setAttribute("open","");');
+        await activate('[data-screen-link="assistant"]');
+      }else await activate(`[data-open-view="${tool}"]`);
       await view(tool);
     }
   }
+  await destination("play");
+  await view("play");
+  await evaluate('document.querySelector(".opponents [aria-checked=true]").focus()');
+  const opponent=()=>evaluate('document.querySelector(".opponents [aria-checked=true]").textContent');
+  const previous=await opponent();
+  await key("ArrowRight");
+  assert.notEqual(await opponent(),previous);
+  await key("ArrowLeft");
+  assert.equal(await opponent(),previous);
+  await command("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+  await command("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate('Array.from(document.querySelectorAll(".opponents [role=radio]")).every(e=>e.offsetHeight>=44 && e.getBoundingClientRect().right<=innerWidth+1)'));
+  await command("Emulation.clearDeviceMetricsOverride");
+  await command("Emulation.setTouchEmulationEnabled",{enabled:false});
   await open("workbench", "analysis");
   await click('[data-analysis-view="detailed"]');
   const focus = name => evaluate(`document.querySelector('.recorded-board [data-square="${name}"]').focus()`);
   await focus("e2");
   await key("Enter");
   await waitFor(() => evaluate('document.querySelector(\'.recorded-board [data-square="e2"]\').classList.contains("selected")'), "keyboard did not select square");
+  await evaluate('window.boardStamp=performance.now()');
   await focus("e4");
   await key("Enter");
+  console.log("board_keyboard_dispatch_ms",await evaluate("performance.now()-window.boardStamp"));
   await waitFor(() => evaluate('document.querySelector(".recorded-board .fen-line code")?.textContent.includes("/4P3/")'), "keyboard did not play move");
   await waitFor(() => evaluate('document.activeElement.dataset.square === "e4"'), "move lost keyboard focus");
   const tree = await command("Accessibility.getFullAXTree");

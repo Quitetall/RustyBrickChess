@@ -218,7 +218,7 @@ pub fn practice(
                 on_move=Callback::new(move |(_, san, _): (String, String, String)| on_move(san))
             />
             },view!{
-                <progress class="exercise-progress" max=move ||total().max(1) value=move ||at.get()></progress>
+                {crate::views::controls::progress(language,total,at)}
                 <h3 class="practice-turn">{move || {
                     let pos = at.get();
                     let label = moves.with(|m| m.get(pos).map(|_| move_label(&start_fen.get(), pos, ""))).unwrap_or_default();

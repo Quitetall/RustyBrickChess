@@ -89,7 +89,7 @@ pub(super) fn panel(ctx: super::AppState) -> impl IntoView {
     <button class="btn primary" disabled=move||busy.get()||jobs.with(|s|s.as_ref().is_none_or(|s|!s.jobs.is_empty())) on:click=move |_|change(None)>{move||tr("common.save")}</button>
     </div>
     <small class="muted">{move||tr("jobs.help")}</small>
-    <div role="status">{move||message.get()}</div>
+    {super::feedback::status("job-message",message)}
     <For each=move||jobs.with(|s|s.as_ref().map(|s|s.jobs.clone()).unwrap_or_default()) key=|j|(j.id,j.running,j.cancelling) children=move|job|{
     let kind=match job.kind.as_str(){
     "Background"=>"cache.background","Play"=>"jobs.play","Console"=>"jobs.console","Probe"=>"jobs.probe","Compare"=>"jobs.compare","Review"=>"jobs.review","Tournament"=>"jobs.tournament","Tool"=>"jobs.tool",_=>"jobs.analysis"

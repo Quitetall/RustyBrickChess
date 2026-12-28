@@ -7,6 +7,7 @@ pub mod boards;
 pub(crate) mod bulk;
 pub mod command;
 pub mod compare;
+pub(crate) mod controls;
 pub mod database;
 mod feedback;
 pub mod home;

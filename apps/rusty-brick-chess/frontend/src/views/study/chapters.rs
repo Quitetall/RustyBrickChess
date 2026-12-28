@@ -153,8 +153,7 @@ pub(super) fn column(page: Page) -> impl IntoView {
                         </div>
                         {position::field(page, new_chapter_fen, frozen)}
                         </details>
-                        <input class="chapter-filter" type="search" placeholder=move ||t("study.filter") aria-label=move ||t("study.filter")
-                            prop:value=move ||page.filter.get() on:input=move |e|page.filter.set(event_target_value(&e)) />
+                        {crate::views::controls::search("chapter-filter",move ||t("study.filter"),page.filter,||{},||{})}
                         <ul class="chapter-rows">
                             {move || {
                                 let list = chapters.get();

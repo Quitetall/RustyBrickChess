@@ -92,3 +92,10 @@
 }
 
 :root { --control-gap: .5rem; --panel-gap: 1rem; --focus-width: 2px; }
+
+:root {
+  --target-min: 24px;
+  --target-touch: 44px;
+  --focus-ring: var(--focus-width) solid var(--live);
+  --surface-border: 1px solid var(--line-strong);
+}

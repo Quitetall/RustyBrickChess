@@ -1,0 +1,52 @@
+/* Shared interaction states. Preserve each screen's grid and board geometry. */
+:where(button, input, select, textarea, summary, [role="button"]) {
+  scroll-margin-block: var(--control-gap);
+}
+:is(.btn, .icon-btn, .ctx button, .row-btns button, .ws-name, .settings-jump, input[type=search]) {
+  min-block-size: var(--target-min);
+}
+:is(.ctx, .dialog, .palette, .engine-dialog) {
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - var(--panel-gap));
+  max-block-size: calc(100dvh - var(--panel-gap));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ctx { inline-size: min(220px, calc(100vw - var(--panel-gap))); }
+:is(.lib-record, .chapter-row, .study-row, .ctx, .ws-tab) :focus-visible,
+:is(.ws-name, .palette-input, .settings-find, .settings-jump, .profile-picker select):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+:is(.lib-record, .chapter-row) input[type=checkbox]:focus-visible { outline-offset: 2px; }
+:is(.practice-modes, .analysis-mode, .review-tabs, .an-tabs, .opponents)
+  :is([aria-checked=true], [aria-selected=true], [aria-pressed=true]) {
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  text-decoration-thickness: 2px;
+}
+:is(.bulk-message,.job-message,.profile-error,.import-status) {overflow-wrap:anywhere}
+@media (pointer: coarse) {
+  :is(.ctx button,.row-btns button,.ws-name,.ws-close,.ws-plus,.icon-btn,
+    .lib-record .game,.profile-picker select,.settings-jump,input[type=search],.dialog button) {
+    min-block-size: var(--target-touch);
+  }
+  :is(.icon-btn,.ws-close,.ws-plus) { min-inline-size: var(--target-touch); }
+  .lib-record .select-game { width: var(--target-min); height: var(--target-min); }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; }
+  :is([aria-current=true],[aria-selected=true],[aria-pressed=true],[aria-checked=true]) {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+}
+
+/* Keep state legible in monochrome, including the narrow board controls. */
+:is(.chips .play-chip, .lib-record .game, .study-modes button):is([aria-current=true], [aria-pressed=true]) {
+  box-shadow: inset 0 -3px currentColor;
+}
+@media (pointer: coarse) {
+  .workspaces .ws-close { opacity: 1; }
+  .opponents [role=radio] { min-block-size: var(--target-touch); }
+}

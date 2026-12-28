@@ -112,7 +112,7 @@ pub(super) fn panel(ctx: AppState, tasks: Tasks, can_queue: bool) -> impl IntoVi
     <button class="queue-fresh" disabled=move||ctx.analysis.analyzing.get()||ctx.analysis.variant_only.get() on:click=crate::handlers::analyze_fresh(ctx)>{move||tr("cache.fresh")}</button>})}
     </div>
     <div hidden=move||!open.get() class="queue-body">
-    <div role="status">{move||error.get()}</div>
+    {super::feedback::status("job-message",error)}
     <div class="queue-actions">
     <small>{move||current.with(|c|c.as_ref().map(|v|i18n::tf(&language.get(),"cache.count",&[("n",v.entries.to_string())])))}</small>
     <button disabled=disabled class="clear-cache" on:click=move |_|{

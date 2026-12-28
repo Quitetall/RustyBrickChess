@@ -394,14 +394,22 @@ mod tests {
 #[ignore = "opt-in synthetic library benchmark"]
 fn library_baseline() {
     use std::time::Instant;
-    for n in [1000, 100000, 1000000] {
+    for n in [0, 1000, 100000, 1000000] {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path();
         let from = dir.join("games.db");
         let path = from.to_str().unwrap();
         let db = Db::open(path).unwrap();
-        db.connection_for_test().execute("WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<?1)
- INSERT INTO games(white,black,result,fen,moves,ply_count) SELECT 'White'||i%250,'Black'||i%300,'*','rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1','e4 e5',2 FROM ids",[n]).unwrap();
+        if n > 0 {
+            // Index one position per game, with a longer annotated record every tenth game.
+            db.connection_for_test().execute("WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<?1)
+ INSERT INTO games(white,black,result,fen,moves,movetext,ply_count)
+ SELECT 'White'||i%250,'Black'||i%300,'*','rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+ CASE WHEN i%10=0 THEN 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7' ELSE 'e4 e5' END,
+ CASE WHEN i%10=0 THEN '1. e4 e5 2. Nf3 Nc6 3. Bb5 {Pressure on c6} (3. Bc4 Bc5) a6 4. Ba4 Nf6 5. O-O Be7 *' END,
+ CASE WHEN i%10=0 THEN 10 ELSE 2 END FROM ids",[n]).unwrap();
+            db.connection_for_test().execute_batch("INSERT INTO positions(game_id,ply,key,uci) SELECT id,0,'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -','e2e4' FROM games;").unwrap();
+        }
         db.connection_for_test()
             .execute_batch(
                 "DROP TABLE repetition; UPDATE schema_meta SET value='17' WHERE key='version'",
@@ -414,6 +422,20 @@ fn library_baseline() {
         let started = Instant::now();
         let db = Db::open(path).unwrap();
         let open = started.elapsed();
+        let started = Instant::now();
+        let page = db
+            .query(&rbc_db::GameQuery {
+                limit: Some(100),
+                offset: Some(n as u32 / 2),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.total, n);
+        let page_time = started.elapsed();
+        let started = Instant::now();
+        let hits = db.search_position(knightlm_core::state::START_FEN).unwrap();
+        assert_eq!(hits.is_empty(), n == 0);
+        let lookup = started.elapsed();
         let started = Instant::now();
         db.review_queue(&[], "you").unwrap();
         let queue = started.elapsed();
@@ -430,7 +452,7 @@ fn library_baseline() {
             n
         );
         println!(
-            "games={n} bytes={} migrate={migrate:?} reopen={open:?} empty_queue={queue:?} backup={copy:?} restore={restore:?}",
+            "games={n} bytes={} migrate={migrate:?} reopen={open:?} page={page_time:?} lookup={lookup:?} empty_queue={queue:?} backup={copy:?} restore={restore:?}",
             snap.bytes
         );
     }

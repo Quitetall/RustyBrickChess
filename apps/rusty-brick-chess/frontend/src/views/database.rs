@@ -295,7 +295,8 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </details>
             <button class="lib-peek" hidden=move||games.with(Vec::is_empty) aria-expanded=move||peek.get().to_string() on:click=move |_|peek.update(|v| *v = !*v)>{move||i18n::t(&language.get(),if peek.get(){"bulk.hide_preview"}else{"bulk.preview"})}</button>
             {super::bulk::toolbar(ctx).into_any()}
-            <div class="table lib-table" node_ref=table>
+            <div class="table lib-table" role="group" aria-label=move ||i18n::t(&language.get(),"nav.library") node_ref=table
+ on:keydown=move |ev:leptos::ev::KeyboardEvent|{crate::focus::navigate(&ev,".game:enabled",false);}>
                 <div class="row head">
                     <span>{move || i18n::t(&language.get(), "db.date")}</span>
                     <span>{move || i18n::t(&language.get(), "common.white")}</span>
@@ -316,7 +317,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                                 <input type="checkbox" class="select-game" disabled=move||browse.busy.get()||browse.loading.get() data-select-game=id
  aria-label=move||i18n::tf(&language.get(),"bulk.select",&[("id",id.to_string())])
  prop:checked=move||browse.selected.with(|ids|ids.contains(&id)) on:click=move|ev|browse.toggle(ctx,id,ev.shift_key())/>
-                                <button class="row game" data-game-id=g.id.to_string()
+                                <button class="row game" aria-current=move ||picked.with(|p|p.as_ref().is_some_and(|p|p.id==id)).to_string() data-game-id=g.id.to_string()
                                     class:previewed=move || picked.with(|p| p.as_ref().is_some_and(|p| p.id == id))
                                     on:mouseenter={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
                                     on:focus={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
@@ -350,7 +351,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 })
             }}
             {move || games.with(Vec::is_empty).then(|| view! {
-                <div class="lib-empty">
+                <div class="lib-empty" role="status">
                     <p>{move || i18n::t(&language.get(), if browse.trash.get(){"bulk.empty"}else{"db.empty"})}</p>
                     <button type="button" class="btn primary sm" hidden=move||browse.trash.get() on:click=move |_| {
                         show_import();

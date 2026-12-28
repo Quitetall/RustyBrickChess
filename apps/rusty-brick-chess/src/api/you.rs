@@ -293,13 +293,8 @@ fn dashboard(db: &Db, mut q: DashboardQuery) -> anyhow::Result<Dashboard> {
         }
         Err(_) => partial(),
     }
-    match db.exercises(&names) {
-        Ok(rows) => {
-            d.mistake = rows
-                .into_iter()
-                .filter(|m| m.eligible())
-                .min_by_key(|m| Some((m.game_id, m.ply)) != d.queue.mistake)
-        }
+    match db.suggested_exercise(&names, d.queue.mistake) {
+        Ok(item) => d.mistake = item,
         Err(_) => partial(),
     }
     match reading(db, &q) {
@@ -366,4 +361,83 @@ fn reading(db: &Db, q: &DashboardQuery) -> anyhow::Result<Option<Reading>> {
             start_fen: board.start_fen,
         },
     }))
+}
+
+#[test]
+#[ignore = "opt-in synthetic training benchmark"]
+fn training_baseline() {
+    use std::time::Instant;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("training.db");
+    let db = Db::open(path.to_str().unwrap()).unwrap();
+    let study = db.create_study("Study", "").unwrap();
+    for n in 0..300 {
+        db.add_chapter(
+            &study.id,
+            &format!("Chapter {n}"),
+            knightlm_core::state::START_FEN,
+            "1. e4",
+        )
+        .unwrap();
+    }
+    let rep = db.create_repertoire("Tree", "white").unwrap();
+    let mut lines = String::new();
+    for a in 'a'..='h' {
+        for b in 'a'..='h' {
+            for c in 'a'..='h' {
+                if a != c {
+                    lines.push_str(&format!(
+                        "[Event \"Line {a}{b}{c}\"]\n\n1. {a}3 {b}6 2. {c}3 *\n\n"
+                    ));
+                }
+            }
+        }
+    }
+    db.import_repertoire_pgn(rep.id, &lines).unwrap();
+    db.connection_for_test().execute_batch("BEGIN;
+ WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<100000)
+ INSERT INTO puzzles(id,fen,moves,rating,rating_deviation,popularity,nb_plays)
+ SELECT 'bench-'||i,'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1','e2e4',1200+i%600,50,90,50 FROM ids;
+ INSERT INTO puzzle_attempts(puzzle_id,solved,rating_before,rating_after) SELECT id,1,1500,1500 FROM puzzles WHERE id LIKE 'bench-%';
+ DROP TABLE repetition; UPDATE schema_meta SET value='17' WHERE key='version'; COMMIT;").unwrap();
+    drop(db);
+    let started = Instant::now();
+    let db = Db::open(path.to_str().unwrap()).unwrap();
+    let migration = started.elapsed();
+    db.connection_for_test()
+        .execute(
+            "UPDATE repetition SET due_at=datetime('now','-1 day') WHERE kind='puzzle'",
+            [],
+        )
+        .unwrap();
+    let mut times = vec![];
+    for _ in 0..11 {
+        let start = Instant::now();
+        let d = dashboard(
+            &db,
+            DashboardQuery {
+                player: None,
+                study: None,
+                chapter: None,
+                board: None,
+                rating: 1500,
+                theme: None,
+            },
+        )
+        .unwrap();
+        let size = serde_json::to_vec(&d).unwrap().len();
+        times.push(start.elapsed());
+        assert!(!d.failed);
+        assert_eq!(d.queue.puzzles, 100000);
+        assert!(d.queue.cards >= 400);
+        assert_eq!(d.reading.unwrap().total, 300);
+        if times.len() == 1 {
+            println!(
+                "cards={} response_bytes={size} migration={migration:?}",
+                d.queue.cards
+            );
+        }
+    }
+    times.sort();
+    println!("dashboard_median={:?} max={:?}", times[5], times[10]);
 }

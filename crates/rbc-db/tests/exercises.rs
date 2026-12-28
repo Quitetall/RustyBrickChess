@@ -57,6 +57,14 @@ fn transpositions_share_progress_only_for_the_same_player_and_answer() {
     let m = &deck[0];
     assert_eq!(m.exercise.as_ref().unwrap().occurrences, 2);
     assert_eq!(m.game_id, second);
+    let next = db.suggested_exercise(&names, None).unwrap().unwrap();
+    assert_eq!(next.game_id, second);
+    assert_eq!(next.exercise.unwrap().occurrences, 2);
+    assert!(
+        db.suggested_exercise(&["Sam".into(), "You".into()], None)
+            .unwrap()
+            .is_none()
+    );
     assert!(db.exercises(&["Sam".into()]).unwrap().is_empty());
     assert!(
         db.exercises(&["Sam".into(), "You".into()])

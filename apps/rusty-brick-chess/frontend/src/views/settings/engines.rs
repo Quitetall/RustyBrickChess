@@ -272,6 +272,7 @@ pub(crate) fn engine_card(ctx: AppState) -> impl IntoView {
                         on:keydown=move |event| {
                             if event.key() == "Escape" {
                                 event.prevent_default();
+                                event.stop_propagation();
                                 close_engine_dialog();
                             }
                         }>

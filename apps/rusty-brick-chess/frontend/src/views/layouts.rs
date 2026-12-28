@@ -83,10 +83,7 @@ pub fn settings(ctx: AppState, engines: bool, body: impl IntoView) -> impl IntoV
         <section class="panel preferences" data-layout="settings">
             <div class="section-links" role="group" aria-label=move || i18n::t(&language.get(),"nav.settings")>
                 {(!engines).then(||view!{
-                    <input class="settings-find" type="search" aria-label=move ||i18n::t(&language.get(),"settings.find")
-                        placeholder=move ||i18n::t(&language.get(),"settings.find") prop:value=move ||term.get()
-                        on:input=move |ev|term.set(event_target_value(&ev))
-                        on:keydown=move |ev|if ev.key()=="Enter" && let Some((target,_))=find().first(){jump(*target)} />
+                    {crate::views::controls::search("settings-find",move ||i18n::t(&language.get(),"settings.find"),term,||{},move ||if let Some((target,_))=find().first(){jump(*target)})}
                 })}
                 <select class="settings-jump" aria-label=move ||i18n::t(&language.get(),"settings.jump") on:change=move |ev|{
                     let field=event_target::<web_sys::HtmlSelectElement>(&ev);

@@ -310,7 +310,7 @@ pub fn puzzle(ctx: AppState) -> impl IntoView {
                                         ("rating", p.rating.to_string()),
                                     ])}</div>
                                     <h3 class="exercise-question">{move ||tr("train.tactics")}</h3>
-                                    <progress class="exercise-progress" max=move ||puzzle_solution.with(Vec::len).max(1) value=move ||puzzle_step.get()></progress>
+                                    {crate::views::controls::progress(language,move ||puzzle_solution.with(Vec::len),puzzle_step)}
                                     <div class="muted puzzle-themes" hidden=move ||!show_solution.get() && matches!(puzzle_state.get(),PuzzleState::Waiting|PuzzleState::Correct)>{themes}</div>
                                     {move || {
                                         let msg = feedback();

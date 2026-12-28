@@ -481,7 +481,7 @@ fn side(rv: Review) -> impl IntoView {
             {super::analysis::mode_bar(rv.ctx,||None,move |detailed|rv.back_to_analysis(detailed),move ||Some(rv.id),||{})}
             {now(rv)}
             {guide::controls(rv,pane)}
-            <div class="review-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "review.side")>
+            <div class="review-tabs" role="tablist" on:keydown=crate::focus::choices aria-label=move || i18n::t(&language.get(), "review.side")>
                 {tab("overview", "review.tab_overview")}
                 {tab("moves", "review.moves")}
                 {tab("chat","review.coach")}

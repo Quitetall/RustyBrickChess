@@ -390,7 +390,7 @@ pub(super) fn toolbar(ctx: AppState) -> impl IntoView {
     </div>
     </div>
     <small class="muted" hidden=move||{!b.partial.get()||l.total.get()<500}>{move||tr("bulk.partial")}</small>
-    <div role="status" class="bulk-message">{move||b.message.get()}</div>
+    {super::feedback::status("bulk-message",b.message)}
     </div>
     }
 }

@@ -24,6 +24,14 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await click(".ws-plus");
   assert.equal((await tabs()).length, 1, "a second + made another blank tab");
   await screenshot("newtab");
+  await evaluate('document.querySelector(".ws-name").focus()');
+  await key("F10",{shiftKey:true});
+  await waitFor(()=>evaluate('document.activeElement.matches(".ctx [role=menuitem]")'),"keyboard menu focus");
+  await key("End");
+  assert.ok(await evaluate('document.activeElement.matches(".ctx button:last-child")'));
+  await key("Home");
+  await key("Escape");
+  await waitFor(()=>evaluate('!document.querySelector(".ctx") && document.activeElement.matches(".ws-name")'),"menu focus did not return");
 
   // Choosing on the New tab page converts that tab in place.
   await click('[data-newtab="puzzles"]');
@@ -54,6 +62,11 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   // A tab with unsaved moves asks before closing; Cancel keeps it, discard closes it.
   await click(".ws-tab.active .ws-close");
   await waitFor(() => evaluate(`!!document.querySelector('[role="alertdialog"]')`), "unsaved tab closed without asking");
+  await waitFor(()=>evaluate('document.activeElement.matches("[role=alertdialog] .ghost")'),"Cancel should receive initial focus");
+  await key("Tab");
+  assert.ok(await evaluate('document.activeElement.matches("[role=alertdialog] .primary")'));
+  await key("Tab",{shiftKey:true});
+  assert.ok(await evaluate('document.activeElement.matches("[role=alertdialog] .ghost")'));
   await screenshot("close-prompt");
   // A real mouse press, because .click() also reaches a button the pointer cannot hit.
   const cancel = await evaluate(`(() => {
@@ -142,11 +155,16 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await palette("sett");
   await enter();
   await view("settings");
+  await evaluate('document.querySelector("[data-destination=settings]").focus()');
   await key("?");
   await waitFor(() => evaluate(`document.querySelectorAll(".keys dt").length >= 8`), "shortcut sheet did not open");
+  await waitFor(()=>evaluate('document.activeElement.matches(".keys button")'),"keyboard shortcut sheet did not receive focus");
+  await key("Tab");
+  assert.ok(await evaluate('document.activeElement.matches(".keys button")'));
   await screenshot("shortcuts");
   await key("Escape");
   await waitFor(() => evaluate(`!document.querySelector(".keys")`), "Escape did not close the shortcut sheet");
+  await waitFor(()=>evaluate('document.activeElement.matches("[data-destination=settings]")'),"shortcut sheet did not restore focus");
 
   // "/" typed into a text field is text, not the command bar.
   assert.ok(await evaluate(`(() => {

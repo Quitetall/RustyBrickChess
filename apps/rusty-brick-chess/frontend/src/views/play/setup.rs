@@ -281,7 +281,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
     view! {
         <div class="play-setup">
             <h2>{t("play.new_game")}</h2>
-            <div class="opponents" role="radiogroup" aria-label=t("play.who")>
+            <div class="opponents" role="radiogroup" on:keydown=crate::focus::choices aria-label=t("play.who")>
                 {opponents.into_iter().map(|(opponent, piece, title, note)| view! {
                     <button type="button" role="radio"
                         class=move || if setup.opponent.get() == opponent { "opponent on" } else { "opponent" }

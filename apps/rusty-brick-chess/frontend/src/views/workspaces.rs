@@ -56,172 +56,178 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
 
     view! {
-        <div class="workspaces" hidden=move ||{
-            use crate::model::Tab;
-            match state.shell.tab.get() {
-                Tab::Home|Tab::Settings|Tab::Play|Tab::Train=>true,
-                Tab::Analysis|Tab::Assistant|Tab::Blank|Tab::Review=>false,
-                _=>workspaces.with(Vec::is_empty) || super::screens::current(state)==super::screens::Screen::Trainer,
-            }
-        } role="tablist" aria-label=move || tr("ws.label")>
-            <button class="focus-mode" title=move ||tr("rail.focus") aria-label=move ||tr("rail.focus") aria-pressed=move ||state.nav.focus.get().to_string() on:click=move |_|state.nav.focus.update(|v|*v = !*v)>{icon("focus")}</button>
-            <For
-                each=move || workspaces.get()
-                key=|ws| (ws.key, ws.title.clone(), ws.kind)
-                children=move |ws: Workspace| {
-                    let key = ws.key;
-                    let rename_ref = NodeRef::<leptos::html::Input>::new();
-                    Effect::new(move |_| {
-                        if renaming_ws.get() == Some(key) {
-                            crate::focus::focus_soon(move || {
-                                rename_ref.try_get_untracked().flatten().map(Into::into)
-                            });
-                        }
-                    });
-                    let kind = ws.kind.as_str();
-                    let title = StoredValue::new(ws.title.clone());
-                    view! {
-                        <div
-                            data-workspace-key=key
-                            class=move || {
-                                let mut c = String::from("ws-tab");
-                                if active_ws.get() == key { c.push_str(" active"); }
-                                if drag_ws.get() == Some(key) { c.push_str(" dragging"); }
-                                c
-                            }
-                            draggable="true"
-                            on:dragstart=move |ev: web_sys::DragEvent| {
-                                drag_ws.set(Some(key));
-                                if let Some(dt) = ev.data_transfer() {
-                                    let _ = dt.set_data("text/plain", &key.to_string());
-                                    dt.set_effect_allowed("move");
-                                }
-                            }
-                            on:dragover=move |ev: web_sys::DragEvent| {
-                                if drag_ws.get_untracked().is_some() { ev.prevent_default(); }
-                            }
-                            on:drop=move |ev: web_sys::DragEvent| {
-                                ev.prevent_default();
-                                if let Some(from) = drag_ws.get_untracked() && from != key {
-                                    let to = workspaces.with_untracked(|list| {
-                                        list.iter().position(|w| w.key == key).unwrap_or(0)
-                                    });
-                                    reorder(from, to);
-                                }
-                                drag_ws.set(None);
-                            }
-                            on:dragend=move |_| drag_ws.set(None)
-                            on:auxclick=move |ev: web_sys::MouseEvent| {
-                                if ev.button() == 1 {
-                                    ev.prevent_default();
-                                    request_close(key);
-                                }
-                            }
-                            on:mousedown=move |ev: web_sys::MouseEvent| {
-                                // Keep the middle button from starting autoscroll.
-                                if ev.button() == 1 { ev.prevent_default(); }
-                            }
-                            on:contextmenu=move |ev: web_sys::MouseEvent| {
-                                ev.prevent_default();
-                                tab_menu.set(Some((key, ev.client_x(), ev.client_y())));
-                            }
-                        >
-                            <span class=format!("ws-kind kind-{kind}")>{icon(kind)}</span>
-                            {move || {
-                                if renaming_ws.get() == Some(key) {
-                                    view! {
-                                        <input
-                                            class="ws-rename"
-                                            node_ref=rename_ref
-                                            aria-label=move || tr("common.rename")
-                                            prop:value=move || rename_text.get()
-                                            on:input=move |ev| rename_text.set(event_target_value(&ev))
-                                            on:change=move |_| commit_rename()
-                                            // Clicking away saves too; Escape clears the
-                                            // rename first, so its blur saves nothing.
-                                            on:blur=move |_| commit_rename()
-                                            on:keydown=move |ev| {
-                                                if ev.key() == "Enter" {
-                                                    commit_rename();
-                                                    focus_tab(key);
-                                                } else if ev.key() == "Escape" {
-                                                    renaming_ws.set(None);
-                                                    focus_tab(key);
-                                                }
-                                            }
-                                        />
-                                    }
-                                        .into_any()
-                                } else {
-                                    view! {
-                                        <button
-                                            class="ws-name"
-                                            role="tab"
-                                            aria-selected=move || (active_ws.get() == key).to_string()
-                                            title=title.get_value()
-                                            on:click=move |_| activate_workspace(key)
-                                            on:dblclick=move |_| start_rename(key)
-                                            on:keydown=move |ev| {
-                                                if ev.key() == "F2" {
-                                                    ev.prevent_default();
-                                                    start_rename(key);
-                                                }
-                                            }
-                                        >
-                                            {title.get_value()}
-                                        </button>
-                                    }
-                                        .into_any()
-                                }
-                            }}
-                            <button
-                                class="ws-close"
-                                title=move || tr("ws.close")
-                                aria-label=move || tr("ws.close")
-                                on:click=move |_| request_close(key)
-                            >
-                                {icon("close")}
-                            </button>
-                        </div>
-                    }
-                }
-            />
-            <button
-                class="ws-plus"
-                title=move || format!("{} (Ctrl+T)", tr("ws.new_tab"))
-                aria-label=move || tr("ws.new_tab")
-                on:click=move |_| new_blank_tab()
-            >
-                {icon("new")}
-            </button>
-            <details node_ref=chooser class="workspace-picker">
-                <summary aria-label=move ||tr("ws.open_as") title=move ||tr("ws.open_as")>"▾"</summary>
-                <select
-                class="ws-new"
-                aria-label=move || tr("ws.open_as")
-                on:change=move |ev| {
-                    if let Some(menu)=chooser.get_untracked(){menu.set_open(false);}
-                    let kind = WorkspaceKind::parse(&event_target_value(&ev));
-                    // Back to the placeholder, so the same kind can be chosen again.
-                    event_target::<web_sys::HtmlSelectElement>(&ev).set_value("");
-                    match kind {
-                        Some(WorkspaceKind::Analysis) => new_workspace(),
-                        Some(kind) => open_page_tab(kind),
-                        None => {}
-                    }
-                }
-            >
-                <option value="">{move || tr("ws.open_as")}</option>
-                <option value="analysis">{move || tr("nav.analysis")}</option>
-                <option value="database">{move || tr("nav.library")}</option>
-                <option value="openings">{move || tr("nav.openings")}</option>
-                <option value="puzzles">{move || tr("nav.puzzles")}</option>
-            </select>
-            </details>
-        </div>
-        {tab_menu_view(state)}
-        {close_prompt(state)}
+           <div class="workspaces" hidden=move ||{
+               use crate::model::Tab;
+               match state.shell.tab.get() {
+                   Tab::Home|Tab::Settings|Tab::Play|Tab::Train=>true,
+                   Tab::Analysis|Tab::Assistant|Tab::Blank|Tab::Review=>false,
+                   _=>workspaces.with(Vec::is_empty) || super::screens::current(state)==super::screens::Screen::Trainer,
+               }
+           } role="tablist" on:keydown=crate::focus::choices aria-label=move || tr("ws.label")>
+               {super::controls::focus_toggle("focus-mode",move ||tr("rail.focus"),state.nav.focus)}
+               <For
+                   each=move || workspaces.get()
+                   key=|ws| (ws.key, ws.title.clone(), ws.kind)
+                   children=move |ws: Workspace| {
+                       let key = ws.key;
+                       let rename_ref = NodeRef::<leptos::html::Input>::new();
+                       Effect::new(move |_| {
+                           if renaming_ws.get() == Some(key) {
+                               crate::focus::focus_soon(move || {
+                                   rename_ref.try_get_untracked().flatten().map(Into::into)
+                               });
+                           }
+                       });
+                       let kind = ws.kind.as_str();
+                       let title = StoredValue::new(ws.title.clone());
+                       view! {
+                           <div
+                               data-workspace-key=key
+                               class=move || {
+                                   let mut c = String::from("ws-tab");
+                                   if active_ws.get() == key { c.push_str(" active"); }
+                                   if drag_ws.get() == Some(key) { c.push_str(" dragging"); }
+                                   c
+                               }
+                               draggable="true"
+                               on:dragstart=move |ev: web_sys::DragEvent| {
+                                   drag_ws.set(Some(key));
+                                   if let Some(dt) = ev.data_transfer() {
+                                       let _ = dt.set_data("text/plain", &key.to_string());
+                                       dt.set_effect_allowed("move");
+                                   }
+                               }
+                               on:dragover=move |ev: web_sys::DragEvent| {
+                                   if drag_ws.get_untracked().is_some() { ev.prevent_default(); }
+                               }
+                               on:drop=move |ev: web_sys::DragEvent| {
+                                   ev.prevent_default();
+                                   if let Some(from) = drag_ws.get_untracked() && from != key {
+                                       let to = workspaces.with_untracked(|list| {
+                                           list.iter().position(|w| w.key == key).unwrap_or(0)
+                                       });
+                                       reorder(from, to);
+                                   }
+                                   drag_ws.set(None);
+                               }
+                               on:dragend=move |_| drag_ws.set(None)
+                               on:auxclick=move |ev: web_sys::MouseEvent| {
+                                   if ev.button() == 1 {
+                                       ev.prevent_default();
+                                       request_close(key);
+                                   }
+                               }
+                               on:mousedown=move |ev: web_sys::MouseEvent| {
+                                   // Keep the middle button from starting autoscroll.
+                                   if ev.button() == 1 { ev.prevent_default(); }
+                               }
+                               on:contextmenu=move |ev: web_sys::MouseEvent| {
+                                   ev.prevent_default();
+                                   tab_menu.set(Some((key, ev.client_x(), ev.client_y())));
+                               }
+                           >
+                               <span class=format!("ws-kind kind-{kind}")>{icon(kind)}</span>
+                               {move || {
+                                   if renaming_ws.get() == Some(key) {
+                                       view! {
+                                           <input
+                                               class="ws-rename"
+                                               node_ref=rename_ref
+                                               aria-label=move || tr("common.rename")
+                                               prop:value=move || rename_text.get()
+                                               on:input=move |ev| rename_text.set(event_target_value(&ev))
+                                               on:change=move |_| commit_rename()
+                                               // Clicking away saves too; Escape clears the
+                                               // rename first, so its blur saves nothing.
+                                               on:blur=move |_| commit_rename()
+                                               on:keydown=move |ev| {
+                                                   if ev.key() == "Enter" {
+                                                       commit_rename();
+                                                       focus_tab(key);
+                                                   } else if ev.key() == "Escape" {
+                                                       renaming_ws.set(None);
+                                                       focus_tab(key);
+                                                   }
+                                               }
+                                           />
+                                       }
+                                           .into_any()
+                                   } else {
+                                       view! {
+                                           <button
+                                               class="ws-name"
+                                               role="tab" aria-haspopup="menu"
+                                               aria-selected=move || (active_ws.get() == key).to_string()
+                                               title=title.get_value()
+                                               on:click=move |_| activate_workspace(key)
+                                               on:dblclick=move |_| start_rename(key)
+                                               on:keydown=move |ev| {
+                                                   if ev.key()=="ContextMenu" || (ev.shift_key() && ev.key()=="F10"){
+    ev.prevent_default();ev.stop_propagation();
+    if let Ok(Some(el))=document().query_selector(&format!("[data-workspace-key='{key}'] .ws-name")){
+    let r=el.get_bounding_client_rect();
+    tab_menu.set(Some((key,r.left() as i32,r.bottom() as i32)));
     }
+    }else if ev.key() == "F2" {
+                                                       ev.prevent_default();
+                                                       start_rename(key);
+                                                   }
+                                               }
+                                           >
+                                               {title.get_value()}
+                                           </button>
+                                       }
+                                           .into_any()
+                                   }
+                               }}
+                               <button
+                                   class="ws-close"
+                                   title=move || tr("ws.close")
+                                   aria-label=move || tr("ws.close")
+                                   on:click=move |_| request_close(key)
+                               >
+                                   {icon("close")}
+                               </button>
+                           </div>
+                       }
+                   }
+               />
+               <button
+                   class="ws-plus"
+                   title=move || format!("{} (Ctrl+T)", tr("ws.new_tab"))
+                   aria-label=move || tr("ws.new_tab")
+                   on:click=move |_| new_blank_tab()
+               >
+                   {icon("new")}
+               </button>
+               <details node_ref=chooser class="workspace-picker">
+                   <summary aria-label=move ||tr("ws.open_as") title=move ||tr("ws.open_as")>"▾"</summary>
+                   <select
+                   class="ws-new"
+                   aria-label=move || tr("ws.open_as")
+                   on:change=move |ev| {
+                       if let Some(menu)=chooser.get_untracked(){menu.set_open(false);}
+                       let kind = WorkspaceKind::parse(&event_target_value(&ev));
+                       // Back to the placeholder, so the same kind can be chosen again.
+                       event_target::<web_sys::HtmlSelectElement>(&ev).set_value("");
+                       match kind {
+                           Some(WorkspaceKind::Analysis) => new_workspace(),
+                           Some(kind) => open_page_tab(kind),
+                           None => {}
+                       }
+                   }
+               >
+                   <option value="">{move || tr("ws.open_as")}</option>
+                   <option value="analysis">{move || tr("nav.analysis")}</option>
+                   <option value="database">{move || tr("nav.library")}</option>
+                   <option value="openings">{move || tr("nav.openings")}</option>
+                   <option value="puzzles">{move || tr("nav.puzzles")}</option>
+               </select>
+               </details>
+           </div>
+           {tab_menu_view(state)}
+           {close_prompt(state)}
+       }
 }
 
 /// The right-click menu of a tab.
@@ -251,42 +257,51 @@ fn tab_menu_view(state: AppState) -> impl IntoView {
         let can_duplicate = ws.kind == WorkspaceKind::Analysis;
         let title = StoredValue::new(ws.title.clone());
         let done = move || tab_menu.set(None);
+        crate::focus::focus_soon(|| {
+            document()
+                .query_selector(".ctx [role=menuitem]:enabled")
+                .ok()
+                .flatten()
+        });
         Some(view! {
-            <div
-                class="ctx-scrim"
-                on:click=move |_| done()
-                on:contextmenu=move |ev| { ev.prevent_default(); done(); }
-            ></div>
-            <div
-                class="ctx"
-                role="menu"
-                aria-label=move || tr("ws.menu")
-                style=format!("left:{x}px;top:{y}px")
-                on:keydown=move |ev| if ev.key() == "Escape" { done(); }
-            >
-                <button role="menuitem" on:click=move |_| {
-                    done();
-                    rename_text.set(title.get_value());
-                    renaming_ws.set(Some(key));
-                }>{move || tr("common.rename")}<kbd>"F2"</kbd></button>
-                <button role="menuitem" disabled=!can_duplicate on:click=move |_| { done(); duplicate(key); }>
-                    {move || tr("ws.duplicate")}
-                </button>
-                <button role="menuitem" disabled={index == 0} on:click=move |_| { done(); move_workspace(key, -1); }>
-                    {move || tr("ws.move_left")}
-                </button>
-                <button role="menuitem" disabled={index + 1 >= count} on:click=move |_| { done(); move_workspace(key, 1); }>
-                    {move || tr("ws.move_right")}
-                </button>
-                <hr/>
-                <button role="menuitem" on:click=move |_| { done(); request_close(key); }>
-                    {move || tr("ws.close")}<kbd>"Ctrl W"</kbd>
-                </button>
-                <button role="menuitem" on:click=move |_| { done(); close_others(key); }>
-                    {move || tr("ws.close_others")}
-                </button>
-            </div>
-        })
+                   <div
+                       class="ctx-scrim"
+                       on:click=move |_| done()
+                       on:contextmenu=move |ev| { ev.prevent_default(); done(); }
+                   ></div>
+                   <div
+                       class="ctx"
+                       role="menu"
+                       aria-label=move || tr("ws.menu")
+                       style=format!("left:clamp(4px,{x}px,100vw - 228px);top:clamp(4px,{y}px,100dvh - 270px)")
+                       on:keydown=move |ev:leptos::ev::KeyboardEvent| {
+        if matches!(ev.key().as_str(),"Escape"|"Tab"){ev.prevent_default();ev.stop_propagation();done();focus_tab(key);}
+        else {crate::focus::navigate(&ev,"[role=menuitem]:enabled",false);}
+        }
+                   >
+                       <button role="menuitem" on:click=move |_| {
+                           done();
+                           rename_text.set(title.get_value());
+                           renaming_ws.set(Some(key));
+                       }>{move || tr("common.rename")}<kbd>"F2"</kbd></button>
+                       <button role="menuitem" disabled=!can_duplicate on:click=move |_| { done(); duplicate(key); }>
+                           {move || tr("ws.duplicate")}
+                       </button>
+                       <button role="menuitem" disabled={index == 0} on:click=move |_| { done(); move_workspace(key, -1); }>
+                           {move || tr("ws.move_left")}
+                       </button>
+                       <button role="menuitem" disabled={index + 1 >= count} on:click=move |_| { done(); move_workspace(key, 1); }>
+                           {move || tr("ws.move_right")}
+                       </button>
+                       <hr/>
+                       <button role="menuitem" on:click=move |_| { done(); request_close(key); }>
+                           {move || tr("ws.close")}<kbd>"Ctrl W"</kbd>
+                       </button>
+                       <button role="menuitem" on:click=move |_| { done(); close_others(key); }>
+                           {move || tr("ws.close_others")}
+                       </button>
+                   </div>
+               })
     }
 }
 
@@ -302,6 +317,12 @@ fn close_prompt(state: AppState) -> impl IntoView {
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
     move || {
         let key = confirm_close.get()?;
+        crate::focus::focus_soon(|| {
+            document()
+                .query_selector("[role=alertdialog] .ghost")
+                .ok()
+                .flatten()
+        });
         let title = workspaces.with(|list| {
             list.iter()
                 .find(|w| w.key == key)
@@ -314,21 +335,21 @@ fn close_prompt(state: AppState) -> impl IntoView {
             &[("title", title)],
         );
         Some(view! {
-            <div class="scrim" on:click=move |_| resolve(CloseChoice::Cancel)>
+            <div class="scrim" on:click=move |_|{resolve(CloseChoice::Cancel);focus_tab(key);}>
                 <div
                     class="dialog"
                     role="alertdialog"
                     aria-modal="true"
-                    aria-labelledby="close-prompt-h"
+                    aria-labelledby="close-prompt-h" aria-describedby="close-prompt-body"
                     on:click=move |ev| ev.stop_propagation()
-                    on:keydown=move |ev| if ev.key() == "Escape" { resolve(CloseChoice::Cancel); }
+                    on:keydown=move |ev:leptos::ev::KeyboardEvent| {crate::focus::dialog(&ev);if ev.key()=="Escape"{ev.stop_propagation();resolve(CloseChoice::Cancel);focus_tab(key);}}
                 >
                     <h2 id="close-prompt-h">{move || tr("ws.close_q")}</h2>
-                    <p>{body}</p>
+                    <p id="close-prompt-body">{body}</p>
                     <div class="dialog-actions">
-                        <button class="btn primary" autofocus on:click=move |_| resolve(CloseChoice::Save)>{move || tr("ws.save_close")}</button>
+                        <button class="btn primary" on:click=move |_| resolve(CloseChoice::Save)>{move || tr("ws.save_close")}</button>
                         <button class="btn" on:click=move |_| resolve(CloseChoice::Discard)>{move || tr("ws.discard_close")}</button>
-                        <button class="btn ghost" on:click=move |_| resolve(CloseChoice::Cancel)>{move || tr("common.cancel")}</button>
+                        <button class="btn ghost" on:click=move |_|{resolve(CloseChoice::Cancel);focus_tab(key);}>{move || tr("common.cancel")}</button>
                     </div>
                 </div>
             </div>

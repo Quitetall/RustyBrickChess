@@ -82,9 +82,7 @@ pub(super) fn filters(mine: Mine) -> impl IntoView {
                     <option value=value>{move ||mine.tr(key)}</option>
                 }).collect_view()}
             </select>
-            <input class="drill-query" type="search" placeholder=move ||mine.tr("drill.search") aria-label=move ||mine.tr("drill.search")
-                prop:value=move ||mine.query.get()
-                on:input=move |ev|{mine.query.set(event_target_value(&ev));reset();}/>
+            {crate::views::controls::search("drill-query",move ||mine.tr("drill.search"),mine.query,reset,||{})}
         </div>
     }.into_any()
 }

@@ -1478,9 +1478,7 @@ pub fn Board(
                         "prev"|"first"=>w.history_index()==0,"next"|"last"=>w.history_index()+1>=w.history_len(),_=>false
                     }))}
                     {ctx.map(|app|view!{
-                        <button type="button" class="icon-btn toolbar-focus" title=move ||crate::i18n::t(&lang(),"rail.focus")
-                            aria-label=move ||crate::i18n::t(&lang(),"rail.focus") aria-pressed=move ||app.nav.focus.get().to_string()
-                            on:click=move |_|app.nav.focus.update(|v|*v= !*v)>{crate::views::icons::icon("focus")}</button>
+                        {crate::views::controls::focus_toggle("icon-btn toolbar-focus",move ||crate::i18n::t(&lang(),"rail.focus"),app.nav.focus)}
                     })}
                     <details class="position-menu" node_ref=menu on:keydown=move |ev:leptos::ev::KeyboardEvent|{
                         if ev.key()=="Escape"{ev.stop_propagation();dismiss();

@@ -148,18 +148,54 @@ impl Db {
     /// Merge transpositions with the same answer. Follow current player tags,
     /// including names linked after the review and excluding self-play.
     pub fn exercises(&self, names: &[String]) -> Result<Vec<YourMistake>> {
+        self.exercise_rows(names, None)
+    }
+
+    /// Pick one eligible exercise without materializing the entire deck.
+    /// The due queue identifies the newest source of a transposition.
+    pub fn suggested_exercise(
+        &self,
+        names: &[String],
+        preferred: Option<(i64, usize)>,
+    ) -> Result<Option<YourMistake>> {
+        Ok(self
+            .exercise_rows(names, Some(preferred.unwrap_or((-1, 0))))?
+            .pop())
+    }
+    fn exercise_rows(
+        &self,
+        names: &[String],
+        pick: Option<(i64, usize)>,
+    ) -> Result<Vec<YourMistake>> {
         let conn = self.read();
         if names.is_empty() {
             return Ok(vec![]);
         }
 
         let sources = eligible_sources(names);
+        let mut args = names
+            .iter()
+            .cloned()
+            .map(rusqlite::types::Value::Text)
+            .collect::<Vec<_>>();
+        let (count, order) = if let Some((game, ply)) = pick {
+            args.extend([
+                rusqlite::types::Value::Integer(game),
+                rusqlite::types::Value::Integer(ply as i64),
+            ]);
+            (
+                "count(*) OVER (PARTITION BY CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE,x.position,x.best)",
+                "AND (coalesce(p.solved,0)=0 OR r.due_at<=datetime('now'))
+             ORDER BY (x.game_id=? AND x.ply=?) DESC,x.game_id DESC,x.ply LIMIT 1",
+            )
+        } else {
+            ("1", "ORDER BY x.game_id DESC,x.ply")
+        };
         let mut stmt=conn.prepare(&format!(
             "SELECT x.game_id,x.ply,x.fen,x.white,g.white,g.black,x.played,x.best,x.position,x.detail,
-             coalesce(p.attempts,0),coalesce(p.solved,0),r.due_at,coalesce(r.due_at<=datetime('now'),0)
-             {sources}
-             ORDER BY x.game_id DESC,x.ply"))?;
-        let mut rows = stmt.query(params_from_iter(names))?;
+             coalesce(p.attempts,0),coalesce(p.solved,0),r.due_at,coalesce(r.due_at<=datetime('now'),0),{count}
+             {sources} {order}"))?;
+        let mut rows = stmt.query(params_from_iter(args))?;
         let mut deck: Vec<YourMistake> = Vec::new();
         let mut index = HashMap::<(String, String, String), usize>::new();
         while let Some(row) = rows.next()? {
@@ -174,6 +210,7 @@ impl Db {
                 continue;
             }
             let mut info: Exercise = serde_json::from_str(&row.get::<_, String>(9)?)?;
+            info.occurrences = usize::try_from(row.get::<_, i64>(14)?)?;
             info.attempts = row.get(10)?;
             info.solved = row.get(11)?;
             info.due_at = row.get(12)?;

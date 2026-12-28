@@ -1121,6 +1121,11 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Mark this chapter done",
         "Marcar este capítulo como hecho",
     ),
+    (
+        "trainer.progress",
+        "Exercise progress",
+        "Progreso del ejercicio",
+    ),
     ("study.progress", "Chapters done", "Capítulos hechos"),
     (
         "study.score_title",

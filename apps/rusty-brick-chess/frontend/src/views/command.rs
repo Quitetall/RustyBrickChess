@@ -181,6 +181,7 @@ pub fn command_bar(ctx: AppState) -> impl IntoView {
         let q = query.get();
         items(ctx, &q)
     });
+    crate::focus::restore_on_close(palette_open);
     Effect::new(move |_| {
         if palette_open.get() {
             query.set(String::new());
@@ -204,7 +205,7 @@ pub fn command_bar(ctx: AppState) -> impl IntoView {
             view! {
                 <div class="scrim" on:click=move |_| palette_open.set(false)>
                     <div
-                        class="palette"
+                        class="palette" on:keydown=move |ev|crate::focus::dialog(&ev)
                         role="dialog"
                         aria-modal="true"
                         aria-label=move || tr("cmd.label")
@@ -214,10 +215,10 @@ pub fn command_bar(ctx: AppState) -> impl IntoView {
                             node_ref=input_ref
                             type="text"
                             class="palette-input"
-                            role="combobox"
+                            role="combobox" aria-label=move ||tr("cmd.label")
                             aria-expanded="true"
                             aria-controls="palette-results"
-                            aria-activedescendant=move || format!("palette-opt-{}", selected.get())
+                            aria-activedescendant=move || results.with(|list| (selected.get()<list.len()).then(||format!("palette-opt-{}", selected.get())))
                             autocomplete="off"
                             spellcheck="false"
                             placeholder=move || tr("cmd.placeholder")
@@ -291,6 +292,7 @@ pub fn shortcut_sheet(ctx: AppState) -> impl IntoView {
     } = ctx.settings;
     let tr = move |key: &'static str| i18n::t(&language.get(), key);
     let close_ref = NodeRef::<leptos::html::Button>::new();
+    crate::focus::restore_on_close(keys_open);
     Effect::new(move |_| {
         if keys_open.get() {
             crate::focus::focus_soon(move || {
@@ -329,7 +331,7 @@ pub fn shortcut_sheet(ctx: AppState) -> impl IntoView {
                         aria-modal="true"
                         aria-labelledby="keys-h"
                         on:click=move |ev| ev.stop_propagation()
-                        on:keydown=move |ev| if ev.key() == "Escape" { keys_open.set(false); }
+                        on:keydown=move |ev:leptos::ev::KeyboardEvent|{crate::focus::dialog(&ev);if ev.key()=="Escape"{keys_open.set(false);}}
                     >
                         <div class="dialog-head">
                             <h2 id="keys-h">{move || tr("keys.title")}</h2>

@@ -440,8 +440,7 @@ pub(super) fn index_view(page: super::Page) -> impl IntoView {
     });
     view!{
         <section class="annotation-index" hidden=move ||rows.with(Vec::is_empty)>
-            <input class="annotation-search" type="search" placeholder=move ||t("author.search")
-                aria-label=move ||t("author.search") on:input=move |ev|query.set(event_target_value(&ev))/>
+            {crate::views::controls::search("annotation-search",move ||t("author.search"),query,||{},||{})}
             <ul class="annotation-rows" aria-label=move ||t("study.comments")>
                 {move ||{
                     let needle=query.get().trim().to_lowercase();
