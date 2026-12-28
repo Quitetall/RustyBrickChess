@@ -79,6 +79,7 @@ fn local_drills_and_atomic_pack() {
     bad.title = "Bad".into();
     bad.line = vec!["e5".into()];
     let pack = |lessons| Action::Import {
+        metadata: Default::default(),
         pack: Pack {
             version: 1,
             lessons,
@@ -173,7 +174,7 @@ fn migration_from_18_and_file_resume() {
     let open = || Db::open(path.to_str().unwrap()).unwrap();
     {
         let db = open();
-        db.connection_for_test().execute_batch("DROP TABLE training_log;DROP TABLE daily_sessions;DROP TABLE local_lessons;UPDATE schema_meta SET value='18' WHERE key='version'").unwrap();
+        db.connection_for_test().execute_batch("DROP TABLE lesson_packs;DROP TABLE training_log;DROP TABLE daily_sessions;DROP TABLE local_lessons;UPDATE schema_meta SET value='18' WHERE key='version'").unwrap();
     }
     let session = open()
         .plan(&[], "You", start(Mode::Mixed))
@@ -218,6 +219,7 @@ fn timed_selection_prerequisites_and_gap_preparation() {
     lesson.title = "Second".into();
     lesson.prerequisite = "Basics".into();
     run(Action::Import {
+        metadata: Default::default(),
         pack: Pack {
             version: 1,
             lessons: vec![lesson, first],
@@ -252,4 +254,49 @@ fn timed_selection_prerequisites_and_gap_preparation() {
     .unwrap();
     assert_eq!(o.session.unwrap().seconds, [24]);
     assert_eq!(begin(Some(s.id), 1).cards.len(), 2);
+}
+
+#[test]
+fn removing_an_installed_pack_preserves_edited_lessons() {
+    let db = Db::open_memory().unwrap();
+    let run = |action| db.plan(&[], "You", action);
+    let item = Lesson {
+        mode: Mode::Lesson,
+        title: "Line".into(),
+        fen: START_FEN.into(),
+        line: vec!["e4".into()],
+        alternatives: vec![],
+        prerequisite: String::new(),
+        hint: String::new(),
+        explanation: String::new(),
+    };
+    let mut other = item.clone();
+    other.title = "Second".into();
+    let info = run(Action::Import {
+        metadata: [
+            "Book".into(),
+            "Author".into(),
+            "Source".into(),
+            "License".into(),
+        ],
+        pack: Pack {
+            version: 1,
+            lessons: vec![item, other],
+        },
+    })
+    .unwrap();
+    let pack = &info.installed[0];
+    assert_eq!(pack.count, 2);
+    let old = info.lessons[0].clone();
+    let mut edited = old.clone();
+    edited.hint = "a personal note".into();
+    run(Action::Save {
+        lesson: edited.clone(),
+        previous: Some(old),
+    })
+    .unwrap();
+    let after = run(Action::Uninstall { receipt: pack.id }).unwrap();
+    assert_eq!(after.lessons, [edited]);
+    assert!(after.installed.is_empty());
+    assert!(run(Action::Uninstall { receipt: pack.id }).is_err());
 }

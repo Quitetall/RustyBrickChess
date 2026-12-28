@@ -1334,6 +1334,12 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Unexpected opponent reply",
         "Respuesta inesperada del rival",
     ),
+    ("plan.pack", "Installed pack", "Paquete instalado"),
+    (
+        "plan.uninstall",
+        "Remove unmodified lessons",
+        "Eliminar lecciones sin cambios",
+    ),
     ("plan.today", "Daily training", "Entrenamiento diario"),
     ("plan.mixed", "Mixed", "Mixto"),
     ("plan.recall", "Repertoire", "Repertorio"),

@@ -164,7 +164,15 @@ impl Daily {
         let (previous, index, incomplete) = self.data.with_untracked(|d| {
             d.as_ref()
                 .and_then(|o| o.session.as_ref())
-                .map(|s| (Some(s.id), s.results.len(), s.results.len() < s.cards.len()))
+                .map(|s| {
+                    (
+                        Some(s.id),
+                        s.results.len(),
+                        s.results.len() < s.cards.len()
+                            && (s.options.minutes == 0
+                                || s.seconds.iter().sum::<u32>() < s.options.minutes * 60),
+                    )
+                })
                 .unwrap_or_default()
         });
         if incomplete && !self.confirm.get_untracked() {

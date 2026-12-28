@@ -128,6 +128,7 @@ pub struct Overview {
     pub days: i64,
     pub stats: Vec<Stat>,
     pub lessons: Vec<Lesson>,
+    pub installed: Vec<Installed>,
     pub gaps: Vec<Gap>,
     pub openings: Vec<crate::YourOpening>,
     pub games: usize,
@@ -177,7 +178,12 @@ pub enum Action {
         grade: Grade,
         answers: Vec<String>,
     },
+    Uninstall {
+        receipt: i64,
+    },
     Import {
+        #[serde(default)]
+        metadata: [String; 4],
         pack: Pack,
     },
     Save {
@@ -192,3 +198,12 @@ pub enum Action {
 pub type BranchStat = (String, String, String, i64, i64);
 
 pub type SegmentStat = (String, usize, usize, usize, Option<f64>);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Installed {
+    pub id: i64,
+    pub metadata: [String; 4],
+    pub count: usize,
+    pub bytes: usize,
+    pub version: u32,
+}

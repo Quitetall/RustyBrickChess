@@ -2,7 +2,7 @@
 
 Use this page for product order. See [screen ownership](app/ui-redesign/screens.md), the [60 acceptance rows](app/ui-redesign/plan.md) and [engineering checks](app/housekeeping.md). Dated verification notes describe only their named builds.
 
-P0 through P2.1 are the baseline on main at 2098ad5e. P2.2 is under review in [#233](https://github.com/Quitetall/RustyBrickChess/pull/233). H1 is stacked on it in [#234](https://github.com/Quitetall/RustyBrickChess/pull/234). Keep P2.3 pending until the housekeeping checks and human playtest have been reviewed. A passing ledger does not publish a release.
+P0 through P2.1 are the baseline on main at 2098ad5e. P2.2 is under review in [#233](https://github.com/Quitetall/RustyBrickChess/pull/233). H1 is stacked on it in [#234](https://github.com/Quitetall/RustyBrickChess/pull/234). The [training branch](https://github.com/Quitetall/RustyBrickChess/pull/236) builds on [H1 follow-up](https://github.com/Quitetall/RustyBrickChess/pull/235). See [daily training](app/training.md) for implemented behavior. A passing ledger does not publish a release.
 
 ## H1 before mixed sessions
 

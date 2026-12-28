@@ -96,9 +96,13 @@ effects without advancing the schedule a second time.
 
 ```bash
 rusty-brick-chess --help          # the commands
-curl -s 127.0.0.1:8090/api/health # {"schema":18,...}
+curl -s 127.0.0.1:8090/api/health # {"schema":20,...}
 ```
 
 `/api/health` reports the version the running binary sees. A number lower than
 `SCHEMA_VERSION` in the health output usually means the binary is older than the
 checkout — the installer warns about that rather than shipping it.
+
+## Daily training in schemas 19 and 20
+
+Schema 19 adds daily_sessions, training_log and local_lessons. Session cursors and trainer writes share a transaction. Schema 20 records lesson_packs installation receipts for removal. Both migrations are additive. Back up the library before trying a development build. [Training](training.md) describes the saved state and portable pack format.

@@ -6,6 +6,12 @@ fn digest(pack: &Pack) -> Result<String, serde_json::Error> {
 fn decode(text: &str) -> Option<Pack> {
     let doc: serde_json::Value = serde_json::from_str(text).ok()?;
     let pack: Pack = serde_json::from_value(doc.clone()).ok()?;
+    if doc
+        .get("format")
+        .is_some_and(|format| format != "rbc-training/1")
+    {
+        return None;
+    }
     if pack.version != 1 || pack.lessons.is_empty() || pack.lessons.len() > 200 {
         return None;
     }
@@ -134,7 +140,13 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
                 receipt.try_set(format!("{} B · SHA-256 {}", t.len(), digest(&pack).ok()?));
                 Some(pack)
             }) {
-                Some(pack) => s.send(Action::Import { pack }, Page::Editor),
+                Some(pack) => s.send(
+                    Action::Import {
+                        pack,
+                        metadata: metadata.get_untracked(),
+                    },
+                    Page::Editor,
+                ),
                 None => s.error.set(s.tr("plan.bad_pack").into()),
             }
         });
@@ -166,6 +178,17 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     }}).collect_view()))}
     <h3>{s.tr("plan.packs")}</h3><p>{s.tr("plan.pack_help")}</p>
     <label>{s.tr("plan.import")}<input type="file" class="pack-file" accept=".json,application/json" on:change=upload/></label>
+    {move||s.data.with(|d|d.as_ref().map(|o|o.installed.iter().cloned().map(|pack|{
+        let [name,author,source,license]=pack.metadata;
+        let confirm=RwSignal::new(false);
+        view!{<details class="installed-pack"><summary>{if name.trim().is_empty(){format!("{} #{}",s.tr("plan.pack"),pack.id)}else{name}}</summary>
+        <small>{format!("v{} · {} · {} B",pack.version,pack.count,pack.bytes)}</small>
+        <span>{author}</span><span>{source}</span><span>{license}</span>
+        <button class="pack-remove" disabled=move||s.busy.get() on:click=move |_|{
+        if confirm.get_untracked(){s.send(Action::Uninstall{receipt:pack.id},Page::Editor)}else{confirm.set(true)}
+        }>{move||s.tr(if confirm.get(){"plan.delete_confirm"}else{"plan.uninstall"})}</button>
+        </details>}
+    }).collect_view()))}
     <details class="pack-meta"><summary>{s.tr("plan.metadata")}</summary>
     {["plan.title","plan.author","plan.origin","plan.license"].into_iter().enumerate().map(|(index,k)|view!{
     <label>{s.tr(k)}<input prop:value=move||metadata.with(|m|m[index].clone()) on:input=move|e|metadata.update(|m|m[index]=event_target_value(&e))/></label>}).collect_view()}

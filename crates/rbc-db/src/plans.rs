@@ -16,7 +16,12 @@ pub(crate) fn migrate_v19(c: &Connection) -> Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS daily_sessions(id INTEGER PRIMARY KEY,owner TEXT COLLATE NOCASE UNIQUE NOT NULL,payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS training_log(session INTEGER NOT NULL,step INTEGER NOT NULL,owner TEXT COLLATE NOCASE NOT NULL,day TEXT NOT NULL,mode TEXT NOT NULL,grade TEXT NOT NULL,PRIMARY KEY(session,step));
  CREATE INDEX IF NOT EXISTS training_days ON training_log(owner,day);
+
  CREATE TABLE IF NOT EXISTS local_lessons(title TEXT PRIMARY KEY COLLATE NOCASE,payload TEXT NOT NULL);")?;
+    Ok(())
+}
+pub(crate) fn migrate_v20(c: &Connection) -> Result<()> {
+    c.execute_batch("CREATE TABLE IF NOT EXISTS lesson_packs(id INTEGER PRIMARY KEY AUTOINCREMENT,metadata TEXT NOT NULL,payload TEXT NOT NULL);")?;
     Ok(())
 }
 fn invalid(reason: &str) -> Refusal {
@@ -667,6 +672,10 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 .as_mut()
                 .filter(|s| s.id == id && s.results.len() == index)
                 .ok_or_else(stale)?;
+            ensure!(
+                s.options.minutes == 0 || s.seconds.iter().sum::<u32>() < s.options.minutes * 60,
+                stale()
+            );
             let card = s.cards.get(index).ok_or_else(stale)?;
             plan_apply(tx, owner, card, grade, &answers)?;
             tx.execute(
@@ -687,14 +696,45 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
                 params![serde_json::to_string(s)?, id],
             )?;
         }
-        Action::Import { pack } => {
+        Action::Uninstall { receipt } => {
+            let payload: String = tx
+                .query_row(
+                    "SELECT payload FROM lesson_packs WHERE id=?",
+                    [receipt],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(stale)?;
+            let pack: Pack = serde_json::from_str(&payload)?;
+            for l in &pack.lessons {
+                // A customized lesson belongs to the user; never remove it with the original pack.
+                tx.execute(
+                    "DELETE FROM local_lessons WHERE title=? AND payload=?",
+                    params![l.title, serde_json::to_string(l)?],
+                )?;
+            }
+            tx.execute("DELETE FROM lesson_packs WHERE id=?", [receipt])?;
+        }
+        Action::Import { mut pack, metadata } => {
             ensure!(
                 pack.version == 1 && (1..=200).contains(&pack.lessons.len()),
                 invalid("Use a version 1 pack with 1–200 lessons.")
             );
-            for item in pack.lessons {
-                plan_put(tx, item)?;
+            ensure!(
+                metadata.iter().all(|v| v.len() <= 1000),
+                invalid("Pack metadata too long.")
+            );
+            for item in &mut pack.lessons {
+                *item = plan_validate(item.clone())?;
+                plan_put(tx, item.clone())?;
             }
+            tx.execute(
+                "INSERT INTO lesson_packs(metadata,payload) VALUES(?,?)",
+                params![
+                    serde_json::to_string(&metadata)?,
+                    serde_json::to_string(&pack)?
+                ],
+            )?;
         }
         Action::Save { lesson, previous } => {
             if let Some(old) = previous {
@@ -704,6 +744,18 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
         }
         Action::Remove { lesson } => plan_remove(tx, &lesson)?,
     }
+    let mut packs=tx.prepare("SELECT id,metadata,length(CAST(payload AS BLOB)),json_array_length(payload,'$.lessons'),json_extract(payload,'$.version') FROM lesson_packs ORDER BY id DESC")?;
+    let installed = packs
+        .query_map([], |r| {
+            Ok(Installed {
+                id: r.get(0)?,
+                metadata: serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_default(),
+                bytes: r.get::<_, i64>(2)? as usize,
+                count: r.get::<_, i64>(3)? as usize,
+                version: r.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
     let all = lessons(tx)?;
     for l in &all {
         let mut cursor = l;
@@ -761,6 +813,7 @@ fn plan_in(tx: &Connection, names: &[String], owner: &str, action: Action) -> Re
         goal,
         stats,
         days,
+        installed,
         lessons: all,
         rating,
         ..Default::default()
