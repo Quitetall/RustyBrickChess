@@ -147,5 +147,33 @@ async function tableChecks(ctx){
  await wait('document.querySelector("#variant").textContent==="Atomic"',"atomic start");
  await click('[data-square=d2]');await click('[data-square=d4]');
  await wait('document.querySelector("#moves").textContent.includes("d4")',"variant move");
+ // Simulate a USB bridge: split UCI bytes across reads, then send a duplicate.
+ await evaluate(`(()=>{
+    const fake={open:async options=>{window.speed=options.baudRate},
+      readable:new ReadableStream({start(c){window.bridge=c}}),close:async()=>{window.disconnected=true}};
+    Object.defineProperty(navigator,"serial",{value:{requestPort:async()=>fake},configurable:true});
+    document.querySelector("#serial").click();return true;
+ })()`);
+ await wait('window.speed===115200',"serial port did not open");
+ await evaluate(`(()=>{for(const chunk of ["d7","d5\\r\\n","d7d5\\n"])window.bridge.enqueue(new TextEncoder().encode(chunk));return true})()`);
+ await wait('document.querySelector("#moves").textContent.includes("d5")',"fragmented serial move");
+ await wait('document.querySelector("#device").textContent.includes("rescan")',"invalid duplicate not reported");
+ await click("#serial");await wait("window.disconnected===true","serial port did not close");
  await click("#save");await wait('document.querySelector("#connection").textContent.includes("Saved")',"variant saved");
+ const played=await evaluate('fetch("/api/games").then(r=>r.json()).then(x=>x.games.find(g=>g.variant==="atomic"))');
+ assert.equal(played.ply_count,2);
+ await command("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),"table clipped");
+ await screenshot("mobile-table");
+ for(const variant of ["antichess","kingofthehill","3check","racingkings","horde","crazyhouse"]){
+   await click("#close");await wait('!document.querySelector("#setup").hidden',"close variant");
+   await setField("#rules",variant,"change");await click("#create");
+   await wait('!document.querySelector("#active").hidden',"open "+variant);
+   const live=await evaluate('fetch("/api/table",{method:"POST",headers:{"x-rbc":"1","Content-Type":"application/json"},body:JSON.stringify({action:"read"})}).then(r=>r.json())');
+   assert.equal(live.variant,variant);
+   await setField("#uci",live.legal[0]);await click("#move-form button");
+   await wait('document.querySelector("#moves").textContent.includes("1.")',"move "+variant);
+   await click("#save");
+   await wait('document.querySelector("#connection").textContent.includes("Saved")',"save "+variant);
+ }
 }
