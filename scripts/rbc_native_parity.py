@@ -309,10 +309,78 @@ def restore_session():
     quit_app()
 
 
+def words():
+    import io
+
+    image = ImageGrab.grab()
+    data = io.BytesIO()
+    image.save(data, format="PNG")
+    output = subprocess.run(
+        ["tesseract", "stdin", "stdout", "--psm", "11", "-c", "tessedit_create_tsv=1"],
+        input=data.getvalue(),
+        timeout=12,
+        capture_output=True,
+        check=True,
+    )
+    scale = ui.size().width / image.width
+    for row in output.stdout.decode().splitlines()[1:]:
+        fields = row.split("\t")
+        if len(fields) == 12 and fields[-1]:
+            x, y, w, h = map(int, fields[6:10])
+            yield fields[-1].strip().lower(), int((x + w / 2) * scale), int((y + h / 2) * scale)
+
+
+def click_word(word, right=False):
+    def locate():
+        hits = [(x, y) for text, x, y in words() if word in text]
+        if hits:
+            return max(hits) if right else min(hits)
+
+    x, y = wait(locate, "missing word " + word, 6)
+    ui.click(x, y)
+    time.sleep(1)
+
+
+def linux_handoffs(active_game):
+    assert tuple(ui.size()) == (1700, 1120)
+    click_word("browse")
+    shot("09-library")
+    click_word("northwind")
+    time.sleep(1)
+    shot("10-analysis")
+    assert any("advanced" in word for word, _, _ in words())
+    assert "Northwind" in page()
+    game = wait(active_game, "Library did not open in Analysis", 6)
+    assert "Northwind" in game["title"] and game["moves"] == ["e4", "e5", "Nf3", "Nc6"]
+    record("Library to Analysis")
+    ui.click(27, 176)  # Compact rail on the isolated Linux desktop
+    shot("11-setup")
+    ui.click(934, 201)
+    time.sleep(0.8)
+    shot("11-person")
+    ui.click(1066, 656)
+    time.sleep(1)
+    ui.click(510, 779)
+    ui.click(510, 587)
+    time.sleep(0.5)
+    shot("12-playing")
+    click_word("resign")
+    shot("13-confirm")
+    ui.click(1124, 936)
+    time.sleep(1)
+    shot("14-result")
+    ui.click(1068, 923)
+    time.sleep(1)
+    shot("15-analysis")
+    assert any("advanced" in word for word, _, _ in words())
+    game = wait(active_game, "Play did not open in Analysis", 6)
+    assert game["moves"] == ["e4"] and game["ply"] == 1, game
+    record("Play to Analysis")
+
+
 def handoffs():
     # GitHub-hosted desktop images currently use 1024 x 768. Refuse to
     # click outside that fixture. Assert actions using the saved game state.
-    assert tuple(ui.size()) == (1024, 768)
 
     def click(x, y):
         ui.click(x, y)
@@ -325,6 +393,9 @@ def handoffs():
         if state["tab"] == "analysis":
             return next((w for w in state["workspaces"] if w["key"] == state["active"]), None)
 
+    if sys.platform == "linux":
+        return linux_handoffs(active_game)
+    assert tuple(ui.size()) == (1024, 768)
     click(923, 324)
     shot("14-library")
     # The empty workspace strip collapses. Locate the selected game's

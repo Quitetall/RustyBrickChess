@@ -100,6 +100,10 @@ impl From<bool> for AttemptOutcome {
 /// Repertoire cards have their own persisted state.
 #[derive(Clone, Copy)]
 pub(crate) enum ExerciseRef<'a> {
+    Repertoire {
+        card_id: i64,
+        only_due: bool,
+    },
     Puzzle(&'a str),
     Mistake {
         player: &'a str,
@@ -120,6 +124,9 @@ fn record_at(
 ) -> Result<()> {
     let version;
     let (kind, owner, item, answer) = match exercise {
+        ExerciseRef::Repertoire { card_id, only_due } => {
+            return crate::repertoire::schedule_card(conn, card_id, only_due, outcome, now);
+        }
         ExerciseRef::Puzzle(id) => ("puzzle", "", id, ""),
         ExerciseRef::Mistake {
             player,

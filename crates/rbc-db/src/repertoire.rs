@@ -123,38 +123,10 @@ impl Db {
 
     fn grade_card(&self, card_id: i64, correct: bool, only_due: bool) -> Result<RepertoireCard> {
         self.write(|tx| {
-            let card = read_card(tx, card_id)?;
-            if only_due
-                && tx.query_row(
-                    "SELECT due_at>datetime('now') FROM repertoire_cards WHERE id=?",
-                    [card_id],
-                    |r| r.get::<_, bool>(0),
-                )?
-            {
-                return Err(
-                    Refusal::Invalid("Already reviewed. Load the next card.".into()).into(),
-                );
-            }
-            let state = crate::repetition::State {
-                interval: card.interval_days,
-                ease: card.ease,
-                reviews: card.reviews,
-                lapses: card.lapses,
-            }
-            .grade(correct.into());
-            tx.execute(
-                "UPDATE repertoire_cards
-             SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,
-                 due_at = datetime('now', ?6)
-             WHERE id = ?1",
-                params![
-                    card_id,
-                    state.interval,
-                    state.ease,
-                    state.reviews,
-                    state.lapses,
-                    state.delay()
-                ],
+            crate::repetition::record(
+                tx,
+                crate::repetition::ExerciseRef::Repertoire { card_id, only_due },
+                correct.into(),
             )?;
             read_card(tx, card_id)
         })
@@ -453,4 +425,46 @@ fn apply_edit(tx: &Connection, id: i64, edit: Edit) -> Result<Book> {
     }
     save_book(tx, id, &mut book)?;
     Ok(book)
+}
+
+pub(crate) fn schedule_card(
+    tx: &Connection,
+    card_id: i64,
+    only_due: bool,
+    outcome: crate::repetition::AttemptOutcome,
+    now: &str,
+) -> Result<()> {
+    let card = read_card(tx, card_id)?;
+    if only_due
+        && tx.query_row(
+            "SELECT due_at>datetime(?2) FROM repertoire_cards WHERE id=?1",
+            params![card_id, now],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(Refusal::Invalid("Already reviewed. Load the next card.".into()).into());
+    }
+    let state = crate::repetition::State {
+        interval: card.interval_days,
+        ease: card.ease,
+        reviews: card.reviews,
+        lapses: card.lapses,
+    }
+    .grade(outcome);
+    tx.execute(
+        "UPDATE repertoire_cards
+             SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,
+                 due_at = datetime(?7, ?6)
+             WHERE id = ?1",
+        params![
+            card_id,
+            state.interval,
+            state.ease,
+            state.reviews,
+            state.lapses,
+            state.delay(),
+            now
+        ],
+    )?;
+    Ok(())
 }

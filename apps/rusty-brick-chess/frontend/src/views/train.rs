@@ -221,10 +221,8 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
                 go(Action::Due(id));
                 return;
             }
-            if tab==Tab::Study && data.with_untracked(|d|d.as_ref().is_some_and(|d|d.reading.is_some())){
-                go(Action::Read);
-                return;
-            }
+            // The tile always restores the workspace cursor. Only the
+            // explicit reading shortcut may advance to an unfinished lesson.
             handlers::switch_tab(ctx)(tab)
         };
         view!{
