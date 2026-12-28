@@ -102,7 +102,44 @@ impl Default for Widget {
     }
 }
 
+#[test]
+fn position_replacement_is_atomic() {
+    let mut w = Widget::new();
+    w.apply(Command::LoadPgn {
+        pgn: "1. e4 e5 *".into(),
+    });
+    let before = w.fen();
+    assert_eq!(w.history_len(), 3);
+    assert!(w.replace_position("standard", "broken").is_err());
+    assert!(w.replace_position("oops", START_FEN).is_err());
+    assert_eq!(w.history_len(), 3);
+    assert_eq!(w.fen(), before);
+    w.replace_position("racingkings", "8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1")
+        .unwrap();
+    assert_eq!(w.history_len(), 1);
+    assert_eq!(w.variant(), "racingkings");
+}
+
 impl Widget {
+    /// Validate the destination independently of the previous game. A refusal
+    /// must leave the old position, history and annotations intact.
+    pub fn replace_position(&mut self, variant: &str, fen: &str) -> Result<()> {
+        let name = normalize_variant_name(variant);
+        anyhow::ensure!(
+            name == "chess960"
+                || name == "standard"
+                || Variant::from_ascii(name.as_bytes()).is_ok(),
+            "unknown variant"
+        );
+        let state = state_from_fen(fen, &name)?;
+        self.variant = name;
+        self.history = vec![state];
+        self.index = 0;
+        self.selection = None;
+        self.shapes.clear();
+        Ok(())
+    }
+
     pub fn new() -> Self {
         Self {
             history: vec![start_state()],
@@ -340,19 +377,10 @@ impl Widget {
                 };
                 vec![]
             }
-            Command::SetVariant { variant } => {
-                let name = normalize_variant_name(&variant);
-                match state_from_fen(&self.fen(), &name) {
-                    Ok(state) => {
-                        self.variant = name;
-                        self.history = vec![state];
-                        self.index = 0;
-                        self.selection = None;
-                        vec![self.position_event()]
-                    }
-                    Err(e) => err("bad_variant", e.to_string()),
-                }
-            }
+            Command::SetVariant { variant } => match self.replace_position(&variant, &self.fen()) {
+                Ok(()) => vec![self.position_event()],
+                Err(e) => err("bad_variant", e.to_string()),
+            },
             Command::SetTheme { theme } => {
                 self.theme = match theme.to_ascii_lowercase().as_str() {
                     "blue" => Theme::Blue,

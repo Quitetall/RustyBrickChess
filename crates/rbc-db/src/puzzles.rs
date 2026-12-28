@@ -84,37 +84,7 @@ impl Db {
     /// The read and the write happen under one lock, so two attempts at once
     /// cannot both start from the same rating.
     pub fn record_puzzle_attempt(&self, puzzle_id: &str, solved: bool) -> Result<(i32, i32)> {
-        self.write(|tx| {
-            let puzzle_rating: i32 = tx
-                .query_row(
-                    "SELECT rating FROM puzzles WHERE id = ?1",
-                    params![puzzle_id],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .ok_or_else(|| Refusal::NotFound(format!("puzzle {puzzle_id} not found")))?;
-            let before: i32 = tx
-                .query_row(
-                    "SELECT value FROM settings WHERE key = 'puzzle_rating'",
-                    [],
-                    |row| row.get::<_, String>(0),
-                )
-                .optional()?
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1500);
-            // An imported rating is whatever number the CSV held.
-            let after = elo_step(before, puzzle_rating.clamp(100, 3500), solved);
-            tx.execute(
-                "INSERT INTO puzzle_attempts (puzzle_id, solved, rating_before, rating_after)
-             VALUES (?1, ?2, ?3, ?4)",
-                params![puzzle_id, solved, before, after],
-            )?;
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('puzzle_rating', ?1)",
-                params![after.to_string()],
-            )?;
-            Ok((before, after))
-        })
+        self.write(|tx| record_in(tx, puzzle_id, solved))
     }
 
     /// Recent puzzle attempts, newest first.
@@ -222,4 +192,41 @@ fn elo_step(before: i32, opponent: i32, solved: bool) -> i32 {
     let expected = 1.0 / (1.0 + 10f64.powf((f64::from(opponent) - f64::from(before)) / 400.0));
     let score = if solved { 1.0 } else { 0.0 };
     ((f64::from(before) + 32.0 * (score - expected)).round() as i32).clamp(400, 3000)
+}
+
+pub(crate) fn record_in(tx: &Connection, puzzle_id: &str, solved: bool) -> Result<(i32, i32)> {
+    let puzzle_rating: i32 = tx
+        .query_row(
+            "SELECT rating FROM puzzles WHERE id = ?1",
+            params![puzzle_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| Refusal::NotFound(format!("puzzle {puzzle_id} not found")))?;
+    let before: i32 = tx
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'puzzle_rating'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1500);
+    // An imported rating is whatever number the CSV held.
+    let after = elo_step(before, puzzle_rating.clamp(100, 3500), solved);
+    tx.execute(
+        "INSERT INTO puzzle_attempts (puzzle_id, solved, rating_before, rating_after)
+             VALUES (?1, ?2, ?3, ?4)",
+        params![puzzle_id, solved, before, after],
+    )?;
+    tx.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES ('puzzle_rating', ?1)",
+        params![after.to_string()],
+    )?;
+    crate::repetition::record(
+        tx,
+        crate::repetition::ExerciseRef::Puzzle(puzzle_id),
+        solved.into(),
+    )?;
+    Ok((before, after))
 }

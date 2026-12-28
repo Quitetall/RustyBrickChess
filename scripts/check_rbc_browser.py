@@ -102,6 +102,7 @@ def cleanup_live_model(server_pid, port, receipt):
 
 
 def check_suite(suite, args, scratch, expected_assets):
+    started = time.monotonic()
     logs = args.evidence / suite.stem
     logs.mkdir()
     provider_port, cdp_port, lamu_port = free_ports(3)
@@ -173,12 +174,22 @@ def check_suite(suite, args, scratch, expected_assets):
         env.pop("MODEL_URL", None)
     with ExitStack() as stack:
         if not no_provider and suite.stem not in SELF_HOSTED:
-            start(
+            provider = start(
                 stack,
-                ["python3", ROOT / "scripts/mock_provider.py", "--port", str(provider_port)],
+                ["python3", ROOT / "scripts/mock_provider.py", "--port", "0"],
                 logs / "provider.log",
                 env,
             )
+            deadline = time.monotonic() + 15
+            while True:
+                banner = (logs / "provider.log").read_text(errors="replace")
+                match = re.search(r"mock provider on (http://127\.0\.0\.1:(\d+)/v1/chat)", banner)
+                if match:
+                    env.update(MODEL_URL=match[1], RBC_CDP_PROVIDER_PORT=match[2])
+                    break
+                if provider.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("mock provider did not announce its listener")
+                time.sleep(0.025)
         server = start(stack, [args.server], logs / "server.log", env)
         # Port zero lets the kernel reserve the listener until this server exits.
         deadline = time.monotonic() + float(env.get("RBC_CDP_HEALTH_TIMEOUT", "120"))
@@ -193,6 +204,7 @@ def check_suite(suite, args, scratch, expected_assets):
         base = bound.group(1) + "/"
         env["RBC_CDP_URL"] = base
         serve_ready(server, base)
+        (logs / "startup.json").write_text(json.dumps({"ready_ms": round((time.monotonic() - started) * 1000)}))
         if suite.stem == "live_model_controls":
             # Start a private gateway before the UI scans for responsive providers.
             # Keep all runtime state in this fixture and use the installed model registry read-only.
@@ -360,7 +372,11 @@ def main():
             server_sha256 = hashlib.file_digest(binary, "sha256").hexdigest()
         assets = {
             asset: hashlib.sha256((static / asset).read_bytes()).hexdigest()
-            for asset in (() if names == ["mcp"] else ASSETS)
+            for asset in (
+                ()
+                if names == ["mcp"]
+                else (*ASSETS, *(path.relative_to(static).as_posix() for path in (static / "styles").glob("*.css")))
+            )
         }
         (args.evidence / "run.json").write_text(
             json.dumps(

@@ -32,6 +32,7 @@ extend-ignore-re = [
 NdArray = "NdArray"   # burn's CPU backend
 
 [default.extend-words]
+acn = "acn" # EPD analysis count nodes opcode
 unparseable = "unparseable"   # an accepted spelling
 tak = "tak"                   # regex stem in model/eval/explain.py (tak(e|es|ing))
 iy = "iy"                     # a y-coordinate

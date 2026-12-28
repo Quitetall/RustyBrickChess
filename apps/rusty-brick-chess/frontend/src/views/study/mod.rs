@@ -352,6 +352,7 @@ fn rail(page: Page) -> impl IntoView {
         <aside class="study-list">
             <div class="section-heading">
                 <h3>{move || t("study.studies")}</h3>
+                <button class="table-link open-table" on:click=move |_|crate::handlers::open_page_tab(page.ctx)(crate::model::WorkspaceKind::Table)>{move||t("plus.sharestudy")}</button>
                 {super::layouts::link(page.ctx,crate::model::Tab::Compare,"nav.compare")}
             </div>
             <div class="study-create">

@@ -1,0 +1,107 @@
+:host {
+  display: block;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color: #effafa;
+  --arrow-green: #409355;
+  --arrow-red: #d84839;
+  --arrow-blue: #4187c8;
+  --arrow-yellow: #e4ae37;
+  --dot: #10272255;
+  --hl-last: #dfed594f;
+  --hl-sel: #d2f47195;
+  --hl-check: #f54;
+  --line: #446467;
+  --surface: #102728;
+  --raised: #204547;
+  --muted: #bdd7d7;
+  --radius-s: 7px;
+  --sq-l: #d8e6dd;
+  --sq-d: #59897e;
+  --coord-l: #336458;
+  --coord-d: white;
+  --eval-b: #212522;
+  --eval-w: white;
+  --eval-edge: #8886;
+  --num: monospace;
+}
+* {
+  box-sizing: border-box;
+}
+.board-wrap {
+  width: 100% !important;
+}
+.plain .board-wrap {
+  padding: 0;
+}
+.plain .eval-bar {
+  display: none;
+}
+.plain .board-wrap > .shapes {
+  left: 0;
+  width: 100%;
+}
+.board .sq {
+  border-radius: 0;
+}
+.board .light .coord {
+  color: #172323a8;
+}
+.board .dark .coord {
+  color: #fffe;
+}
+button:focus-visible,
+.board-wrap:focus-visible {
+  outline: 3px solid #ff925f;
+  outline-offset: -3px;
+}
+.promo-btn {
+  width: min(16vw, 52px);
+  height: auto;
+  aspect-ratio: 1;
+}
+nav,
+.moves {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.moves {
+  overflow: auto;
+  white-space: nowrap;
+  position: relative;
+  scrollbar-width: thin;
+}
+nav button,
+.moves button {
+  border: none;
+  border-radius: 6px;
+  background: var(--raised);
+  color: inherit;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+nav button {
+  flex: 1;
+  font-size: 19px;
+  padding-inline: 2px;
+}
+nav button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+nav button:enabled:hover,
+.moves button:hover {
+  background: #306063;
+}
+.moves button[aria-current="true"] {
+  background: #cdea87;
+  color: #152525;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

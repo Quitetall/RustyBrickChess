@@ -192,3 +192,18 @@ Use the final column to find the corresponding RBCUI rows. A range includes both
 5. Repeat with a restored profile, a narrow window and Spanish labels. Record the screen ID, build, viewport, action, expected result and observed result with each issue. Verify 52 on the installed platforms separately.
 
 Source landmarks are [page and workspace kinds](../../../apps/rusty-brick-chess/frontend/src/model.rs), [hub routing](../../../apps/rusty-brick-chess/frontend/src/lib.rs) and [view implementations](../../../apps/rusty-brick-chess/frontend/src/views/).
+
+## Cross-screen shortcuts
+
+Use Ctrl+K or / and search for Daily training, Lessons & packs, Library research, Opponent preparation, Engine benchmarks or Data, storage and recovery. Each command opens the existing screen.
+
+Selecting a move in Play before choosing Review opens that move in the game's review workspace. A standalone review remembers its current game move across workspace changes and reloads. A temporary exploration line or retry is separate from the saved cursor.
+
+| Workflow | Browser regression coverage |
+| --- | --- |
+| Play replay → Review → Home → Review → reload | cdp_review |
+| Board position menu → Research → Analysis | cdp_handoff |
+| Library → Players → Prepare → Analysis → Research, switch library | cdp_library_player_stats |
+| Train → lesson draft → Daily training → editor | cdp_daily |
+| Benchmarks → Tournaments → watched game → tournament | cdp_engine_profiles |
+| Keyboard commands across destinations | cdp_shell_tabs |

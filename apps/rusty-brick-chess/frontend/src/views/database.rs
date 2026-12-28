@@ -97,51 +97,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 .set(games.with_untracked(|list| list.iter().find(|g| Some(g.id) == id).cloned()));
         }
     });
-    let preview = move || {
-        picked.get().map(|g| {
-            let lang = language.get();
-            let variant = g.variant.clone().unwrap_or_else(|| "standard".into());
-            let sans: Vec<String> = g.moves.split_whitespace().map(str::to_owned).collect();
-            let last = crate::review::replay(&g.fen, &sans, &variant)
-                .last()
-                .map(|step| step.fen.clone())
-                .unwrap_or_else(|| g.fen.clone());
-            let moves = (g.ply_count + 1) / 2;
-            let mut about = Vec::new();
-            if let Some(event) = g.event.clone().filter(|e| !e.is_empty() && e != "?") {
-                about.push(event);
-            }
-            if let Some(date) = g.date.clone().filter(|d| !d.is_empty() && !d.starts_with('?')) {
-                about.push(date);
-            }
-            about.push(i18n::tf(&lang, "db.preview_result", &[("result", g.result.clone()), ("n", moves.to_string())]));
-            let title = i18n::tf(&lang, "db.vs", &[("white", g.white.clone()), ("black", g.black.clone())]);
-            let (id, white, black) = (g.id, g.white.clone(), g.black.clone());
-            let open = g.clone();
-            view! {
-                <aside class="lib-preview" data-preview-id=g.id.to_string()>
-                    <Board
-                        pgn=Signal::derive(String::new)
-                        board_only=true
-                        read_only=true
-                        load_fen=Signal::derive(move || Some((last.clone(), variant.clone())))
-                    />
-                    <h3>{title}</h3>
- {g.other.as_ref().and_then(|m|m.get("RBCTags")).map(|tags|view!{<div class="lib-tags">{tags.clone()}</div>})}
-                    <p class="muted">{about.join(". ")}</p>
-                    <div class="row-btns" hidden=move||browse.trash.get()>
-                        <button class="primary" data-lib="review" on:click=move |_| {
-                            let lang = language.get_untracked();
-                            crate::handlers::open_review(ctx)((id, crate::views::review::review_title(&lang, &white, &black)));
-                        }>{move || i18n::t(&language.get(), "review.open")}</button>
-                        <button data-lib="analysis" on:click=move |_| open_game(open.clone())>
-                            {move || i18n::t(&language.get(), "db.open_analysis")}
-                        </button>
-                    </div>
-                </aside>
-            }
-        })
-    };
+    let preview = move || preview::panel(ctx, picked);
     super::layouts::browser("panel library",view! {
             <div class="panel-head lib-head">
                 <h2>{move || i18n::t(&language.get(), "nav.library")}</h2>
@@ -339,7 +295,8 @@ pub fn database(ctx: AppState) -> impl IntoView {
             </details>
             <button class="lib-peek" hidden=move||games.with(Vec::is_empty) aria-expanded=move||peek.get().to_string() on:click=move |_|peek.update(|v| *v = !*v)>{move||i18n::t(&language.get(),if peek.get(){"bulk.hide_preview"}else{"bulk.preview"})}</button>
             {super::bulk::toolbar(ctx).into_any()}
-            <div class="table lib-table" node_ref=table>
+            <div class="table lib-table" role="group" aria-label=move ||i18n::t(&language.get(),"nav.library") node_ref=table
+ on:keydown=move |ev:leptos::ev::KeyboardEvent|{crate::focus::navigate(&ev,".game:enabled",false);}>
                 <div class="row head">
                     <span>{move || i18n::t(&language.get(), "db.date")}</span>
                     <span>{move || i18n::t(&language.get(), "common.white")}</span>
@@ -360,7 +317,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                                 <input type="checkbox" class="select-game" disabled=move||browse.busy.get()||browse.loading.get() data-select-game=id
  aria-label=move||i18n::tf(&language.get(),"bulk.select",&[("id",id.to_string())])
  prop:checked=move||browse.selected.with(|ids|ids.contains(&id)) on:click=move|ev|browse.toggle(ctx,id,ev.shift_key())/>
-                                <button class="row game" data-game-id=g.id.to_string()
+                                <button class="row game" aria-current=move ||picked.with(|p|p.as_ref().is_some_and(|p|p.id==id)).to_string() data-game-id=g.id.to_string()
                                     class:previewed=move || picked.with(|p| p.as_ref().is_some_and(|p| p.id == id))
                                     on:mouseenter={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
                                     on:focus={ let g = g.clone(); move |_| picked.set(Some(g.clone())) }
@@ -394,7 +351,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                 })
             }}
             {move || games.with(Vec::is_empty).then(|| view! {
-                <div class="lib-empty">
+                <div class="lib-empty" role="status">
                     <p>{move || i18n::t(&language.get(), if browse.trash.get(){"bulk.empty"}else{"db.empty"})}</p>
                     <button type="button" class="btn primary sm" hidden=move||browse.trash.get() on:click=move |_| {
                         show_import();
@@ -412,8 +369,9 @@ pub fn database(ctx: AppState) -> impl IntoView {
                             .get()
                             .into_iter()
                             .map(|p| {
-                                let name = p.name.clone();
+                                let name = p.name.clone();let opponent=p.name.clone();
                                 view! {
+                                    <div class="player-catalog-row">
                                     <button
                                         class="link"
                                         on:click=move |_| {
@@ -424,6 +382,10 @@ pub fn database(ctx: AppState) -> impl IntoView {
                                     >
                                         {format!("{} ({})", p.name, p.games)}
                                     </button>
+                                    <button class="prepare-player" data-player=opponent.clone() on:click=move |_|{
+                                        ctx.library.research.set(Some(rbc_wire::research::Query{player:opponent.clone(),collection:ctx.library.active_collection.get_untracked(),fen:ctx.analysis.fen.get_untracked(),game:ctx.analysis.selected_game_id.get_untracked(),..Default::default()}));
+                                        crate::handlers::switch_tab(ctx)(Tab::Stats)
+                                    }>{move||i18n::t(&language.get(),"plus.prepare")}</button></div>
                                 }
                             })
                             .collect_view()
@@ -475,7 +437,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         {move || i18n::t(&language.get(), "db.import_file")}
                         <input
                             type="file"
-                            accept=".pgn,application/x-chess-pgn,text/plain"
+                            accept=".pgn,.pgn.gz,.pgn.zst,application/x-chess-pgn,text/plain" title=move||i18n::t(&language.get(),"plus.archive")
                             multiple
                             on:change=on_file_pick
                         />
@@ -671,3 +633,5 @@ mod tests {
         assert_eq!(short_date(None), "");
     }
 }
+
+mod preview;

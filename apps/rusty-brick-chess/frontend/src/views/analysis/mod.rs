@@ -205,7 +205,7 @@ fn tabs(ctx: AppState, shown: RwSignal<Pane>) -> impl IntoView {
         }
     };
     view! {
-        <div class="an-tabs" role="tablist" aria-label=move || i18n::t(&language.get(), "analysis.panes")>
+        <div class="an-tabs" role="tablist" on:keydown=crate::focus::choices aria-label=move || i18n::t(&language.get(), "analysis.panes")>
             {tab(Pane::Engine, "settings.engine")}
             {tab(Pane::Explorer, "openings.explorer")}
             {tab(Pane::Notes, "analysis.notes")}

@@ -18,6 +18,10 @@ mod keybinds;
 mod material;
 pub(crate) mod toolbar;
 pub(crate) use material::seat_material;
+#[cfg(feature = "embed")]
+pub(crate) fn balance(w: &Widget) -> i32 {
+    material::material(w)
+}
 mod play;
 mod shapes;
 
@@ -121,6 +125,11 @@ pub fn Board(
     let coords = coords.or_else(|| look.map(|l| l.coords));
     let custom_panel = children.is_some();
     let ctx = use_context::<crate::views::AppState>();
+    #[cfg(feature = "embed")]
+    let widget = use_context::<crate::embed::Controller>()
+        .map(|c| c.widget)
+        .unwrap_or_else(|| RwSignal::new(Widget::new()));
+    #[cfg(not(feature = "embed"))]
     let widget = RwSignal::new(Widget::new());
     let position = move || widget.with(|w| (w.fen(), w.variant().to_string()));
     let menu = position_menu.unwrap_or_default();
@@ -224,8 +233,9 @@ pub fn Board(
                         let piece = w.scene().board[name_to_index(&square)?]?;
                         Some((square, piece))
                     });
-                    w.apply(Command::SetVariant { variant });
-                    w.apply(Command::LoadFen { fen });
+                    if w.replace_position(&variant, &fen).is_err() {
+                        return;
+                    }
                     if let Some((square, piece)) = held
                         && name_to_index(&square).and_then(|at| w.scene().board[at]) == Some(piece)
                     {
@@ -368,9 +378,17 @@ pub fn Board(
 
     // A move made on this board: played, sounded, described and reported.
     let play_by_hand = move |uci: &str| {
+        #[cfg(feature = "embed")]
+        if input_disabled() {
+            return;
+        }
         let events = play_uci(widget, uci);
         status.set(describe(&events));
         report_moves(move_cb, &events);
+        #[cfg(feature = "embed")]
+        if let (Some(cb), Some(over)) = (on_game_over, game_over(&events)) {
+            cb.run(over);
+        }
     };
 
     let attempt = move |from: usize, to: usize| {
@@ -699,6 +717,24 @@ pub fn Board(
         hide_ghost(&ghost_ref);
         drag_from.set(None);
     };
+
+    // A host can replace a game or revoke input during a drag or promotion.
+    #[cfg(feature = "embed")]
+    if let Some(controller) = use_context::<crate::embed::Controller>() {
+        Effect::new(move |_| {
+            if controller.reset_input.get() != 0 {
+                untrack(|| {
+                    promo.set(None);
+                    shape_from.set(None);
+                    drop_role.set(None);
+                    drag.set(None);
+                    dragged.set(false);
+                    drag_from.set(None);
+                    hide_ghost(&ghost_ref);
+                });
+            }
+        });
+    }
 
     // Slide the piece of `uci` to its square. The time (ms) after which the
     // move itself is due, or `None` when nothing slides.
@@ -1478,9 +1514,7 @@ pub fn Board(
                         "prev"|"first"=>w.history_index()==0,"next"|"last"=>w.history_index()+1>=w.history_len(),_=>false
                     }))}
                     {ctx.map(|app|view!{
-                        <button type="button" class="icon-btn toolbar-focus" title=move ||crate::i18n::t(&lang(),"rail.focus")
-                            aria-label=move ||crate::i18n::t(&lang(),"rail.focus") aria-pressed=move ||app.nav.focus.get().to_string()
-                            on:click=move |_|app.nav.focus.update(|v|*v= !*v)>{crate::views::icons::icon("focus")}</button>
+                        {crate::views::controls::focus_toggle("icon-btn toolbar-focus",move ||crate::i18n::t(&lang(),"rail.focus"),app.nav.focus)}
                     })}
                     <details class="position-menu" node_ref=menu on:keydown=move |ev:leptos::ev::KeyboardEvent|{
                         if ev.key()=="Escape"{ev.stop_propagation();dismiss();

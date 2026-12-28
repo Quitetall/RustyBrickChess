@@ -301,6 +301,7 @@ pub async fn record_practice(
     study_id: &str,
     chapter_id: &str,
     board_id: &str,
+    revision: i64,
     (moves, missed, hints): (u32, u32, u32),
 ) -> Result<StudyProgress, String> {
     let body = PracticeRun {
@@ -311,9 +312,15 @@ pub async fn record_practice(
         missed,
         hints,
     };
-    post(&format!("/api/studies/{study_id}/practice"), &body)
-        .json()
-        .await
+    post(
+        &format!("/api/studies/{study_id}/practice?revision={revision}"),
+        &body,
+    )
+    .on_game()
+    .await?
+    .json()
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// The studies currently being compared, if any.

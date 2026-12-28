@@ -27,6 +27,8 @@ with sqlite3.connect(os.environ["RBC_DB"]) as c:
   await waitFor(()=>evaluate('document.querySelector(".storage-settings")?.open && !!document.querySelector(".make-backup")'),"storage missing");
   await click(".offline-toggle");
   await result("Network preference saved");
+  assert.equal(await evaluate('fetch("/api/training/daily-puzzle",{method:"POST",headers:{"x-rbc":"1"}}).then(r=>r.status)'),503);
+  assert.equal(await evaluate('fetch("/api/table",{method:"POST",headers:{"x-rbc":"1","Content-Type":"application/json"},body:JSON.stringify({action:"start",variant:"chess",ip:"192.168.52.10"})}).then(r=>r.json()).then(r=>r.error.includes("online mode"))'),true);
   assert.equal(await evaluate('fetch("/api/cloud-eval?fen=x").then(r=>r.status)'),503);
   assert.equal(await evaluate('fetch("/api/health").then(r=>r.ok)'),true);
   await click(".check-db");

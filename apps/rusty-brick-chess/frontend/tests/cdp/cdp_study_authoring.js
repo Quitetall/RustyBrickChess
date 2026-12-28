@@ -3,7 +3,7 @@
 // the name survives a reload.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ command, evaluate, click, clickText, setField, view, open }) => {
+withBrowser(async ({ command, evaluate, click, clickText, setField, view, open, destination }) => {
   await view("home");
   await open("workbench", "database");
   await clickText('main button', 'Studies');
@@ -84,7 +84,10 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, view, open }
   await evaluate(`[...document.querySelectorAll(".chapter-row")].find(row => row.querySelector(".chapter-name")?.textContent.trim() === "Tactics").querySelector(".chapter-done input").click()`);
   await waitFor(() => evaluate('document.querySelector(".study-progress")?.textContent.trim() === "1/3"'), "study progress did not update");
 
-  await open("train", "study");
+  await destination("train");
+  await waitFor(()=>evaluate('!!document.querySelector(".train-copy h2")'),"Train suggestions did not settle");
+  await click('[data-open-view="study"]');
+  await view("study");
   await waitFor(() => evaluate('document.querySelector(".study-row")?.textContent.includes("Parity study")'), "Train did not show the same study");
   await click(".study-row");
   await waitFor(() => evaluate('document.querySelector(".chapter-row.selected .chapter-name")?.textContent.trim() === "Tactics" && document.querySelector(".chapter-row.selected input")?.checked'), "Train did not restore the same chapter and progress");

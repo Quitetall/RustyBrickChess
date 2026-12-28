@@ -39,6 +39,11 @@ withBrowser(async ctx=>{
   };
   await load();
   const e4=await fen();
+  await menu("research");await view("stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-mode")?.value==="1" && !!document.querySelector(".research-example")'),"research transfer");
+  assert.equal(await evaluate('document.querySelector(".research-fen").value'),e4);
+  await press(".research-example");await view("analysis");
+  await waitFor(async()=>await fen()===e4,"research opened at a different position");
   await step("flip");
   await menu("save");
   await step("next");

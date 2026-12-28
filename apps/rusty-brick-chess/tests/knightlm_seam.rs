@@ -35,14 +35,6 @@ impl Drop for FakeServer {
     }
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 /// Start the fake server, or `None` when Python lacks its dependencies and skipping is allowed.
 fn fake_server(illegal: bool) -> Option<FakeServer> {
     if !common::fake_server_ready("fastapi, uvicorn, httpx") {
@@ -50,10 +42,12 @@ fn fake_server(illegal: bool) -> Option<FakeServer> {
     }
     let python = common::fake_server_python();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let port = free_port();
+    let tmp = tempfile::tempdir().unwrap();
+    let announcement = tmp.path().join("port");
     let mut command = Command::new(&python);
     command
-        .args(["-m", "model.serve.fake_server", "--port", &port.to_string()])
+        .args(["-m", "model.serve.fake_server", "--port-file"])
+        .arg(&announcement)
         .current_dir(&root)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -61,15 +55,23 @@ fn fake_server(illegal: bool) -> Option<FakeServer> {
         command.arg("--illegal");
     }
     let child = command.spawn().expect("start the fake KnightLM server");
-    let server = FakeServer {
+    let mut server = FakeServer {
         child,
-        base: format!("http://127.0.0.1:{port}/v1"),
+        base: String::new(),
     };
     for _ in 0..150 {
-        if ureq::get(format!("http://127.0.0.1:{port}/v1/health"))
-            .call()
-            .is_ok()
+        assert!(
+            server.child.try_wait().unwrap().is_none(),
+            "fake server exited"
+        );
+        if let Some(port) = std::fs::read_to_string(&announcement)
+            .ok()
+            .and_then(|p| p.parse::<u16>().ok())
+            && ureq::get(format!("http://127.0.0.1:{port}/v1/health"))
+                .call()
+                .is_ok()
         {
+            server.base = format!("http://127.0.0.1:{port}/v1");
             return Some(server);
         }
         std::thread::sleep(std::time::Duration::from_millis(100));

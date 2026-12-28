@@ -23,6 +23,7 @@ mod pieces;
 mod provider_api;
 mod providers;
 mod short_command;
+mod table;
 mod vision;
 
 use axum::{
@@ -69,6 +70,8 @@ pub fn router(state: api::AppState) -> Router {
     let static_dir = static_dir();
     let index = static_dir.join("index.html").display().to_string();
     Router::new()
+        .merge(table::routes(state.offline.clone()))
+        .route("/api/training/daily-puzzle", post(table::daily_puzzle))
         .route("/api/health", get(api::health))
         .route("/api/storage", post(api::storage::storage))
         .route("/api/stats", get(api::stats))
@@ -451,6 +454,14 @@ pub fn router(state: api::AppState) -> Router {
         .route("/api/games/bulk", post(api::bulk_games))
         .route("/api/profile", get(api::profile))
         .route("/api/exercises/attempt", post(api::exercise_attempt))
+        .route(
+            "/api/training/endgame/{material}",
+            get(api::generate_endgame),
+        )
+        .route("/api/training/plan", post(api::training_plan))
+        .route("/api/training/insights", get(api::training_insights))
+        .route("/api/training/dashboard", get(api::training_dashboard))
+        .route("/api/training/due", get(api::review_queue))
         .route("/api/you", get(api::you))
         .route("/api/import/lichess", post(api::import_lichess))
         .route("/api/import/chesscom", post(api::import_chesscom))
@@ -486,8 +497,14 @@ pub fn router(state: api::AppState) -> Router {
         )
         .route("/api/players", get(api::players))
         .route("/api/events", get(api::events))
+        .route(
+            "/api/games/archive",
+            post(api::import_archive).layer(DefaultBodyLimit::max(api::PGN_IMPORT_LIMIT)),
+        )
+        .route("/api/research", post(api::research))
         .route("/api/positions", get(api::positions))
         .route("/api/openings", get(api::openings))
+        .route("/api/tablebase/files", get(api::table_files))
         .route("/api/tablebase", get(api::tablebase))
         .route("/api/puzzles/next", get(api::next_puzzle))
         .route("/api/puzzles/themes", get(api::puzzle_themes))
@@ -647,7 +664,10 @@ pub async fn serve_listener(
         .unwrap_or_else(|_| "unknown".to_string());
     println!("RustyBrickChess on http://{bound}  (db: {db_path})");
     println!("  engine: {:?}", engine_locate::resolve_here(None));
-    println!("  MODEL_URL: {:?}", std::env::var("MODEL_URL").ok());
+    println!(
+        "  Model endpoint configured: {}",
+        std::env::var("MODEL_URL").is_ok()
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

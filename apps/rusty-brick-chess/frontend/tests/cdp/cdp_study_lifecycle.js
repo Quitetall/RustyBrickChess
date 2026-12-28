@@ -27,6 +27,8 @@ withBrowser(async ({ evaluate, click, setField, view, open }) => {
     row?.click();
     return !!row;
   })()`), "the study is not listed");
+  await waitFor(()=>evaluate('!!document.querySelector(".study-modes:not([hidden])")'),"chapter modes unavailable");
+  await click('.study-modes [data-mode="edit"]');
   await waitFor(() => evaluate('!!document.querySelector(".study-copy") && !!document.querySelector(".notes-editor")'), "the study did not open");
   assert.equal(await evaluate('document.querySelector(".study-versions")'), null, "a draft never published lists versions");
 

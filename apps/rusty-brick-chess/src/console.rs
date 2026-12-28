@@ -21,12 +21,27 @@ pub struct Console {
 
 impl Console {
     pub fn spawn(path: &str, cancel: Cancellation) -> Result<Self> {
-        let mut child = crate::no_window::NoWindow::no_window(&mut Command::new(path))
+        let mut command = Command::new(path);
+        crate::no_window::NoWindow::no_window(&mut command)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .with_context(|| format!("spawn {path}"))?;
+            .stderr(Stdio::piped());
+        // Linux can briefly see a just-written engine as open for writing
+        // across a concurrent fork. Only retry this specific spawn failure.
+        let mut retries = 0;
+        let mut child = loop {
+            match command.spawn() {
+                Err(e)
+                    if cfg!(target_os = "linux")
+                        && e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                        && retries < 4 =>
+                {
+                    retries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10 * retries));
+                }
+                result => break result.with_context(|| format!("spawn {path}"))?,
+            }
+        };
         let stdin = child.stdin.take().context("engine stdin")?;
         let stdout = child.stdout.take().context("engine stdout")?;
         let stderr = child.stderr.take().context("engine stderr")?;

@@ -16,6 +16,7 @@ present and with any provider. KnightLM takes the rules binary from this reposit
 
 | You want to | Go to |
 | --- | --- |
+| Embed the Leptos board in another app | [WASM board kit](apps/rusty-brick-chess/frontend/embed/README.md) |
 | Use the chess app | [Get RBC](#get-rbc), just below |
 | Work on RBC, with nothing but a checkout | [Contributing](CONTRIBUTING.md#your-first-fifteen-minutes) |
 | Train or evaluate the chess model | [KnightLM](https://github.com/Quitetall/KnightLM) |

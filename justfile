@@ -114,3 +114,7 @@ rbc-desktop:
 # Installers for this platform (needs `cargo install tauri-cli --version "^2"`).
 rbc-desktop-bundle:
     cd apps/rusty-brick-chess/src-tauri && cargo tauri build
+
+# Run one bounded verification lane against RBC_CHECK_PACKAGE.
+rbc-parity lane evidence:
+    bash scripts/parity/run.sh {{quote(lane)}} {{quote(evidence)}}

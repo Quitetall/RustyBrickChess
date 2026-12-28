@@ -62,7 +62,7 @@ pub fn hub(ctx: AppState, tab: Tab, tabs: &'static [Tab]) -> impl IntoView {
             <nav class="bench-links" aria-label=move ||i18n::t(&language.get(),"bench.shortcuts")>
                 {[Tab::Review,Tab::Compare,Tab::Stats,Tab::Assistant].into_iter().map(|target|view!{
                     <button type="button" data-open-view=tab_name(target) hidden=move ||target==Tab::Assistant && !ctx.show_coach() on:click=move |_|crate::handlers::switch_tab(ctx)(target)>
-                        {move || i18n::t(&language.get(),target.label())}
+                        {move || i18n::t(&language.get(),if target==Tab::Stats{"library.insights"}else{target.label()})}
                     </button>
                 }).collect_view()}
             </nav>

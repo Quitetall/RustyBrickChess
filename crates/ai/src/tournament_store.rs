@@ -16,6 +16,7 @@ fn format_name(running: &Running) -> &'static str {
     match running.schedule.format {
         crate::tournament::Format::Swiss { .. } => "swiss",
         crate::tournament::Format::Knockout => "knockout",
+        crate::tournament::Format::SingleRoundRobin => "single-round-robin",
         crate::tournament::Format::DoubleRoundRobin => "double-round-robin",
     }
 }

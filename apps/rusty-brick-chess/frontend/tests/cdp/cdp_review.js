@@ -117,12 +117,14 @@ withBrowser(async (ctx) => {
   await destination("workbench");
   await click('[data-open-view="review"]');
   await waitFor(() => evaluate(`!!document.querySelector('[data-accuracy="white"]')`), "the review did not come back");
+  assert.equal(await at(),"1","Review lost the selected move when revisited");
   assert.equal(await reports(), 1, "coming back ran the engine again");
   const tabs = () => evaluate(`document.querySelectorAll(".ws-kind.kind-review").length`);
   assert.equal(await tabs(), 1, "one game has more than one review tab");
   await command("Page.reload");
   await waitFor(() => evaluate(`!!document.querySelector(".review .review-sheet [data-ply='4']")`), "the review tab did not survive a reload");
   assert.equal(await tabs(), 1, "the reload changed the review tabs");
+  assert.equal(await at(),"1","review cursor lost on reload");
   await screenshot("review-start");
 
   // From Play: a finished game is saved once and reviewed.
@@ -143,9 +145,11 @@ withBrowser(async (ctx) => {
   // A finished game saves itself; the button says so.
   await waitFor(() => evaluate(`document.querySelector(".match-save")?.disabled`), "the finished game did not save itself");
   await waitFor(async () => (await count()) === before + 1, "the finished game is not in the Library");
+  await click('[data-match-ply="1"]');
   await click(".match-review");
   await waitFor(() => evaluate(`!!document.querySelector(".review .review-sheet [data-ply='2']")`), "Play did not open the review");
   await waitFor(() => evaluate(`!!document.querySelector('[data-accuracy="white"]')`), "the Play game got no verdict");
+  assert.equal(await at(),"1","Play replay cursor did not reach Review");
   assert.equal(await count(), before + 1, "the Play game was saved more than once");
   assert.equal(await tabs(), 2, "the Play game did not get a review tab of its own");
 

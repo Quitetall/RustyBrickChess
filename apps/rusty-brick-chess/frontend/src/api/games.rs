@@ -252,6 +252,14 @@ pub async fn list_games(filters: &Filters, offset: usize) -> Result<(Vec<Game>, 
 
 /// Stores the games of `pgn` that can be replayed and skips the rest; refused
 /// only when there is none to store.
+pub async fn import_archive(data: String) -> Result<GamesImported, String> {
+    post("/api/games/archive", &PgnText { pgn: data })
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
 pub async fn import_pgn(pgn: &str) -> Result<GamesImported, String> {
     let body = PgnText { pgn: pgn.into() };
     post("/api/games", &body).json().await

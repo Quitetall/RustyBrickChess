@@ -40,6 +40,16 @@ withBrowser(async ({ evaluate, click, view, open, setField, command, watchFetch,
   await command("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",text:"\r",windowsVirtualKeyCode:13});
   await command("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
   assert.equal(await evaluate('document.querySelectorAll(".context-chip").length'),2);
+  for(const word of ["research","coach","lesson"]){
+    await setField(".composer","/"+word);
+    await waitFor(()=>evaluate('!!document.querySelector(".composer-palette.slash .item")'),"slash command "+word,5000);
+    await click(".composer-palette.slash .item");
+    assert.ok(await evaluate('document.querySelector(".composer").value.length>35'));
+  }
+  await click(".model-menu summary");await click(".composer-knightlm");
+  assert.equal(await evaluate('document.querySelectorAll(".gateway-action:enabled").length'),2);
+  await click(".gateway-runtime summary");
+  await waitFor(()=>evaluate('!!document.querySelector(".gateway-runtime .playai-model")'),"runtime controls absent",8000);
   console.log("RBC_COMPOSER_REFERENCES_PASS");
 }).catch(error=>{
   console.error(error);

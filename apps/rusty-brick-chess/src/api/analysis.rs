@@ -133,28 +133,6 @@ struct Chosen {
     options: knightlm_engine::EngineOptions,
 }
 
-/// The configured engine called `name`, by its name or its path.
-pub(crate) fn configured(
-    settings: &Settings,
-    name: &str,
-) -> Result<(EngineEntry, Option<u32>), ApiError> {
-    if let Some(id) = name.strip_prefix("profile:") {
-        for entry in &settings.engines {
-            if let Some(p) = entry.profiles.iter().find(|p| p.id == id && p.valid()) {
-                return Ok((entry.configured(p), Some(p.depth)));
-            }
-        }
-        return Err(ApiError::BadRequest("Unknown engine profile".into()));
-    }
-    let entry = settings
-        .engines
-        .iter()
-        .find(|e| e.path == name)
-        .or_else(|| settings.engines.iter().find(|e| e.name == name))
-        .ok_or_else(|| ApiError::BadRequest(format!("unknown engine {name}")))?;
-    Ok((entry.clone(), entry.active().map(|p| p.depth)))
-}
-
 /// The engine that answers about `fen`: `entry`, else the variant engine for a
 /// variant and the default engine for chess. `variant` is normalized.
 fn choose(
@@ -449,6 +427,7 @@ pub(crate) async fn engine_seat_move(
     fen: &str,
     engine: &str,
     elo: Option<u32>,
+    limit: Option<SearchLimit>,
 ) -> Result<String, ApiError> {
     let settings = effective(state).await?;
     let entry = (!engine.trim().is_empty())
@@ -477,7 +456,7 @@ pub(crate) async fn engine_seat_move(
         kind,
         &chosen,
         fen.to_owned(),
-        SearchLimit::Depth(depth),
+        limit.unwrap_or(SearchLimit::Depth(depth)),
         1,
     )
     .await?;
@@ -498,6 +477,35 @@ pub struct ReportResponse {
 type TablebaseSlot = Option<(String, Tablebase<Chess>)>;
 
 static TABLEBASE: OnceLock<Mutex<TablebaseSlot>> = OnceLock::new();
+
+pub async fn table_files(State(state): State<AppState>) -> Result<Json<Vec<String>>, ApiError> {
+    let Some(path) = effective(&state).await?.syzygy_path else {
+        return Ok(Json(vec![]));
+    };
+    let names = tokio::task::spawn_blocking(move || {
+        let entries = std::fs::read_dir(&path)
+            .map_err(|_| ApiError::Unavailable("the syzygy path could not be read"))?;
+        let mut files: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let (material, ext) = name.split_once('.')?;
+                (matches!(ext, "rtbw" | "rtbz")
+                    && material.starts_with('K')
+                    && material.contains("vK")
+                    && material.len() <= 8
+                    && material.chars().all(|c| "KQRBNPv".contains(c))
+                    && e.file_type().ok()?.is_file())
+                .then_some(name)
+            })
+            .take(4096)
+            .collect();
+        files.sort_unstable();
+        Ok::<_, ApiError>(files)
+    })
+    .await??;
+    Ok(Json(names))
+}
 
 pub async fn tablebase(
     State(state): State<AppState>,
@@ -551,7 +559,28 @@ pub async fn tablebase(
             .best_move(&pos)
             .map_err(refused)?
             .map(|(mv, _)| UciMove::from_move(mv, CastlingMode::Standard).to_string());
+        let current_wdl = tb.probe_wdl(&pos).ok().map(|outcome| {
+            use shakmaty_syzygy::AmbiguousWdl::*;
+            match outcome {
+                Win => "win",
+                MaybeWin => "maybe-win",
+                CursedWin => "cursed-win",
+                Draw => "draw",
+                BlessedLoss => "blessed-loss",
+                MaybeLoss => "maybe-loss",
+                Loss => "loss",
+            }
+            .to_owned()
+        });
+        let (dtz, rounded) = match tb.probe_dtz(&pos).ok() {
+            Some(shakmaty_syzygy::MaybeRounded::Rounded(d)) => (Some(d.0), true),
+            Some(shakmaty_syzygy::MaybeRounded::Precise(d)) => (Some(d.0), false),
+            None => (None, false),
+        };
         Ok(TablebaseReply {
+            current_wdl,
+            dtz,
+            rounded,
             wdl: wdl.to_owned(),
             best_move: best,
             pieces,

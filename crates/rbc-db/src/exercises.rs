@@ -83,6 +83,17 @@ pub(crate) fn extract(conn: &Connection, game: &Game, depth: u32, json: &str) ->
                 "mate"
             } else if best.is_promotion() {
                 "promotion"
+            } else if next.checkers().count() > 1 {
+                "double check"
+            } else if next.is_check() && !next.checkers().contains(best.to()) {
+                "discovered check"
+            } else if (next.board().attacks_from(best.to())
+                & next.board().by_color(next.turn())
+                & !next.board().pawns())
+            .count()
+                >= 2
+            {
+                "fork"
             } else if best.is_capture() {
                 "capture"
             } else if next.is_check() {
@@ -148,24 +159,54 @@ impl Db {
     /// Merge transpositions with the same answer. Follow current player tags,
     /// including names linked after the review and excluding self-play.
     pub fn exercises(&self, names: &[String]) -> Result<Vec<YourMistake>> {
+        self.exercise_rows(names, None)
+    }
+
+    /// Pick one eligible exercise without materializing the entire deck.
+    /// The due queue identifies the newest source of a transposition.
+    pub fn suggested_exercise(
+        &self,
+        names: &[String],
+        preferred: Option<(i64, usize)>,
+    ) -> Result<Option<YourMistake>> {
+        Ok(self
+            .exercise_rows(names, Some(preferred.unwrap_or((-1, 0))))?
+            .pop())
+    }
+    fn exercise_rows(
+        &self,
+        names: &[String],
+        pick: Option<(i64, usize)>,
+    ) -> Result<Vec<YourMistake>> {
+        let conn = self.read();
         if names.is_empty() {
             return Ok(vec![]);
         }
-        let conn = self.read();
-        let bind = (1..=names.len())
-            .map(|i| format!("?{i}"))
-            .collect::<Vec<_>>()
-            .join(",");
+
+        let sources = eligible_sources(names);
+        let mut args = names
+            .iter()
+            .cloned()
+            .map(rusqlite::types::Value::Text)
+            .collect::<Vec<_>>();
+        let (count, order) = if let Some((game, ply)) = pick {
+            args.extend([
+                rusqlite::types::Value::Integer(game),
+                rusqlite::types::Value::Integer(ply as i64),
+            ]);
+            (
+                "count(*) OVER (PARTITION BY CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE,x.position,x.best)",
+                "AND (coalesce(p.solved,0)=0 OR r.due_at<=datetime('now'))
+             ORDER BY (x.game_id=? AND x.ply=?) DESC,x.game_id DESC,x.ply LIMIT 1",
+            )
+        } else {
+            ("1", "ORDER BY x.game_id DESC,x.ply")
+        };
         let mut stmt=conn.prepare(&format!(
             "SELECT x.game_id,x.ply,x.fen,x.white,g.white,g.black,x.played,x.best,x.position,x.detail,
-             coalesce(p.attempts,0),coalesce(p.solved,0)
-             FROM review_exercises x JOIN games g ON x.game_id=g.id
-             LEFT JOIN exercise_progress p ON p.position=x.position AND p.best=x.best
-              AND p.player=CASE WHEN x.white THEN g.white ELSE g.black END
-             WHERE CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE IN ({bind})
-              AND CASE WHEN x.white THEN g.black ELSE g.white END COLLATE NOCASE NOT IN ({bind})
-             ORDER BY x.game_id DESC,x.ply"))?;
-        let mut rows = stmt.query(params_from_iter(names))?;
+             coalesce(p.attempts,0),coalesce(p.solved,0),r.due_at,coalesce(r.due_at<=datetime('now'),0),{count}
+             {sources} {order}"))?;
+        let mut rows = stmt.query(params_from_iter(args))?;
         let mut deck: Vec<YourMistake> = Vec::new();
         let mut index = HashMap::<(String, String, String), usize>::new();
         while let Some(row) = rows.next()? {
@@ -180,8 +221,11 @@ impl Db {
                 continue;
             }
             let mut info: Exercise = serde_json::from_str(&row.get::<_, String>(9)?)?;
+            info.occurrences = usize::try_from(row.get::<_, i64>(14)?)?;
             info.attempts = row.get(10)?;
             info.solved = row.get(11)?;
+            info.due_at = row.get(12)?;
+            info.due = row.get(13)?;
             index.insert(key, deck.len());
             deck.push(YourMistake {
                 game_id: row.get(0)?,
@@ -198,17 +242,49 @@ impl Db {
     }
 
     pub fn record_exercise(&self, a: &ExerciseAttempt) -> Result<()> {
-        self.write(|tx|{
-            let solved=matches!(a.result,ExerciseResult::Solved|ExerciseResult::Close);
-            let updated=tx.execute(
+        self.write(|tx| record_in(tx, a))
+    }
+}
+
+/// Both the deck and schedule exclude self-play and use the same player aliases.
+pub(crate) fn eligible_sources(names: &[String]) -> String {
+    let bind = (1..=names.len())
+        .map(|i| format!("?{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("             FROM review_exercises x JOIN games g ON x.game_id=g.id
+             LEFT JOIN exercise_progress p ON p.position=x.position AND p.best=x.best
+              AND p.player=CASE WHEN x.white THEN g.white ELSE g.black END
+             LEFT JOIN repetition r ON r.kind='mistake' AND r.owner=p.player AND r.item=p.position AND r.answer=p.best
+             WHERE CASE WHEN x.white THEN g.white ELSE g.black END COLLATE NOCASE IN ({bind})
+              AND CASE WHEN x.white THEN g.black ELSE g.white END COLLATE NOCASE NOT IN ({bind})
+")
+}
+
+pub(crate) fn record_in(tx: &Connection, a: &ExerciseAttempt) -> Result<()> {
+    let solved = matches!(a.result, ExerciseResult::Solved | ExerciseResult::Close);
+    let updated=tx.execute(
                 "INSERT INTO exercise_progress(player,position,best,attempts,solved)
                  SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position,x.best,1,?1
                  FROM review_exercises x JOIN games g ON g.id=x.game_id
                  WHERE x.game_id=?2 AND x.ply=?3 AND x.fen=?4 AND x.best=?5 AND x.variant=?6 AND x.played=?7
                  ON CONFLICT(player,position,best) DO UPDATE SET attempts=attempts+1, solved=max(solved,excluded.solved)",
                  params![solved,a.game_id,a.ply as i64,a.fen,a.best,a.variant,a.played])?;
-            if updated==0{return Err(Refusal::Invalid("Review changed. Reopen the exercise.".into()).into());}
-            Ok(())
-        })
+    if updated == 0 {
+        return Err(Refusal::Invalid("Review changed. Reopen the exercise.".into()).into());
     }
+    let (player,key):(String,String)=tx.query_row("SELECT CASE WHEN x.white THEN g.white ELSE g.black END,x.position FROM review_exercises x JOIN games g ON x.game_id=g.id WHERE x.game_id=? AND x.ply=?",params![a.game_id,a.ply as i64],|r|Ok((r.get(0)?,r.get(1)?)))?;
+    crate::repetition::record(
+        tx,
+        crate::repetition::ExerciseRef::Mistake {
+            player: &player,
+            position: &key,
+            best: &a.best,
+        },
+        if matches!(a.result, ExerciseResult::Revealed) {
+            crate::repetition::AttemptOutcome::Revealed
+        } else {
+            solved.into()
+        },
+    )
 }

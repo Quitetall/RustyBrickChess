@@ -6,6 +6,23 @@ const { withBrowser, waitFor } = require("./browser");
 withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await command("Page.navigate", { url: base + "?cold-launch" });
   await view("home");
+  await command("Performance.enable");
+  await evaluate("window.preReload=true");
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!window.preReload && !!document.querySelector(".app:not([inert]) main[data-view=home]")'),"warm launch failed");
+  const warm=await evaluate("performance.now()");
+  const transitions=await evaluate(`(async()=>{
+    const times=[];
+    for(const name of ["train","home","workbench","home","train","home"]){
+      const start=performance.now();
+      document.querySelector('[data-destination="'+name+'"]').click();
+      await new Promise(requestAnimationFrame);
+      if(document.querySelector("main").dataset.view!==name) throw Error("transition "+name);
+      times.push(performance.now()-start);
+    }
+    return times;
+  })()`);
+  console.log("navigation",JSON.stringify({warm,transitions}));
   const tabs = () => evaluate(`[...document.querySelectorAll(".ws-tab")].map(t => t.querySelector(".ws-name")?.textContent.trim() ?? "(renaming)")`);
   const activeKind = () => evaluate(`document.querySelector(".ws-tab.active .ws-kind")?.className.replace("ws-kind kind-", "") || ""`);
   const key = (k, extra = {}) => evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", Object.assign({key: ${JSON.stringify(k)}, bubbles: true, cancelable: true}, ${JSON.stringify(extra)})))`);
@@ -24,6 +41,14 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await click(".ws-plus");
   assert.equal((await tabs()).length, 1, "a second + made another blank tab");
   await screenshot("newtab");
+  await evaluate('document.querySelector(".ws-name").focus()');
+  await key("F10",{shiftKey:true});
+  await waitFor(()=>evaluate('document.activeElement.matches(".ctx [role=menuitem]")'),"keyboard menu focus");
+  await key("End");
+  assert.ok(await evaluate('document.activeElement.matches(".ctx button:last-child")'));
+  await key("Home");
+  await key("Escape");
+  await waitFor(()=>evaluate('!document.querySelector(".ctx") && document.activeElement.matches(".ws-name")'),"menu focus did not return");
 
   // Choosing on the New tab page converts that tab in place.
   await click('[data-newtab="puzzles"]');
@@ -54,6 +79,11 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   // A tab with unsaved moves asks before closing; Cancel keeps it, discard closes it.
   await click(".ws-tab.active .ws-close");
   await waitFor(() => evaluate(`!!document.querySelector('[role="alertdialog"]')`), "unsaved tab closed without asking");
+  await waitFor(()=>evaluate('document.activeElement.matches("[role=alertdialog] .ghost")'),"Cancel should receive initial focus");
+  await key("Tab");
+  assert.ok(await evaluate('document.activeElement.matches("[role=alertdialog] .primary")'));
+  await key("Tab",{shiftKey:true});
+  assert.ok(await evaluate('document.activeElement.matches("[role=alertdialog] .ghost")'));
   await screenshot("close-prompt");
   // A real mouse press, because .click() also reaches a button the pointer cannot hit.
   const cancel = await evaluate(`(() => {
@@ -142,11 +172,16 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await palette("sett");
   await enter();
   await view("settings");
+  await evaluate('document.querySelector("[data-destination=settings]").focus()');
   await key("?");
   await waitFor(() => evaluate(`document.querySelectorAll(".keys dt").length >= 8`), "shortcut sheet did not open");
+  await waitFor(()=>evaluate('document.activeElement.matches(".keys button")'),"keyboard shortcut sheet did not receive focus");
+  await key("Tab");
+  assert.ok(await evaluate('document.activeElement.matches(".keys button")'));
   await screenshot("shortcuts");
   await key("Escape");
   await waitFor(() => evaluate(`!document.querySelector(".keys")`), "Escape did not close the shortcut sheet");
+  await waitFor(()=>evaluate('document.activeElement.matches("[data-destination=settings]")'),"shortcut sheet did not restore focus");
 
   // "/" typed into a text field is text, not the command bar.
   assert.ok(await evaluate(`(() => {
@@ -172,6 +207,61 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await screenshot("tab-hover");
   await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 600 });
 
+  // Repeat a real open/switch/close cycle, leaving the original workspace intact.
+  const sample=async()=>{
+    await command("HeapProfiler.collectGarbage");
+    const {metrics}=await command("Performance.getMetrics");
+    const {usedSize,backingStorageSize}=await command("Runtime.getHeapUsage");
+    const {nodes,jsEventListeners}=await command("Memory.getDOMCounters");
+    const wasmBytes=await evaluate('import("/pkg/rbc-frontend.js").then(m=>m.default()).then(w=>w.memory.buffer.byteLength)');
+    return {usedSize,backingStorageSize,wasmBytes,nodes,jsEventListeners,
+      task:metrics.find(m=>m.name==="TaskDuration").value};
+  };
+  const frame=()=>evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+  const switchTimes=[],samples=[];
+  await click(".ws-plus");
+  await view("newtab");
+  await click('[data-newtab="puzzles"]');
+  await view("puzzles");
+  const baseCount=(await tabs()).length;
+  for(let round=0;round<30;round++){
+    for(let i=0;i<4;i++){
+      await click(".ws-plus");
+      await view("newtab");
+      await click('[data-newtab="analysis"]');
+      await view("analysis");
+    }
+    assert.equal((await tabs()).length,baseCount+4);
+    for(const index of [0,1,2,3,4]){
+      switchTimes.push(await evaluate(`(async()=>{
+        const tab=document.querySelectorAll(".ws-name")[${index}];
+        const start=performance.now();
+        tab.click();
+        await new Promise(requestAnimationFrame);
+        if(tab.getAttribute("aria-selected")!=="true") throw Error("workspace selection");
+        return performance.now()-start;
+      })()`));
+    }
+    for(let i=0;i<4;i++) await click(".ws-tab.active .ws-close");
+    await frame();
+    assert.equal((await tabs()).length,baseCount);
+    samples.push(await sample());
+  }
+  assert.ok(samples.at(-1).jsEventListeners<=samples[0].jsEventListeners+10,"workspace listeners accumulating");
+  assert.ok(samples.at(-1).nodes<=samples[0].nodes+100,"workspace DOM accumulating");
+  // WASM pages are high-water capacity. Allow transient growth after warm-up,
+  // but fail the multi-MB slope seen when dead view subscribers accumulated.
+  assert.ok(samples.at(-1).wasmBytes<=samples[9].wasmBytes+2*1024*1024,"WASM capacity keeps growing");
+  const beforeIdle=await sample();
+  await evaluate("new Promise(resolve=>setTimeout(resolve,1500))");
+  const afterIdle=await sample();
+  const jobs=await evaluate('fetch("/api/engines/scheduler").then(r=>r.json()).then(s=>s.jobs.length)');
+  assert.equal(jobs,0);
+  console.log("workspaces",JSON.stringify({switchTimes,samples,idleTaskMs:1000*(afterIdle.task-beforeIdle.task),jobs}));
+  for(const [name,selector] of [["Engine benchmarks",".bench-run"],["Lessons & packs",".lesson-title"],["Daily training",".daily-start"],["Data, storage and recovery",".storage-settings[open]"],["Opponent preparation",".research-player"]]){
+    await palette(name);await enter();
+    await waitFor(()=>evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`),"command did not reach "+name,6500);
+  }
   console.log("RBC_SHELL_TABS_PASS");
 }).catch(error => {
   console.error(error);

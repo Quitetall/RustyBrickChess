@@ -11,6 +11,14 @@ use crate::{Outcome, SeatRef};
 /// `POST /api/ai/tournaments`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateTournament {
+    #[serde(default)]
+    pub openings: Vec<String>,
+    #[serde(default)]
+    pub max_plies: Option<u32>,
+    #[serde(default)]
+    pub move_ms: Option<u32>,
+    #[serde(default)]
+    pub nodes: Option<u32>,
     pub name: String,
     /// `swiss`, `knockout` or `double-round-robin`.
     pub format: String,
@@ -79,6 +87,16 @@ pub struct TournamentMatch {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScheduledTournament {
+    #[serde(default)]
+    pub engine_names: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub openings: Vec<String>,
+    #[serde(default)]
+    pub max_plies: Option<u32>,
+    #[serde(default)]
+    pub move_ms: Option<u32>,
+    #[serde(default)]
+    pub nodes: Option<u32>,
     pub status: String,
     pub concurrency: u32,
     pub budget: TournamentBudget,

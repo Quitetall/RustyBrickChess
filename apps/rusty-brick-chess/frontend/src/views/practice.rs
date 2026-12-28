@@ -206,7 +206,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                         PracticeMode::Spar=>!spar_pgn.with(String::is_empty),
                         PracticeMode::Engine=>false,
                     }>
-                        <div class="row-btns practice-modes" role="tablist" aria-label=move || i18n::t(&language.get(), "nav.practice")>
+                        <div class="row-btns practice-modes" role="tablist" on:keydown=crate::focus::choices aria-label=move || i18n::t(&language.get(), "nav.practice")>
                             {modes
                                 .into_iter()
                                 .map(|(mode, label)| view! {
@@ -221,6 +221,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                                 })
                                 .collect_view()}
                         </div>
+                        <button class="practice-endgames" hidden=move||practice_mode.get()==PracticeMode::Engine on:click=move |_|{ctx.training.endgames.set(true);crate::handlers::switch_tab(ctx)(Tab::Train)}>{move||i18n::t(&language.get(),"plan.endgame")}</button>
                         {move || (practice_mode.get()==PracticeMode::Engine).then(|| view!{
                             <div class="section-links">
                                 {super::layouts::link(ctx,Tab::Tournaments,"play.tournaments")}
@@ -385,7 +386,7 @@ pub fn practice(ctx: AppState) -> impl IntoView {
                             view! {
                                 <div class="engine-body">
                                     <h3 class="exercise-question">{i18n::t(&lang,if total>0 && step>=total{"trainer.complete"}else{"trainer.predict"})}</h3>
-                                    <progress class="exercise-progress" max=total.max(1) value=step></progress>
+                                    {crate::views::controls::progress(language,move ||total,practice_step)}
                                     <div class="practice-stats">
                                         {i18n::tf(&lang, "practice.move_of", &[
                                             ("n", (step + 1).min(total).to_string()),

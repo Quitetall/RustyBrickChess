@@ -13,7 +13,7 @@ fn path(name: &str) -> &'static str {
         "external" => r#"<path d="M14 4h6v6m0-6L10 14m0-9H4v15h15v-6"/>"#,
         "focus" => r#"<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>"#,
         "home" => r#"<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>"#,
-        "play" => {
+        "table" | "play" => {
             r#"<path d="M8 20h9v-2.5l-1.6-1.6c.9-2.6.8-5.6-.9-8L12 5.5l-.8 2.4-2.6 1.7c-.9.7-.8 2.2.6 2.4l2.6-.6-2.5 4.4L8 17.5z"/>"#
         }
         "train" => {

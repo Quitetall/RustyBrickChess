@@ -9,7 +9,7 @@
 
 mod board;
 mod controller;
-mod knightlm;
+pub(super) mod knightlm;
 mod models;
 mod panels;
 mod premove;

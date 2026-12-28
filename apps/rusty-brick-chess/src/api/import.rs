@@ -7,6 +7,75 @@ use rbc_wire::{GamesImported, OnlineImport, OnlineImported, PgnText};
 /// time, and the request's text and one batch of games are what it keeps in memory.
 pub const PGN_IMPORT_LIMIT: usize = 64 * 1024 * 1024;
 
+// Decode completely before writing a batch, including checksum verification.
+fn unpack(bytes: &[u8]) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind, Read};
+    let bad = || {
+        Error::new(
+            ErrorKind::InvalidData,
+            "Unsupported or oversized PGN archive",
+        )
+    };
+    let reader: Box<dyn Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
+        Box::new(flate2::read::MultiGzDecoder::new(bytes))
+    } else if bytes.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+        let mut decoder = zstd::stream::read::Decoder::new(bytes)?;
+        decoder.window_log_max(26)?;
+        Box::new(decoder)
+    } else {
+        return Err(bad());
+    };
+    let mut text = String::new();
+    reader
+        .take(PGN_IMPORT_LIMIT as u64 + 1)
+        .read_to_string(&mut text)?;
+    if text.len() > PGN_IMPORT_LIMIT {
+        return Err(bad());
+    }
+    Ok(text)
+}
+
+pub async fn import_archive(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Json(body): Json<PgnText>,
+) -> Result<Json<GamesImported>, ApiError> {
+    let text = tokio::task::spawn_blocking(move || {
+        let data = data_url_bytes(&body.pgn, "Invalid PGN archive")?;
+        unpack(&data).map_err(|_| {
+            ApiError::BadRequest("Expected gzip or zstd UTF-8 PGN up to 64 MiB.".into())
+        })
+    })
+    .await??;
+    let (imported, skipped, problems) = state
+        .with_db(move |db| {
+            let _on = on.hold(db)?;
+            db.import_pgn_batched(&text)
+        })
+        .await?;
+    Ok(Json(GamesImported {
+        imported,
+        skipped,
+        problems,
+    }))
+}
+
+#[test]
+fn archives_are_decoded_before_import() {
+    use std::io::Write;
+    let pgn = "1. e4 *";
+    let mut g = flate2::write::GzEncoder::new(vec![], flate2::Compression::default());
+    g.write_all(pgn.as_bytes()).unwrap();
+    for mut data in [
+        g.finish().unwrap(),
+        zstd::stream::encode_all(pgn.as_bytes(), 1).unwrap(),
+    ] {
+        assert_eq!(unpack(&data).unwrap(), pgn);
+        data.pop();
+        assert!(unpack(&data).is_err());
+    }
+    assert!(unpack(b"not an archive").is_err());
+}
 pub async fn import_game(
     State(state): State<AppState>,
     Json(body): Json<PgnText>,

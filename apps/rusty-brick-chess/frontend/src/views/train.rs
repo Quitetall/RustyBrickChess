@@ -1,6 +1,6 @@
 //! Train owns suggestions and launch intents. Exercise state stays with the
 //! corresponding board, and is invalidated when the open database changes.
-use super::{AppState, icons::icon, mistakes, study, trainer::Exercise, you};
+use super::{AppState, icons::icon, trainer::Exercise, you};
 use crate::{
     api, handlers, i18n,
     latest::{Latest, Tasks},
@@ -10,7 +10,11 @@ use leptos::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct Training {
+    lesson_draft: RwSignal<Option<LessonDraft>>,
     recent: RwSignal<Vec<Exercise>>,
+    pub open_daily: RwSignal<Option<bool>>,
+    pub endgames: RwSignal<bool>,
+    pub lesson: RwSignal<Option<rbc_wire::plans::Lesson>>,
     pub puzzle_source: RwSignal<Option<&'static str>>,
     pub review_drill: RwSignal<Option<(api::YourMistake, String)>>,
     pub mistake: RwSignal<Option<(i64, usize)>>,
@@ -34,10 +38,21 @@ pub struct ChapterRun {
     pub fen: String,
 }
 
+#[derive(Clone)]
+struct LessonDraft {
+    value: rbc_wire::plans::Lesson,
+    original: Option<rbc_wire::plans::Lesson>,
+    line: String,
+    branches: String,
+}
 impl Training {
     pub(super) fn new() -> Self {
         Self {
             recent: RwSignal::new(Vec::new()),
+            open_daily: RwSignal::new(None),
+            endgames: RwSignal::new(false),
+            lesson: RwSignal::new(None),
+            lesson_draft: RwSignal::new(None),
             puzzle_source: RwSignal::new(None),
             review_drill: RwSignal::new(None),
             mistake: RwSignal::new(None),
@@ -56,6 +71,10 @@ impl Training {
         });
     }
     pub fn clear(self, ctx: AppState) {
+        self.lesson_draft.set(None);
+        self.open_daily.set(None);
+        self.endgames.set(false);
+        self.lesson.set(None);
         self.puzzle_source.set(None);
         self.review_drill.set(None);
         self.mistake.set(None);
@@ -95,129 +114,12 @@ impl Training {
     }
 }
 
-#[derive(Clone)]
-struct Reading {
-    id: String,
-    title: String,
-    chapter: String,
-    name: String,
-    done: usize,
-    total: usize,
-    board: api::Board,
-}
-
-async fn reading(
-    selected: Option<String>,
-    run: Option<ChapterRun>,
-) -> Result<Option<Reading>, String> {
-    let studies = api::list_studies().await?;
-    let Some(id) = selected.or_else(|| studies.first().map(|s| s.id.clone())) else {
-        return Ok(None);
-    };
-    let Some(item) = studies.into_iter().find(|s| s.id == id) else {
-        return Ok(None);
-    };
-    let list = api::list_chapters(&id).await?;
-    let progress = api::study_progress(&id).await?;
-    let last = api::last_chapter(&id);
-    let pending = |c: &&api::Chapter| !study::chapter_done(&progress, &c.id);
-    let Some(ch) = list
-        .iter()
-        .filter(pending)
-        .find(|c| Some(&c.id) == last.as_ref())
-        .or_else(|| list.iter().find(pending))
-        .or_else(|| list.first())
-    else {
-        return Ok(None);
-    };
-    let board_id = run
-        .filter(|r| ch.board_ids().contains(&r.board) || ch.primary_board_id == r.board)
-        .map_or_else(|| study::first_board(ch), |r| r.board);
-    if board_id.is_empty() {
-        return Ok(None);
-    }
-    let board = api::get_board(&board_id).await?;
-    Ok(Some(Reading {
-        id,
-        title: item.title,
-        chapter: ch.id.clone(),
-        name: ch.title.clone(),
-        done: study::chapters_done(&list, &progress),
-        total: list.len(),
-        board,
-    }))
-}
-
-#[derive(Clone, Copy)]
-enum Action {
-    Resume(Exercise),
-    Due(i64),
-    Puzzle,
-    Import,
-    Read,
-    Explorer,
-    Guess,
-    Spar,
-    Mistakes,
-}
-
-fn launch(ctx: AppState, action: Action, data: Option<&Data>) {
-    let reading = data.and_then(|d| d.reading.as_ref());
-    let t = ctx.training;
-    let o = ctx.openings;
-    let target = match action {
-        Action::Read | Action::Resume(Exercise::Chapter) => {
-            if let Some(r) = reading {
-                ctx.shell.study_id.set(Some(r.id.clone()));
-                api::remember_chapter(&r.id, &r.chapter);
-                if matches!(action, Action::Resume(_)) {
-                    t.resume_board
-                        .set(Some((r.board.id.clone(), r.board.revision)));
-                }
-                t.read_study.set(true);
-            }
-            Tab::Study
-        }
-        Action::Resume(Exercise::Recall) => Tab::Openings,
-        Action::Due(id) => {
-            o.opening_mode.set(OpeningMode::Repertoire);
-            t.review.set(Some(id));
-            Tab::Openings
-        }
-        Action::Explorer => {
-            o.opening_mode.set(OpeningMode::Explorer);
-            o.rep_card.set(None);
-            Tab::Openings
-        }
-        Action::Spar | Action::Guess | Action::Resume(Exercise::Guess | Exercise::Spar) => {
-            ctx.practice.practice_mode.set(
-                if matches!(action, Action::Spar | Action::Resume(Exercise::Spar)) {
-                    PracticeMode::Spar
-                } else {
-                    PracticeMode::Guess
-                },
-            );
-            Tab::Practice
-        }
-        _ => {
-            t.puzzle_source.set(Some(
-                if matches!(action, Action::Mistakes | Action::Resume(Exercise::Mistake)) {
-                    "mine"
-                } else {
-                    "library"
-                },
-            ));
-            t.start_puzzle.set(
-                data.filter(|_| matches!(action, Action::Puzzle))
-                    .and_then(|d| d.puzzle.clone()),
-            );
-            t.import_csv.set(matches!(action, Action::Import));
-            Tab::Puzzles
-        }
-    };
-    handlers::switch_tab(ctx)(target);
-}
-
+use rbc_wire::repetition::Reading;
+mod daily;
+mod dashboard;
+use dashboard::load;
+mod launch;
+use launch::{Action, launch};
 struct Suggestion {
     label: &'static str,
     title: String,
@@ -239,217 +141,52 @@ fn last_fen(pgn: String) -> String {
 
 #[derive(Clone, Default)]
 struct Data {
+    epoch: u64,
     reading: Option<Reading>,
     due: Option<(api::Repertoire, api::RepertoireCard)>,
     puzzle: Option<api::Puzzle>,
     mistake: Option<api::YourMistake>,
+    queue: rbc_wire::repetition::Queue,
     sets: usize,
     count: i64,
     sets_loaded: Option<Vec<api::Repertoire>>,
     failed: bool,
 }
 
-fn suggestion(ctx: AppState, data: &Data, lang: &str) -> Suggestion {
-    let tr = |key| i18n::t(lang, key).to_owned();
-    let p = ctx.practice;
-    let q = ctx.puzzles;
-    let o = ctx.openings;
-    let resume = |kind, title, detail, fen, black| Suggestion {
-        label: "train.resume",
-        title,
-        detail,
-        fen,
-        black,
-        action: Action::Resume(kind),
-        button: "train.resume",
-    };
-    for kind in ctx.training.recent.get() {
-        match kind {
-            Exercise::Puzzle
-                if q.puzzle.with(Option::is_some)
-                    && matches!(
-                        q.puzzle_state.get(),
-                        PuzzleState::Waiting | PuzzleState::Correct
-                    ) =>
-            {
-                return resume(
-                    kind,
-                    tr("nav.puzzles"),
-                    tr("puzzles.library"),
-                    last_fen(q.puzzle_pgn.get()),
-                    q.puzzle_orientation.get() == "black",
-                );
-            }
-            Exercise::Guess if p.practice_step.get() < p.practice_sans.with(Vec::len) => {
-                if let Some(g) = p.practice_game.get() {
-                    let sans = p.practice_sans.get();
-                    return resume(
-                        kind,
-                        tr("practice.guess"),
-                        i18n::tf(
-                            lang,
-                            "db.vs",
-                            &[("white", g.white.clone()), ("black", g.black.clone())],
-                        ),
-                        last_fen(line_pgn(
-                            &g.fen,
-                            &sans[..p.practice_step.get()],
-                            g.variant_name(),
-                        )),
-                        false,
-                    );
-                }
-            }
-            Exercise::Spar if !p.spar_pgn.with(String::is_empty) && !p.spar_finished.get() => {
-                return resume(
-                    kind,
-                    tr("practice.spar"),
-                    p.spar_status.get(),
-                    last_fen(p.spar_pgn.get()),
-                    p.spar_player.get() == "black",
-                );
-            }
-            Exercise::Recall if o.rep_feedback.with(String::is_empty) => {
-                if let Some(card) = o.rep_card.get() {
-                    return resume(
-                        kind,
-                        tr("openings.rep_training"),
-                        tr("nav.openings"),
-                        card.fen.clone(),
-                        !white_to_move(&card.fen),
-                    );
-                }
-            }
-            Exercise::Chapter => {
-                if let Some(r) = &data.reading
-                    && r.done < r.total
-                {
-                    let run = ctx
-                        .training
-                        .chapter
-                        .get()
-                        .filter(|s| s.board == r.board.id && s.revision == r.board.revision);
-                    return Suggestion {
-                        label: "nav.study",
-                        title: r.title.clone(),
-                        detail: r.name.clone(),
-                        button: "train.chapter",
-                        action: Action::Resume(kind),
-                        black: run.as_ref().is_some_and(|s| !s.white),
-                        fen: run.map_or_else(|| r.board.start_fen.clone(), |s| s.fen),
-                    };
-                }
-            }
-            _ => {}
-        }
-    }
-    if let Some((rep, card)) = &data.due {
-        return Suggestion {
-            label: "train.due",
-            title: rep.name.clone(),
-            detail: due_count(lang, rep.due),
-            button: "train.review",
-            action: Action::Due(rep.id),
-            fen: card.fen.clone(),
-            black: rep.color == "black",
-        };
-    }
-    if let Some(m) = &data.mistake {
-        return Suggestion {
-            label: "train.mine",
-            title: tr("train.tactics"),
-            detail: i18n::tf(lang, "you.puzzle_from", &[("name", m.opponent.clone())]),
-            button: "train.try",
-            action: Action::Mistakes,
-            fen: m.fen.clone(),
-            black: !m.as_white,
-        };
-    }
-    if let Some(puzzle) = &data.puzzle {
-        let setup = puzzle.moves.split_whitespace().count() > 1;
-        let san = puzzle
-            .moves_san
-            .split_whitespace()
-            .take(usize::from(setup))
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        return Suggestion {
-            label: "nav.puzzles",
-            title: tr("train.tactics"),
-            detail: i18n::tf(
-                lang,
-                "puzzles.title",
-                &[
-                    ("id", puzzle.id.clone()),
-                    ("rating", puzzle.rating.to_string()),
-                ],
-            ),
-            button: "train.try",
-            action: Action::Puzzle,
-            fen: last_fen(line_pgn(&puzzle.fen, &san, "standard")),
-            black: white_to_move(&puzzle.fen) == setup,
-        };
-    }
-    Suggestion {
-        label: "train.new",
-        title: tr("train.library"),
-        detail: tr("train.puzzles"),
-        button: "puzzles.import_csv",
-        action: Action::Import,
-        fen: START_FEN.to_owned(),
-        black: false,
-    }
-}
-
+mod suggestions;
+use suggestions::suggestion;
 pub(super) fn due_count(lang: &str, n: i64) -> String {
     i18n::tn(lang, n, "train.one", "train.count", &[])
 }
 
-async fn load(ctx: AppState) -> Data {
-    let mut d = Data::default();
-    let player = ctx.settings.profile_player.get_untracked();
-    let id = ctx.shell.study_id.get_untracked();
-    let theme = ctx.puzzles.puzzle_theme.get_untracked();
-    let rating = ctx.settings.puzzle_rating.get_untracked();
-    match api::repertoires().await {
-        Ok(sets) => {
-            d.sets_loaded = Some(sets.clone());
-            d.sets = sets.len();
-            d.count = sets.iter().map(|s| s.due).sum();
-            if let Some(rep) = sets.into_iter().find(|r| r.due > 0) {
-                match api::next_repertoire_card(rep.id).await {
-                    Ok(Some(c)) => d.due = Some((rep, c)),
-                    Ok(None) => {}
-                    Err(_) => d.failed = true,
-                }
-            }
-        }
-        Err(_) => d.failed = true,
-    }
-    let personal = api::you(player.trim()).await;
-    d.failed |= personal.is_err();
-    d.mistake = mistakes::unsolved(&Some(personal), &mistakes::Solved::new())
-        .into_iter()
-        .next();
-    match reading(id, ctx.training.chapter.get_untracked()).await {
-        Ok(r) => d.reading = r,
-        Err(_) => d.failed = true,
-    }
-    if d.due.is_none() && d.mistake.is_none() {
-        match api::next_puzzle(Some(rating), Some(&theme)).await {
-            Ok(p) => d.puzzle = p,
-            Err(_) => d.failed = true,
-        }
-    }
-    d
-}
-
+mod schedule;
+use schedule::due_panel;
 pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
     let tasks = Tasks::new();
     let language = ctx.settings.language;
     let data = RwSignal::new(None::<Data>);
     let latest = Latest::new();
     let refresh = RwSignal::new(0u32);
+    let daily = daily::Daily::new(ctx, tasks, refresh);
+    let focus = window_event_listener(leptos::ev::focus, move |_| {
+        refresh.update(|n| *n = n.wrapping_add(1))
+    });
+    on_cleanup(move || focus.remove());
+    if let Ok(timer) = set_interval_with_handle(
+        move || {
+            let expired = data.with_untracked(|d| {
+                d.as_ref()
+                    .and_then(|d| d.queue.next_at.as_deref())
+                    .is_some_and(|at| schedule::instant(at).get_time() <= js_sys::Date::now())
+            });
+            if expired {
+                refresh.update(|n| *n = n.wrapping_add(1));
+            }
+        },
+        std::time::Duration::from_secs(30),
+    ) {
+        on_cleanup(move || timer.clear());
+    }
     Effect::new(move |_| {
         refresh.track();
         ctx.settings.database_epoch.track();
@@ -457,10 +194,16 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
         ctx.settings.puzzle_rating.track();
         ctx.library.home_refresh.track();
         let ticket = latest.ticket();
-        data.set(None);
+        let epoch = ctx.settings.database_epoch.get_untracked();
+        data.update(|d| {
+            if d.as_ref().is_some_and(|d| d.epoch != epoch) {
+                *d = None
+            }
+        });
         tasks.spawn(async move {
             let mut d = load(ctx).await;
-            if ticket.current() {
+            if ticket.current() && ctx.settings.database_epoch.get_untracked() == epoch {
+                d.epoch = epoch;
                 if let Some(sets) = d.sets_loaded.take() {
                     ctx.openings.reps.set(sets);
                 }
@@ -499,10 +242,8 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
                 go(Action::Due(id));
                 return;
             }
-            if tab==Tab::Study && data.with_untracked(|d|d.as_ref().is_some_and(|d|d.reading.is_some())){
-                go(Action::Read);
-                return;
-            }
+            // The tile always restores the workspace cursor. Only the
+            // explicit reading shortcut may advance to an unfinished lesson.
             handlers::switch_tab(ctx)(tab)
         };
         view!{
@@ -519,29 +260,31 @@ pub fn hub(ctx: AppState, tabs: &'static [Tab]) -> impl IntoView {
             </article>
         }
     }).collect_view();
-    super::layouts::hub(
-        "panel destination-hub train-hub",
-        view! {<h1>{t("nav.train")}</h1>},
-        view! {
-            <div class="train-feature">
-                {move ||data.with(|d|{
-                    let Some(d)=d else{return view!{<p role="status">{t("train.loading")}</p>}.into_any()};
-                    let s=suggestion(ctx,d,&language.get());
-                    let action=s.action;
-                    view!{
-                        <div class="train-copy">
-                            <span>{icon("train")}{t(s.label)}</span><h2>{s.title}</h2><p>{s.detail}</p>
-                            <button class="primary train-start" on:click=move |_|go(action)>{t(s.button)}{icon("next")}</button>
-                        </div>
-                        {you::still_board(s.fen,you::side(!s.black))}
-                    }.into_any()
+    view! {<div class="daily-host" hidden=move||!daily.open.get()>{move||daily.open.get().then(||daily.panel())}</div>
+    <div class="train-host" hidden=move||daily.open.get()>{super::layouts::hub(
+            "panel destination-hub train-hub",
+            view! {<header class="train-top"><h1>{t("nav.train")}</h1>{daily.button()}</header>},
+            view! {
+                <div class="train-feature">
+                    {move ||data.with(|d|{
+                        let Some(d)=d else{return view!{{super::feedback::loading(language,"train.loading","muted")}}.into_any()};
+                        let s=suggestion(ctx,d,&language.get());
+                        let action=s.action;
+                        view!{
+                            <div class="train-copy">
+                                <span>{icon("train")}{t(s.label)}</span><h2>{s.title}</h2><p>{s.detail}</p>
+                                <button class="primary train-start" on:click=move |_|go(action)>{t(s.button)}{icon("next")}</button>
+                            </div>
+                            {you::still_board(s.fen,you::side(!s.black))}
+                        }.into_any()
+                    })}
+                </div>
+                {move ||data.with(|d|d.as_ref().is_some_and(|d|d.failed)).then(||view!{
+                    <div role="status">{t("train.error")} <button on:click=move |_|refresh.update(|n|*n+=1)>{t("puzzles.retry")}</button></div>
                 })}
-            </div>
-            {move ||data.with(|d|d.as_ref().is_some_and(|d|d.failed)).then(||view!{
-                <div role="status">{t("train.error")} <button on:click=move |_|refresh.update(|n|*n+=1)>{t("puzzles.retry")}</button></div>
-            })}
-            <h2 class="train-choose">{t("train.choose")}</h2>
-            <div class="hub-cards train-cards">{cards}</div>
-        },
-    )
+                {move ||data.with(|d|d.as_ref().and_then(|d|due_panel(ctx,d,go)))}
+                <h2 class="train-choose">{t("train.choose")}</h2>
+                <div class="hub-cards train-cards">{cards}</div>
+            },
+        )}</div>}
 }

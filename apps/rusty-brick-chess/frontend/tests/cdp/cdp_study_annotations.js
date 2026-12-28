@@ -88,5 +88,15 @@ withBrowser(async ({ evaluate, view, open, click, press, setField, drag, screens
   await waitFor(() => evaluate('document.querySelector(".current-comment").textContent.includes("Occupy")'),"reading comment missing");
   assert.ok(await evaluate('document.querySelector(".note-undo").offsetParent===null'));
   await screenshot("reader");
+  await click('.study-modes [data-mode="edit"]');
+  await ready(".study-make-lesson");
+  await click(".study-make-lesson");
+  await view("train");
+  await ready(".lesson-title");
+  assert.equal(await field(".lesson-title"),"Centre control");
+  assert.match(await field(".lesson-line"),/^e4/);
+  assert.match(await field(".lesson-note"),/Central tension/);
+  await click(".lesson-save");await ready(".lesson-row");
+  await screenshot("chapter-lesson");
   console.log("RBC_STUDY_ANNOTATIONS_PASS");
 }).catch(error => {console.error(error);process.exitCode=1;});

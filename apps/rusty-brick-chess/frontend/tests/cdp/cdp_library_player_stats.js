@@ -1,7 +1,7 @@
 // RBCUI-LIB-05. Verify local profile and per-database statistics against known results.
 const { withBrowser, waitFor } = require("./browser");
 
-withBrowser(async ({ command, evaluate, click, clickText, setField, destination, view, open }) => {
+withBrowser(async ({ command, screenshot, evaluate, click, clickText, setField, destination, view, open }) => {
   await view("home");
   const seed = games => evaluate(`(async () => {
     const pgn = ${JSON.stringify(games)}.map(([white,black,result,event],index)=>
@@ -61,6 +61,33 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   const dbSelector = '.dbs:has(input[placeholder="New database…"]) select';
   const original = await evaluate(`document.querySelector(${JSON.stringify(dbSelector)})?.value`);
   await stats({Games:4,"White wins":2,Draws:1,"Black wins":0,Unfinished:1,Players:5,Events:2,Collections:1});
+  await library();await click("[data-library-mode=players]");
+  await waitFor(()=>evaluate(`!!document.querySelector('.prepare-player[data-player="Profile Player"]')`),"missing player preparation");
+  await click('.prepare-player[data-player="Profile Player"]');await view("stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-total")?.textContent.includes("4 / 4")'),"player handoff");
+  await click(".research-example");await view("analysis");await open("workbench","stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-player")?.value==="Profile Player" && !!document.querySelector(".research-total")'),"research lost on return");
+  await click(".research-clear");
+  await setField(".research-player","Profile Player");
+  await click(".research-run");
+  await waitFor(()=>evaluate('document.querySelector(".research-total")?.textContent.includes("4 / 4 · 1 / 1 / 1")'),"opponent record");
+  await screenshot("opponent");
+  await setField(".research-side","false","change");await click(".research-run");
+  await waitFor(()=>evaluate('document.querySelectorAll(".research-example").length===2'),"opponent side");
+  await setField(".research-mode","4","change");await setField(".research-fen","8/8/8/8/2P5/8/8/8");
+  await click(".research-run");
+  await waitFor(()=>evaluate('document.querySelectorAll(".research-example").length===1'),"partial position");
+  await evaluate('window.exported={};HTMLAnchorElement.prototype.click=function(){fetch(this.href).then(r=>r.text()).then(t=>window.exported[this.download]=t)};true');
+  for(const fmt of ["CSV","JSON","PGN","EPD"])await clickText(".research-results button",fmt);
+  await waitFor(()=>evaluate('window.exported["research.csv"]?.includes("Third") && window.exported["research.pgn"]?.includes("c4") && window.exported["research.epd"]?.includes("id ") && JSON.parse(window.exported["research.json"]||"[]")[1]?.examples.length===1'),"research export incomplete");
+  const source=await evaluate('JSON.parse(window.exported["research.json"])[1].examples[0].game');
+  await setField(".research-mode","5","change");await setField(".research-game",String(source));await click(".research-run");
+  await waitFor(()=>evaluate('document.querySelector(".research-example")?.textContent.includes("e2e4")'),"reference move missing");
+  await screenshot("novelty");
+  await command("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await screenshot("research-mobile");
+  if(await evaluate('document.querySelector(".research").scrollWidth>document.querySelector(".research").clientWidth+2'))throw Error("research clipped on mobile");
+  await command("Emulation.clearDeviceMetricsOverride");
   await waitFor(() => evaluate('document.querySelector(".catalog-row")?.textContent.includes("Profile Player — 4 games")'), "most active players missing");
 
   await library();
@@ -71,6 +98,7 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, destination,
   await click(".lib-search button");
   await waitFor(() => evaluate('document.querySelector("[data-game-id]")?.textContent.includes("Fifth")'), "second game list not refreshed");
   await stats({Games:1,"White wins":0,Draws:0,"Black wins":1,Unfinished:0,Players:2,Events:1,Collections:0});
+  if(await evaluate('document.querySelector(".research-player").value||document.querySelector(".research-game").value||!!document.querySelector(".research-total")'))throw Error("previous library research leaked");
   await homeProfile();
   await select();
   await profile("1W · 0D · 0L");

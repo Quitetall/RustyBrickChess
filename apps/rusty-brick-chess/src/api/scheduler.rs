@@ -337,6 +337,34 @@ pub async fn cancel(
 mod tests {
     use super::*;
     #[tokio::test]
+    async fn repeated_worker_failures_do_not_starve_play() {
+        let scheduler = Scheduler::new(Limits {
+            jobs: 1,
+            threads: 1,
+            hash_mb: 32,
+        });
+        for _ in 0..8 {
+            let result: Result<()> = scheduler
+                .run(Kind::Analysis, EngineOptions::default(), |_, _| {
+                    anyhow::bail!("engine exited")
+                })
+                .await;
+            assert!(result.is_err());
+            let mut options = EngineOptions::default();
+            let lease = tokio::time::timeout(
+                Duration::from_secs(2),
+                scheduler.admit(Kind::Play, &mut options),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert!(scheduler.cancel(lease.id).is_some());
+            assert!(lease.cancel.load(Ordering::Relaxed));
+            drop(lease);
+            assert!(scheduler.snapshot().jobs.is_empty());
+        }
+    }
+    #[tokio::test]
     async fn reservations_apply_overrides_and_release_on_abandon() {
         let limits = Limits {
             jobs: 2,

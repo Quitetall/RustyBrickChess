@@ -1,0 +1,17 @@
+[
+  "installed resources match loopback responses",
+  "cancel leaves database unchanged",
+  "native PGN import",
+  "imported game visible",
+  "import notification visible",
+  "database notification and refreshed game list",
+  "native database switch to empty copy",
+  "reload refreshed webview",
+  "two native windows",
+  "close window",
+  "quit stopped server",
+  "quit stopped server",
+  "fresh origin restored client, tab order, active game, boards and ply",
+  "dismissal and selected analysis survive reload",
+  "quit stopped server"
+]

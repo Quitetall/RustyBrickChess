@@ -1,0 +1,99 @@
+{
+  "format": "rbc-training/1",
+  "title": "Endgame workshop",
+  "author": "RustyBrickChess",
+  "source": "Original exercises for RBC",
+  "license": "AGPL-3.0-only",
+  "sha256": "d4b77a625dd554dd15927700e4e02d5f44f50669513403dfb5dcca7989862c60",
+  "version": 1,
+  "lessons": [
+    {
+      "title": "01 · Promote with check",
+      "fen": "7k/1P6/8/8/8/8/8/K7 w - - 0 1",
+      "line": [
+        "b8=Q+"
+      ],
+      "hint": "Control the eighth rank.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The queen arrives with tempo. Keep your king close to support the mate.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    },
+    {
+      "title": "02 · Cut off the king",
+      "fen": "7k/5K2/8/8/8/8/8/R7 w - - 0 1",
+      "line": [
+        "Rh1#"
+      ],
+      "hint": "Find a file that reaches the king.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "Your king covers both escape squares on the g-file.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    },
+    {
+      "title": "03 · Guard the queen",
+      "fen": "7k/8/5KQ1/8/8/8/8/8 w - - 0 1",
+      "line": [
+        "Qg7#"
+      ],
+      "hint": "Use the protection of your king.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The queen seals both edges and cannot be captured.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    },
+    {
+      "title": "04 · Stop the runner",
+      "fen": "8/6P1/8/k7/8/7K/p7/8 w - - 0 1",
+      "line": [
+        "g8=Q"
+      ],
+      "hint": "Promote on the long diagonal.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "Use the queen to control a2 before the black pawn moves again.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    },
+    {
+      "title": "05 · Escort the pawn",
+      "fen": "7k/8/8/1P6/8/8/K7/8 w - - 0 1",
+      "line": [
+        "b6",
+        "Kg7",
+        "b7",
+        "Kf6",
+        "b8=Q"
+      ],
+      "hint": "Keep the pawn moving.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The black king starts outside the square of the pawn. Each push keeps it out.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    },
+    {
+      "title": "06 · Catch the pawn",
+      "fen": "8/8/8/1p6/5K2/8/8/7k w - - 0 1",
+      "line": [
+        "Ke3",
+        "b4",
+        "Kd2",
+        "b3",
+        "Kc3",
+        "b2",
+        "Kxb2"
+      ],
+      "hint": "Approach along the diagonal.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The diagonal saves a tempo. The king arrives before promotion.",
+      "course": "Endgame workshop",
+      "mode": "endgame"
+    }
+  ]
+}

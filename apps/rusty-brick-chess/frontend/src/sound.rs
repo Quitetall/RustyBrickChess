@@ -49,7 +49,7 @@ struct Config {
 
 thread_local! {
     static CONFIG: RefCell<Config> = RefCell::new(Config {
-        enabled: true,
+        enabled: !cfg!(feature="embed"),
         theme: "sfx".into(),
         volume: 0.7,
     });

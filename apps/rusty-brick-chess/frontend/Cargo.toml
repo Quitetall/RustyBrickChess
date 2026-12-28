@@ -17,16 +17,22 @@ license = "AGPL-3.0-only"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+embed = []
+
 [dependencies]
+shakmaty = "=0.30.2"
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["PointerEvent", "MouseEvent", "Window", "Performance", "PerformanceEntry", "PerformanceNavigationTiming", "NavigationType", "Navigator", "Clipboard", "Element", "HtmlElement", "HtmlDivElement", "DomRect", "CssStyleDeclaration", "MediaQueryList", "HtmlDetailsElement", "EventTarget", "Document", "HtmlAudioElement", "HtmlMediaElement", "File", "FileList", "FileReader", "HtmlInputElement", "Blob", "Storage", "CustomEvent", "Event", "console", "DragEvent", "DataTransfer", "Url", "HtmlAnchorElement", "HtmlSelectElement", "EventSource", "MessageEvent", "AbortController", "AbortSignal"] }
+web-sys = { version = "0.3", features = ["PointerEvent", "MouseEvent", "Window", "Performance", "PerformanceEntry", "PerformanceNavigationTiming", "NavigationType", "Navigator", "Clipboard", "Element", "NodeList", "HtmlElement", "HtmlDivElement", "DomRect", "CssStyleDeclaration", "MediaQueryList", "HtmlDetailsElement", "EventTarget", "Document", "HtmlAudioElement", "HtmlMediaElement", "File", "FileList", "FileReader", "HtmlInputElement", "Blob", "Storage", "CustomEvent", "Event", "console", "DragEvent", "DataTransfer", "Url", "HtmlAnchorElement", "HtmlSelectElement", "EventSource", "MessageEvent", "AbortController", "AbortSignal"] }
 gloo-net = "0.6"
 gloo-timers = { version = "0.3", features = ["futures"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 serde_urlencoded = "0.7.1"
 brick-chess = { path = "../../../crates/brick-chess" }
 brick-chess-analysis = { path = "../../../crates/brick-chess-analysis" }
@@ -46,3 +52,13 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+# Upstream Leptos 0.8 backport #4987 prunes dead subscribers on repeated
+# view disposal. Remove once a crates.io patch includes it. Keep the executor
+# and hydration context singletons on the same source as the graph.
+[patch.crates-io]
+reactive_graph = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+any_spawner = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+hydration_context = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+or_poisoned = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+throw_error = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }

@@ -12,10 +12,6 @@ use rbc_wire::book::{Action, Book, Branch, Edit, Node, ours, split};
 use rbc_wire::{Repertoire, RepertoireCard};
 use shakmaty::variant::VariantPosition;
 
-/// The longest SM-2 interval (100 years). Without a limit the interval triples
-/// per correct answer until SQLite cannot represent the due date.
-const MAX_INTERVAL_DAYS: f64 = 36_500.0;
-
 const CARD_COLUMNS: &str =
     "id, repertoire_id, fen, uci, san, due_at, interval_days, ease, reviews, lapses";
 
@@ -62,29 +58,7 @@ impl Db {
     /// Build cards from a PGN: one card per move played by the repertoire's
     /// colour, across the mainline and every variation.
     pub fn import_repertoire_pgn(&self, id: i64, pgn: &str) -> Result<usize> {
-        self.write(|tx| {
-            let mut book = read_book(tx, id)?;
-            let color = rep_color(tx, id)?;
-            let games = knightlm_notation::pgn::parse_all(pgn.as_bytes())
-                .map_err(|e| Refusal::Invalid(e.to_string()))?;
-            let mut builder = Builder {
-                book: &mut book,
-                cards: Vec::new(),
-                color: &color,
-            };
-            for game in &games {
-                let variant_name = normalize_variant(game.tags.get("Variant").map(String::as_str));
-                let fen = game.tags.get("FEN").map_or(START_FEN, String::as_str);
-                let (start, mode) = variant_start(fen, Some(&variant_name))
-                    .map_err(|e| Refusal::Invalid(e.to_string()))?;
-                check_variation_depth(&game.movetext)?;
-                root(builder.book, &start, &variant_name);
-                builder.walk(&game.movetext, &start, mode, &variant_name)?;
-            }
-            let added = store_cards(tx, id, builder.cards)?;
-            save_book(tx, id, &mut book)?;
-            Ok(added)
-        })
+        self.write(|tx| import_in(tx, id, pgn))
     }
 
     pub fn next_repertoire_card(&self, id: i64) -> Result<Option<RepertoireCard>> {
@@ -117,33 +91,20 @@ impl Db {
     /// SM-2 style scheduling. A correct answer grows the interval, a wrong one
     /// resets it and slightly lowers the ease factor.
     pub fn review_repertoire_card(&self, card_id: i64, correct: bool) -> Result<RepertoireCard> {
+        self.grade_card(card_id, correct, false)
+    }
+
+    /// A second window may already have submitted the same due review.
+    pub fn review_due_card(&self, card_id: i64, correct: bool) -> Result<RepertoireCard> {
+        self.grade_card(card_id, correct, true)
+    }
+
+    fn grade_card(&self, card_id: i64, correct: bool, only_due: bool) -> Result<RepertoireCard> {
         self.write(|tx| {
-            let card = read_card(tx, card_id)?;
-            let (interval, ease, lapses) = if correct {
-                let ease = (card.ease + 0.1).min(3.0);
-                let interval = match card.reviews {
-                    0 => 1.0,
-                    1 => 3.0,
-                    _ => (card.interval_days * ease).clamp(1.0, MAX_INTERVAL_DAYS),
-                };
-                (interval, ease, card.lapses)
-            } else {
-                let ease = (card.ease - 0.2).max(1.3);
-                (1.0, ease, card.lapses + 1)
-            };
-            tx.execute(
-                "UPDATE repertoire_cards
-             SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,
-                 due_at = datetime('now', ?6)
-             WHERE id = ?1",
-                params![
-                    card_id,
-                    interval,
-                    ease,
-                    card.reviews + 1,
-                    lapses,
-                    format!("+{} hours", (interval * 24.0).round() as i64)
-                ],
+            crate::repetition::record(
+                tx,
+                crate::repetition::ExerciseRef::Repertoire { card_id, only_due },
+                correct.into(),
             )?;
             read_card(tx, card_id)
         })
@@ -442,4 +403,70 @@ fn apply_edit(tx: &Connection, id: i64, edit: Edit) -> Result<Book> {
     }
     save_book(tx, id, &mut book)?;
     Ok(book)
+}
+
+pub(crate) fn schedule_card(
+    tx: &Connection,
+    card_id: i64,
+    only_due: bool,
+    outcome: crate::repetition::AttemptOutcome,
+    now: &str,
+) -> Result<()> {
+    let card = read_card(tx, card_id)?;
+    if only_due
+        && tx.query_row(
+            "SELECT due_at>datetime(?2) FROM repertoire_cards WHERE id=?1",
+            params![card_id, now],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(Refusal::Invalid("Already reviewed. Load the next card.".into()).into());
+    }
+    let state = crate::repetition::State {
+        interval: card.interval_days,
+        ease: card.ease,
+        reviews: card.reviews,
+        lapses: card.lapses,
+    }
+    .grade(outcome);
+    tx.execute(
+        "UPDATE repertoire_cards
+             SET interval_days = ?2, ease = ?3, reviews = ?4, lapses = ?5,
+                 due_at = datetime(?7, ?6)
+             WHERE id = ?1",
+        params![
+            card_id,
+            state.interval,
+            state.ease,
+            state.reviews,
+            state.lapses,
+            state.delay(),
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn import_in(tx: &Connection, id: i64, pgn: &str) -> Result<usize> {
+    let mut book = read_book(tx, id)?;
+    let color = rep_color(tx, id)?;
+    let games = knightlm_notation::pgn::parse_all(pgn.as_bytes())
+        .map_err(|e| Refusal::Invalid(e.to_string()))?;
+    let mut builder = Builder {
+        book: &mut book,
+        cards: Vec::new(),
+        color: &color,
+    };
+    for game in &games {
+        let variant_name = normalize_variant(game.tags.get("Variant").map(String::as_str));
+        let fen = game.tags.get("FEN").map_or(START_FEN, String::as_str);
+        let (start, mode) =
+            variant_start(fen, Some(&variant_name)).map_err(|e| Refusal::Invalid(e.to_string()))?;
+        check_variation_depth(&game.movetext)?;
+        root(builder.book, &start, &variant_name);
+        builder.walk(&game.movetext, &start, mode, &variant_name)?;
+    }
+    let added = store_cards(tx, id, builder.cards)?;
+    save_book(tx, id, &mut book)?;
+    Ok(added)
 }

@@ -35,8 +35,11 @@ pub async fn next_repertoire_card(id: i64) -> Result<Option<RepertoireCard>, Str
 
 pub async fn review_repertoire_card(card_id: i64, correct: bool) -> Result<RepertoireCard, String> {
     post("/api/repertoires/review", &CardReview { card_id, correct })
+        .on_game()
+        .await?
         .json()
         .await
+        .map_err(|e| e.to_string())
 }
 
 pub async fn import_repertoire_game(repertoire_id: i64, game_id: i64) -> Result<usize, String> {

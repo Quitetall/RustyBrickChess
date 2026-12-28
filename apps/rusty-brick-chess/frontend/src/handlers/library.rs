@@ -152,6 +152,10 @@ fn forget_old_database(s: AppState, name: &str) {
         .update(|list| list.iter_mut().for_each(Workspace::forget_game));
     s.library.library_page.cancel();
     s.library.browse().clear();
+    s.library.research.set(None);
+    s.library.event.set(None);
+    s.library.watching.set(false);
+    s.library.benchmarks.set(false);
     s.library.games.set(Vec::new());
     s.library.total.set(0);
     s.library.home_recent.set(Vec::new());
@@ -483,6 +487,10 @@ pub(crate) fn open_pasted_game(s: AppState) -> impl Fn(String) + Copy + 'static 
     }
 }
 
+fn compressed(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".pgn.gz") || name.ends_with(".pgn.zst")
+}
 pub(crate) fn import_file(s: AppState) -> impl Fn(String, String) + Copy + 'static {
     let ShellState { status, .. } = s.shell;
     let LibraryState { recent_files, .. } = s.library;
@@ -498,7 +506,12 @@ pub(crate) fn import_file(s: AppState) -> impl Fn(String, String) + Copy + 'stat
             return;
         }
         spawn_detached(async move {
-            match api::import_pgn(&text).await {
+            let imported = if compressed(&name) {
+                api::import_archive(text).await
+            } else {
+                api::import_pgn(&text).await
+            };
+            match imported {
                 Ok(done) => {
                     status.set(imported_status(&language.get(), &done, Some(&name)));
                     let n = done.imported.len();
@@ -546,14 +559,33 @@ pub(crate) fn read_file(s: AppState) -> impl Fn(web_sys::File) + Copy + 'static 
     let import_file = crate::handlers::import_file(s);
     move |file: web_sys::File| {
         let name = file.name();
-        read_file_as(&file, ReadAs::Text, move |text| match text {
-            Some(text) => import_file(name, text),
-            None => status.set(i18n::tf(
-                &language.get_untracked(),
-                "status.file_unreadable",
-                &[("name", name)],
-            )),
-        });
+        let archive = compressed(&name);
+        if archive && file.size() > 47. * 1024. * 1024. {
+            status.set(i18n::t(&language.get_untracked(), "plus.archive").into());
+            return;
+        }
+        let epoch = s.settings.database_epoch.get_untracked();
+        read_file_as(
+            &file,
+            if archive {
+                ReadAs::DataUrl
+            } else {
+                ReadAs::Text
+            },
+            move |text| {
+                if epoch != s.settings.database_epoch.get_untracked() {
+                    return;
+                }
+                match text {
+                    Some(text) => import_file(name, text),
+                    None => status.set(i18n::tf(
+                        &language.get_untracked(),
+                        "status.file_unreadable",
+                        &[("name", name)],
+                    )),
+                }
+            },
+        );
     }
 }
 

@@ -1,0 +1,206 @@
+{
+  "format": "rbc-training/1",
+  "title": "Board essentials",
+  "author": "RustyBrickChess",
+  "source": "Original exercises for RBC",
+  "license": "AGPL-3.0-only",
+  "sha256": "549d4125b138f69e07e04db86a53b3d9c85569d303efa0a6b300fbac30d933db",
+  "version": 1,
+  "lessons": [
+    {
+      "title": "01 · Take the centre",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "line": [
+        "e4"
+      ],
+      "hint": "Move a central pawn two squares.",
+      "alternatives": [
+        "d4"
+      ],
+      "prerequisite": "",
+      "explanation": "**e4** and **d4** each control a square on the fifth rank. Compare which bishop each move frees.",
+      "mode": "lesson"
+    },
+    {
+      "title": "02 · Develop with a threat",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "line": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bb5"
+      ],
+      "hint": "Play the Spanish opening.",
+      "alternatives": [],
+      "prerequisite": "01 · Take the centre",
+      "explanation": "**Nf3** attacks e5. **Bb5** puts pressure on the knight defending that pawn. Capturing on c6 immediately does not guarantee a free pawn.",
+      "mode": "lesson"
+    },
+    {
+      "title": "03 · Direct opposition",
+      "fen": "8/4k3/8/3K4/8/4P3/8/8 w - - 0 1",
+      "line": [
+        "Ke5"
+      ],
+      "hint": "Put your king on the same file as the opposing king.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "There is now one square between the kings. Black has to move first. Watch which side of the pawn becomes accessible.",
+      "mode": "lesson"
+    },
+    {
+      "title": "04 · A key square",
+      "fen": "4k3/8/8/3K4/4P3/8/8/8 w - - 0 1",
+      "line": [
+        "Kd6"
+      ],
+      "hint": "Reach a key square one step straight ahead.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The key squares for the e4 pawn include d6, e6 and f6. On **d6**, the white king is two ranks ahead of its pawn.",
+      "mode": "lesson"
+    },
+    {
+      "title": "05 · A spare tempo",
+      "fen": "8/4k3/8/4K3/8/8/4P3/8 w - - 0 1",
+      "line": [
+        "e3"
+      ],
+      "hint": "Keep the kings where they are.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The single push changes whose turn it is while preserving the option to move the pawn again. Compare this with pushing two squares immediately.",
+      "mode": "lesson"
+    },
+    {
+      "title": "06 · Triangulation",
+      "fen": "8/4k3/8/3K4/8/8/4P3/8 w - - 0 1",
+      "line": [
+        "Kc5",
+        "Kd7",
+        "Kd4",
+        "Ke7",
+        "Kd5"
+      ],
+      "hint": "Walk c5, d4, d5 against the given replies.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The white king took three moves to return and Black used two. The original position is back with Black to move. This drill illustrates the geometry of a waiting maneuver.",
+      "mode": "lesson"
+    },
+    {
+      "title": "07 · Race to promote",
+      "fen": "8/P7/8/8/8/8/5p2/3K3k w - - 0 1",
+      "line": [
+        "a8=Q+"
+      ],
+      "hint": "Promote with check along the long diagonal.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "A checking promotion can gain a tempo in a race. The queen on a8 reaches h1 because the pawn on f2 does not block the diagonal.",
+      "mode": "lesson"
+    },
+    {
+      "title": "08 · Wrong bishop",
+      "fen": "k7/P7/2K5/8/8/8/8/2B5 b - - 0 1",
+      "line": [
+        "Kxa7"
+      ],
+      "hint": "Can the defending king take the pawn?",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "Without the rook pawn, the single bishop cannot force mate. The bishop on c1 cannot control a8.",
+      "mode": "lesson"
+    },
+    {
+      "title": "09 · Build a bridge",
+      "fen": "1K6/1P2k3/8/8/8/8/r7/3R4 w - - 0 1",
+      "line": [
+        "Rd4"
+      ],
+      "hint": "Move the rook to the fourth rank.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "**Rd4** prepares to shelter the king from lateral checks. Try walking the king out and interposing the rook in Analysis.",
+      "mode": "lesson"
+    },
+    {
+      "title": "10 · Sixth-rank defense",
+      "fen": "4k3/8/r7/4KP2/8/8/8/7R b - - 0 1",
+      "line": [
+        "Rb6"
+      ],
+      "hint": "Keep the rook on the sixth rank.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The Philidor defensive idea keeps the attacking king off the sixth rank. When the pawn advances, the defending rook can switch to checking from behind.",
+      "mode": "lesson"
+    },
+    {
+      "title": "11 · Rook behind a passer",
+      "fen": "7k/8/8/2P5/8/8/6K1/R7 w - - 0 1",
+      "line": [
+        "Rc1"
+      ],
+      "hint": "Bring the rook to the pawn’s file.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "Behind the passed pawn, the rook gains range as the pawn advances.",
+      "mode": "lesson"
+    },
+    {
+      "title": "12 · Two bishops",
+      "fen": "7k/5K2/8/8/8/8/8/1B4B1 w - - 0 1",
+      "line": [
+        "Bd4#"
+      ],
+      "hint": "One bishop covers h7. Put the other on the long diagonal.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The king covers g8 and g7. The dark-square bishop supplies the final check.",
+      "mode": "lesson"
+    },
+    {
+      "title": "13 · Bishop and knight",
+      "fen": "7k/5K2/8/6N1/8/6B1/8/8 w - - 0 1",
+      "line": [
+        "Be5#"
+      ],
+      "hint": "The knight covers h7.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The bishop delivers mate in the corner it controls.",
+      "mode": "lesson"
+    },
+    {
+      "title": "14 · Deflect the rook",
+      "fen": "4r1k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1",
+      "line": [
+        "Rd8",
+        "Rxd8",
+        "Rxd8#"
+      ],
+      "hint": "Start with the rook on d2.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "The first rook draws Black’s rook away from e8. The second rook then mates on the back rank.",
+      "mode": "calculation"
+    },
+    {
+      "title": "15 · Follow the knights",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "line": [
+        "Nf3",
+        "Nf6",
+        "Nc3",
+        "Nc6"
+      ],
+      "hint": "Visualize each knight leaving its original square.",
+      "alternatives": [],
+      "prerequisite": "",
+      "explanation": "Only the knights have moved. Both sides developed toward the centre.",
+      "mode": "vision"
+    }
+  ]
+}

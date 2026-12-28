@@ -147,7 +147,7 @@ pub(crate) fn position_key(pos: &impl Position) -> String {
 }
 
 /// The piece on every square a FEN's board field names.
-fn board_squares(fen: &str) -> [Option<char>; 64] {
+pub(crate) fn board_squares(fen: &str) -> [Option<char>; 64] {
     let mut squares = [None; 64];
     let mut rank: i32 = 7;
     let mut file = 0usize;

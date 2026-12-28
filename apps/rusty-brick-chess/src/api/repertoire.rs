@@ -64,11 +64,15 @@ pub async fn next_repertoire_card(
 
 pub async fn review_repertoire_card(
     State(state): State<AppState>,
+    on: crate::api::OnOpenDatabase,
     Json(body): Json<CardReview>,
 ) -> Result<Json<rbc_db::RepertoireCard>, ApiError> {
     Ok(Json(
         state
-            .with_db(move |db| db.review_repertoire_card(body.card_id, body.correct))
+            .with_db(move |db| {
+                let _guard = on.hold(db)?;
+                db.review_due_card(body.card_id, body.correct)
+            })
             .await?,
     ))
 }

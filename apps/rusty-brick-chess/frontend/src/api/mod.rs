@@ -8,6 +8,8 @@ use serde_json::Value;
 use crate::i18n;
 
 mod accounts;
+mod table;
+pub use table::*;
 mod analysis;
 mod boards;
 mod games;

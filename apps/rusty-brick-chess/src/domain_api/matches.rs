@@ -187,6 +187,7 @@ pub async fn engine_match_move(
         &game.fen(),
         &engine,
         elo,
+        None,
     )
     .await?;
     // The engine is a separate program; a move it should not have made is its failure.

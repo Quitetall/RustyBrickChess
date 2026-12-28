@@ -261,7 +261,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8100)
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"mock provider on http://127.0.0.1:{args.port}/v1/chat", flush=True)
+    print(f"mock provider on http://127.0.0.1:{server.server_port}/v1/chat", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

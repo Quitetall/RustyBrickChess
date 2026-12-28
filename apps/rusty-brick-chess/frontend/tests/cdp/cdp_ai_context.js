@@ -115,6 +115,18 @@ withProvider(Number(process.env.RBC_CDP_PROVIDER_PORT || 8100), reply, () => wit
     && document.querySelector(".chat-messages")?.textContent.includes("Older fixture")`), "the older turn did not load after a reload");
   await clickText("button", "Context");
   await waitFor(() => evaluate('document.querySelector(".context-inspector")?.textContent.includes("older turn") && document.querySelector(".context-inspector pre")?.textContent.includes("5R2")'), "the older turn's saved context did not show");
+  const proposal={title:"Play the rook",line:["f2f3"],hint:"Use the file",explanation:"Move the rook one square."};
+  const added=new DatabaseSync(file);
+  try{
+    added.prepare(`INSERT INTO ai_turns (id, session_id, seq, role, content, context_json, context_sha256, created)
+      SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, 'assistant', ?, ?, ?, CAST(strftime('%s','now') AS INTEGER)
+      FROM ai_turns WHERE session_id = ?`).run(randomUUID(),id,JSON.stringify(proposal),data,createHash("sha256").update(data).digest("hex"),id);
+  }finally{added.close()}
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!!document.querySelector(".coach-lesson")'),"lesson proposal missing",7000);
+  await click(".coach-lesson");await view("train");
+  await waitFor(()=>evaluate('document.querySelector(".lesson-title")?.value==="Play the rook" && document.querySelector(".lesson-line").value==="f2f3" && document.querySelector(".lesson-fen").value.includes("5R2")'),"lesson context lost",7000);
+  assert.equal(await evaluate('document.querySelectorAll(".lesson-row").length'),0);
   console.log("AI_CONTEXT_PASS");
 }, { width: 1500, height: 1000 })).catch(error => {
   console.error(error);

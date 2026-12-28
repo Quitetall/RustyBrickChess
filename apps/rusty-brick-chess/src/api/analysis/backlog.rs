@@ -424,6 +424,30 @@ pub async fn clear(State(state): State<AppState>) -> Result<Json<Overview>, ApiE
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn replacing_a_binary_at_the_same_path_invalidates_its_evaluation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine");
+        let engine = Chosen {
+            name: "Local".into(),
+            path: path.display().to_string(),
+            options: Default::default(),
+        };
+        let input = Input {
+            fen: "position".into(),
+            variant: "standard".into(),
+            limit: SearchLimit::Depth(9),
+            lines: 1,
+        };
+        std::fs::write(&path, b"v1").unwrap();
+        let before = input.key(&engine).unwrap();
+        assert_eq!(before.digest, input.key(&engine).unwrap().digest);
+        std::fs::write(&path, b"v2").unwrap();
+        let after = input.key(&engine).unwrap();
+        assert_ne!(before.binary, after.binary);
+        assert_ne!(before.digest, after.digest);
+    }
+
     use super::*;
 
     #[tokio::test]

@@ -55,6 +55,9 @@ withBrowser(async (ctx) => {
   assert.match(await text('[data-home="last-hero"]'), /lost to Bob/);
   assert.ok(await has('[data-home="last-hero"] [data-home="review-last"]'), "no Review last game");
   assert.match(await text('[data-home="last"] .home-counts'), /\d+ (best moves?|inaccurac(y|ies)), .*blunders?/);
+  await click('[data-home="prepare"]');await view("stats");
+  await waitFor(()=>evaluate('document.querySelector(".research-player")?.value==="Bob" && !!document.querySelector(".research-example")'),"last opponent preparation");
+  await home();await waitFor(()=>has(".home-puzzle"),"home puzzle not restored");
   const thirds = await evaluate(`(() => { const grid = document.querySelector(".home-puzzles .home-cards").getBoundingClientRect(); const card = document.querySelector(".home-puzzle").getBoundingClientRect(); return card.width / grid.width; })()`);
   assert.ok(thirds > 0.28 && thirds < 0.36, "a puzzle is not a third of the row: " + thirds);
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".workspaces")).display'), "none", "the workspace tabs show on Home");
