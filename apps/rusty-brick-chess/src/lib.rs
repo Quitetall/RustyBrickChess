@@ -664,7 +664,10 @@ pub async fn serve_listener(
         .unwrap_or_else(|_| "unknown".to_string());
     println!("RustyBrickChess on http://{bound}  (db: {db_path})");
     println!("  engine: {:?}", engine_locate::resolve_here(None));
-    println!("  MODEL_URL: {:?}", std::env::var("MODEL_URL").ok());
+    println!(
+        "  Model endpoint configured: {}",
+        std::env::var("MODEL_URL").is_ok()
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

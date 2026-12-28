@@ -228,6 +228,13 @@ async function workspaceChecks(ctx){
  await command("Emulation.clearDeviceMetricsOverride");
  await command("Page.reload");await check('document.querySelector(".table-moves")?.textContent.includes("e5") && !window.confirm.toString().includes("=>")',"reload lost game");
  await evaluate('window.confirm=()=>true');
+ await click(".table-panel nav button:nth-child(3)");
+ await evaluate(`(()=>{const bridge={open:async o=>{window.nativeSpeed=o.baudRate},readable:new ReadableStream({start(c){window.nativeInput=c}}),close:async()=>{window.nativeClosed=true}};Object.defineProperty(navigator,"serial",{value:{requestPort:async()=>bridge},configurable:true});return true})()`);
+ await click(".table-serial");await check("window.nativeSpeed===115200","serial reconnect");
+ await evaluate('nativeInput.enqueue(new TextEncoder().encode("g1f"));nativeInput.enqueue(new TextEncoder().encode("3\\nb8c6\\n"));true');
+ await check('document.querySelector(".table-moves")?.textContent.includes("Nc6")',"burst dropped a move");
+ await evaluate('nativeInput.enqueue(new TextEncoder().encode("a1a8\\nf1c4\\n"));true');
+ await check('!!document.querySelector(".table-error").textContent',"bad move was silent");
  await check('!!document.querySelector(".table-stop:enabled")',"table still loading");await click(".table-stop");
  await check('!!document.querySelector(".table-start:enabled")',"stop failed");
  await setField(".table-rules","antichess","change");await click(".table-start");
@@ -240,6 +247,12 @@ async function workspaceChecks(ctx){
  if(await evaluate('fetch("/api/games").then(r=>r.json()).then(x=>x.games.length)')!==saved)throw Error("duplicate table game");
  await click(".ws-tab:has(.kind-table) .ws-name");await view("table");
  await check('!!document.querySelector(".table-stop:enabled")',"variant did not reopen");
+ await click(".table-save");
+ await check('document.querySelector(".table-save")?.textContent.includes("open game")',"repeated save");
+ const total=()=>evaluate('fetch("/api/games").then(r=>r.json()).then(x=>x.games.length)');
+ if(await total()!==saved)throw Error("duplicate table game after remount");
+ await click(".table-save-copy");
+ await waitFor(async()=>await total()===saved+1,"explicit save copy failed");
  await check('!!document.querySelector(".table-stop:enabled")',"table still loading");await click(".table-stop");await check('!!document.querySelector(".table-start:enabled")',"end variant");
  await click(".table-mode:last-child");await setField(".table-address","127.0.0.1");
  await click(".table-start");

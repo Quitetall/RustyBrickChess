@@ -1780,6 +1780,12 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Send FEN or UCI followed by Enter. Serial bridges use 115200 baud. Leaving this workspace disconnects the device.",
         "Envía FEN o UCI y pulsa Intro. Puertos serie a 115200 baudios. Salir desconecta el dispositivo.",
     ),
+    (
+        "table.rescan",
+        "Board out of sync. Check the position and rescan.",
+        "Tablero desincronizado. Comprueba la posición y vuelve a leer.",
+    ),
+    ("table.savecopy", "Save a copy", "Guardar una copia"),
     ("table.scan", "Read", "Leer"),
     ("table.serial", "Connect serial", "Conectar puerto serie"),
     ("table.disconnect", "Disconnect", "Desconectar"),

@@ -483,7 +483,8 @@ async fn library(
                         .collect::<Vec<_>>()
                 ),
                 "study" => json!(db.study_pgn(&input.text)?),
-                "save" => json!({"id":db.import_pgn(&input.text,None)?[0]}),
+                "save" if !input.id.is_empty() => json!({"id":db.save_table_game(&input.id, input.revision.ok_or_else(invalid)?, &input.text)?}),
+                "save" | "save_copy" => json!({"id":db.import_pgn(&input.text,None)?[0]}),
                 "copy" => {
                     let mut study = rbc_db::NewStudy::from_pgn(&input.text, None)?;
                     let notes = input

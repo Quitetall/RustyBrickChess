@@ -139,3 +139,34 @@ jobs:
       - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  board-widget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/rusty-brick-chess/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - uses: taiki-e/install-action@30ee8b493d5884068ba48641294278e854ddbf2a # cargo-binstall
+      - name: Build the versioned widget
+        run: |
+          rustup target add wasm32-unknown-unknown
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' Cargo.lock)
+          test -n "$version"
+          cargo binstall -y "wasm-bindgen-cli@$version" || cargo install wasm-bindgen-cli --version "$version" --locked
+          ./embed/build.sh "$RUNNER_TEMP/widget"
+      - name: Exercise two independent boards in muted Chrome
+        env:
+          RBC_CDP_URL: http://127.0.0.1:18995/
+        run: |
+          python3 -m http.server 18995 --bind 127.0.0.1 --directory "$RUNNER_TEMP/widget" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --retry-connrefused --retry 5 -fsS "$RBC_CDP_URL" >/dev/null
+          timeout 90 node embed/test.cjs

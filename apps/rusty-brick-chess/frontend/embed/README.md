@@ -29,7 +29,9 @@ subsequent calls are synchronous. Invalid moves, malformed FEN and commands
 can throw. Use a modern browser allowing WebAssembly and shadow-root styles.
 No server API, audio, AI, chess engine or application startup is needed.
 
-## Interface
+## Interface v1
+
+The module exports `API_VERSION` as the integer 1. Breaking changes to the documented host interface require a new major version. The generated core.js bindings are private.
 
 - Start with one FEN or single-game PGN. PGN is a playable main line, not a
   lossless study editor. Standard chess is the default. For Chess960 supply

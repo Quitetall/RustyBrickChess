@@ -233,8 +233,9 @@ pub fn Board(
                         let piece = w.scene().board[name_to_index(&square)?]?;
                         Some((square, piece))
                     });
-                    w.apply(Command::SetVariant { variant });
-                    w.apply(Command::LoadFen { fen });
+                    if w.replace_position(&variant, &fen).is_err() {
+                        return;
+                    }
                     if let Some((square, piece)) = held
                         && name_to_index(&square).and_then(|at| w.scene().board[at]) == Some(piece)
                     {

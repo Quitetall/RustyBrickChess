@@ -1,6 +1,7 @@
 import init, { BoardHandle } from "./core.js";
 import { css } from "./styles.js";
 
+export const API_VERSION = 1;
 const mounted = new WeakSet();
 let ready;
 function validate(variant, orientation) {

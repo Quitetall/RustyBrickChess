@@ -1,3 +1,4 @@
+export declare const API_VERSION: 1;
 export type Orientation = "white" | "black";
 export type Theme = "blue" | "green" | "brown" | "look" | "custom";
 export type Variant = "standard" | "chess960";

@@ -25,6 +25,7 @@ struct Host {
     ready: RwSignal<bool>,
     loading: RwSignal<bool>,
     busy: RwSignal<bool>,
+    scans: RwSignal<std::collections::VecDeque<(String, String)>>,
     error: RwSignal<String>,
     notice: RwSignal<String>,
     flipped: RwSignal<bool>,
@@ -67,6 +68,50 @@ impl Host {
     fn status(self, k: &'static str) {
         self.notice.set(self.t(k).to_owned());
     }
+    fn scan(self, text: String) {
+        let value = text.trim();
+        if value.is_empty() {
+            return;
+        }
+        if value.len() > 512 || self.scans.with_untracked(|q| q.len() >= 64) {
+            self.scans.update(|q| q.clear());
+            self.error.set(self.t("table.rescan").into());
+            return;
+        }
+        let id = self.game.with_untracked(|g| string(g, "id"));
+        self.scans.update(|q| q.push_back((id, value.into())));
+    }
+
+    // Only interpret the next sample after the previous response updated the
+    // game. Never replay a burst into a new table or past a rejected move.
+    fn drain(self) {
+        while let Some((id, value)) = self.scans.try_update(|q| q.pop_front()).flatten() {
+            if !self.game.with_untracked(|g| g["id"] == id) {
+                continue;
+            }
+            if self.game.with_untracked(|g| {
+                string(g, "fen").split_whitespace().next() == value.split_whitespace().next()
+            }) {
+                continue;
+            }
+            if !self.legal() {
+                self.scans.update(|q| q.clear());
+                self.error.set(self.t("table.rescan").into());
+                return;
+            }
+            self.send(
+                if value.contains('/') {
+                    "sensor"
+                } else {
+                    "move"
+                },
+                value,
+                Value::Null,
+            );
+            return;
+        }
+    }
+
     fn send(self, action: &'static str, text: String, extra: Value) {
         if self.busy.get_untracked() {
             return;
@@ -106,6 +151,9 @@ impl Host {
             }
             match result {
                 Err(e) => {
+                    if !read {
+                        self.scans.update(|q| q.clear());
+                    }
                     self.error.set(e);
                     self.refresh.update(|n| *n = n.wrapping_add(1));
                 }
@@ -124,6 +172,7 @@ impl Host {
                         self.pane.set("table.game");
                     }
                     if new {
+                        self.scans.update(|q| q.clear());
                         self.saved.set(None);
                         self.replay.set(None);
                         self.flipped.set(g["seat"] == 1);
@@ -219,7 +268,7 @@ impl Host {
             let answer = async {
                 let body = match action {
                     "study" => json!({"action":"study","text":study}),
-                    "save" => json!({"action":"save","text":g["pgn"]}),
+                    "save" | "save_copy" => json!({"action":action,"text":g["pgn"],"id":g["id"],"revision":g["revision"]}),
                     "copy" | "download" => {
                         let r = api::table_request(&json!({"action":"pull","id":g["id"]})).await?;
                         if action == "download" {
@@ -248,6 +297,10 @@ impl Host {
                         self.send("share", v.as_str().unwrap_or_default().into(), Value::Null)
                     }
                     "download" => model::download("shared.pgn", &string(&v, "study")),
+                    "save_copy" => {
+                        self.status("table.saved");
+                        handlers::reload(self.ctx)();
+                    }
                     "save" => {
                         if let Some(id) = v["id"].as_i64() {
                             self.saved.set(Some((string(&g, "pgn"), id)));
@@ -274,6 +327,7 @@ pub fn workspace(ctx: AppState) -> impl IntoView {
         ready: RwSignal::new(false),
         loading: RwSignal::new(false),
         busy: RwSignal::new(false),
+        scans: RwSignal::new(Default::default()),
         error: RwSignal::new(String::new()),
         notice: RwSignal::new(String::new()),
         flipped: RwSignal::new(false),
@@ -289,6 +343,11 @@ pub fn workspace(ctx: AppState) -> impl IntoView {
         study: RwSignal::new(ctx.shell.study_id.get_untracked().unwrap_or_default()),
         note: RwSignal::new(String::new()),
     };
+    Effect::new(move |_| {
+        if !h.busy.get() && h.scans.with(|q| !q.is_empty()) {
+            untrack(move || h.drain());
+        }
+    });
     h.act("read");
     if let Ok(timer) = set_interval_with_handle(
         move || {
@@ -450,6 +509,7 @@ fn game(h: Host) -> impl IntoView {
        handlers::create_analysis_workspace(h.ctx)(h.label().to_owned(),string(&g,"pgn"),moves,if g["variant"]=="chess"{"standard".to_owned()}else{string(&g,"variant")},ply);
     }>{h.t("nav.analysis")}</button>
     <div class="table-row"><button class="table-save" disabled=move||h.busy.get() on:click=move |_|h.library("save")>{move||h.t(if h.saved.with(|s|s.as_ref().is_some_and(|(p,_)|h.game.with(|g|g["pgn"]==*p))){"table.savedgame"}else{"table.save"})}</button>
+    <button class="table-save-copy" hidden=move||!h.saved.with(|s|s.as_ref().is_some_and(|(p,_)|h.game.with(|g|g["pgn"]==*p))) disabled=move||h.busy.get() on:click=move |_|h.library("save_copy")>{h.t("table.savecopy")}</button>
     <button on:click=move |_|model::download("chess-table.pgn",&h.game.with_untracked(|g|string(g,"pgn")))> "PGN"</button></div>
     <details><summary>{h.t("table.sync")}</summary><input readonly aria-label="FEN" prop:value=move||h.game.with(|g|string(g,"fen"))/>
     <button on:click=move |_|h.act("snapshot")>{h.t("table.snapshot")}</button>

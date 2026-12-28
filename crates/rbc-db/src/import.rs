@@ -51,6 +51,59 @@ pub struct ArchiveGame {
 }
 
 impl Db {
+    /// Record a live table revision once per database, including after remount.
+    pub fn save_table_game(&self, table: &str, revision: u64, pgn: &str) -> Result<i64> {
+        let revision = i64::try_from(revision).map_err(invalid)?;
+        let mut games = knightlm_notation::pgn::parse_all(pgn.as_bytes()).map_err(invalid)?;
+        if table.is_empty() || table.len() > 128 || games.len() != 1 {
+            anyhow::bail!(Refusal::Invalid("expected one table game".into()));
+        }
+        let game = prepare_import(games.remove(0)).map_err(invalid)?;
+        self.write(|tx| {
+            use rusqlite::OptionalExtension;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS table_saves (
+                table_id TEXT NOT NULL, revision INTEGER NOT NULL, game_id INTEGER NOT NULL
+                REFERENCES games(id) ON DELETE CASCADE, PRIMARY KEY(table_id,revision))",
+            )?;
+            if let Some(id) = tx
+                .query_row(
+                    "SELECT game_id FROM table_saves JOIN games ON games.id=game_id
+                WHERE table_id=? AND revision=?",
+                    params![table, revision],
+                    |r| r.get(0),
+                )
+                .optional()?
+            {
+                return Ok(id);
+            }
+            let id = store_import(tx, &game, None, true)?;
+            refresh_catalogs(tx, std::iter::once(game.names()))?;
+            tx.execute(
+                "INSERT OR REPLACE INTO table_saves VALUES (?,?,?)",
+                params![table, revision, id],
+            )?;
+            Ok(id)
+        })
+    }
+}
+
+#[test]
+fn table_save_tracks_database_revision_and_deletion() -> Result<()> {
+    let db = Db::open_memory()?;
+    let pgn = "1. e4 e5 *";
+    let first = db.save_table_game("one", 2, pgn)?;
+    assert_eq!(first, db.save_table_game("one", 2, pgn)?);
+    assert_ne!(first, db.save_table_game("two", 2, pgn)?);
+    assert_ne!(first, db.save_table_game("one", 3, "1. e4 e5 2. Nf3 *")?);
+    assert!(db.delete_game(first)?);
+    assert_ne!(first, db.save_table_game("one", 2, pgn)?);
+    let other = Db::open_memory()?;
+    assert!(other.delete_game(other.save_table_game("one", 2, pgn)?)?);
+    Ok(())
+}
+
+impl Db {
     /// Import one or more PGN games. Every game is validated by the canonical
     /// reader (illegal moves are refused) before any is written, and they are
     /// stored together, so one illegal game leaves the database as it was.

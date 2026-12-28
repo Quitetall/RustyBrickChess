@@ -97,27 +97,7 @@ pub(super) fn tools(h: Host) -> impl IntoView {
             .filter(valid)
             .unwrap_or_default(),
     );
-    let scan = move |text: String| {
-        let value = text.trim();
-        if !value.is_empty()
-            && value.len() <= 512
-            && h.legal()
-            && !h.busy.get_untracked()
-            && h.game.with_untracked(|g| {
-                string(g, "fen").split_whitespace().next() != value.split_whitespace().next()
-            })
-        {
-            h.send(
-                if value.contains('/') {
-                    "sensor"
-                } else {
-                    "move"
-                },
-                value.into(),
-                Value::Null,
-            );
-        }
-    };
+    let scan = move |text| h.scan(text);
     let serial = window_event_listener(
         leptos::ev::Custom::new("rbc-scan"),
         move |ev: web_sys::Event| {

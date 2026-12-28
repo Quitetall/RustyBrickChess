@@ -440,6 +440,8 @@ if (host) {
     try {
       const r = await call("/api/table/library", {
         action: "save",
+        id: state.id,
+        revision: state.revision,
         text: state.pgn,
       });
       $("connection").textContent = "Saved game #" + r.id;

@@ -56,7 +56,8 @@ withBrowser(async ({ command, evaluate, screenshot, on }) => {
     "3. Bc4",
   );
   await run(`(async()=>{
-    const {mountBoard} = await import("./index.js");
+    const {mountBoard, API_VERSION} = await import("./index.js");
+    if (API_VERSION !== 1) throw Error("Unexpected API version");
     window.mount = mountBoard;
     const el = document.createElement("div");
     el.id = "third";
