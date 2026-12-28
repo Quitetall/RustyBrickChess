@@ -94,6 +94,8 @@ with open(${JSON.stringify(path+".log")},"ab",buffering=0) as log:
   const logStart=trace().length;
   await clickText(".engine-dock button","Start");
   await waitFor(()=>trace().slice(logStart).includes("setoption name Hash value 24"),"profile options not applied in console");
+  // The engine receives its options before the UI gets the ready acknowledgement.
+  await waitFor(()=>evaluate('[...document.querySelectorAll(".engine-dock button")].some(b=>b.textContent.trim()==="Stop"&&!b.disabled)'),"console did not become ready");
   await clickText(".engine-dock button","Stop");
   await click(".dock-close");
   await open("train","practice");await clickText(".practice button.mode","Sparring");
