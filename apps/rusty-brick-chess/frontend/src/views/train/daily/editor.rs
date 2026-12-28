@@ -271,6 +271,22 @@ pub(super) fn lessons(s: Daily) -> impl IntoView {
     }}).collect_view()))}
     <h3>{s.tr("plan.packs")}</h3><p>{s.tr("plan.pack_help")}</p>
     {catalog(s)}
+    <button class="daily-download" disabled=move||s.busy.get() on:click=move |_|{
+        let ticket=s.latest.ticket();s.busy.set(true);
+        let epoch=s.ctx.settings.database_epoch.get_untracked();
+        s.tasks.spawn(async move{
+            let response=api::daily_puzzle().await;
+            if !ticket.current()||s.ctx.settings.database_epoch.get_untracked()!=epoch{return}
+            s.busy.set(false);
+            match response{
+                Ok(pack)=>{
+                    let name=pack.lessons[0].title.clone();
+                    s.send(Action::Import{pack,metadata:[name,"Lichess".into(),"https://lichess.org/training".into(),"CC0".into()]},Page::Editor);
+                }
+                Err(e)=>s.error.set(e)
+            }
+        });
+    }>{s.tr("plus.todaydownload")}</button>
     <label>{s.tr("plan.import")}<input type="file" class="pack-file" accept=".json,application/json" on:change=upload/></label>
     {move||s.data.with(|d|d.as_ref().map(|o|o.installed.iter().cloned().map(|pack|{
         let [name,author,source,license]=pack.metadata;

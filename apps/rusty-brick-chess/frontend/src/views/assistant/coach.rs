@@ -82,6 +82,7 @@ impl Memory {
 
 #[derive(Clone, Copy)]
 pub(super) struct Context {
+    ctx: AppState,
     pub fen: RwSignal<String>,
     pub game: RwSignal<bool>,
     pub pgn: Signal<String>,
@@ -141,6 +142,7 @@ impl Context {
             fen.set(pinned.unwrap_or_else(|| live.get()));
         });
         Self {
+            ctx,
             live,
             pin,
             fen,
@@ -250,9 +252,13 @@ pub(super) fn reference(
     position.map(|fen|{
         let text=fen.clone();
         let lines=legal_lines(&fen,&content);
+        let lesson=lesson_from_reply(&content,&fen);
         view!{<button class="coach-reference" on:click=move |_|c.preview.set(Some(fen.clone()))>
             {icon("analysis")}{move ||format!("{} · {}",i18n::t(&language.get(),"coach.preview"),position_title(&text,&language.get()))}
         </button>
+        {lesson.map(|lesson|view!{<button class="coach-lesson" on:click=move |_|{
+            c.ctx.training.lesson.set(Some(lesson.clone()));crate::handlers::switch_tab(c.ctx)(crate::model::Tab::Train);
+        }>{move||i18n::t(&language.get(),"plus.reviewlesson")}</button>})}
         {lines.into_iter().map(|(label,position)|view!{
             <button class="coach-line" on:click=move |_|c.preview.set(Some(position.clone()))>{icon("play")}{label}</button>
         }).collect_view()}}
@@ -261,6 +267,43 @@ pub(super) fn reference(
 
 /// Render only legal continuations from the actual stored position. Text
 /// from a model is never a board command or trusted HTML.
+fn lesson_from_reply(content: &str, fen: &str) -> Option<rbc_wire::plans::Lesson> {
+    #[derive(serde::Deserialize)]
+    struct Proposal {
+        title: String,
+        line: Vec<String>,
+        hint: String,
+        explanation: String,
+    }
+    let raw = content.trim();
+    let raw = raw
+        .strip_prefix("```json")
+        .and_then(|s| s.strip_suffix("```"))
+        .unwrap_or(raw);
+    let p: Proposal = serde_json::from_str(raw).ok()?;
+    if p.title.trim().is_empty()
+        || p.title.len() > 160
+        || p.hint.len() > 500
+        || p.explanation.len() > 4000
+        || !(1..=128).contains(&p.line.len())
+    {
+        return None;
+    }
+    let steps = crate::review::play_line(fen, &p.line, "standard")?;
+    Some(rbc_wire::plans::Lesson {
+        title: p.title,
+        fen: fen.to_string(),
+        line: steps.into_iter().map(|(m, _)| m.uci).collect(),
+        hint: p.hint,
+        explanation: p.explanation,
+        mode: rbc_wire::plans::Mode::Lesson,
+        prerequisite: String::new(),
+        alternatives: vec![],
+        course: String::new(),
+        branches: vec![],
+    })
+}
+
 fn legal_lines(fen: &str, content: &str) -> Vec<(String, String)> {
     let mut out = vec![];
     for line in content.lines().take(32) {
@@ -376,6 +419,14 @@ pub fn drawer(ctx: AppState) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lesson_proposals_use_the_recorded_position() {
+        let fen = "7k/8/5KQ1/8/8/8/8/8 w - - 0 1";
+        let raw = r#"{"title":"Mate","hint":"Look","explanation":"Safe queen","line":["g6g7"],"fen":"ignored"}"#;
+        let l = super::lesson_from_reply(raw, fen).expect("legal lesson");
+        assert_eq!(l.fen, fen);
+        assert!(super::lesson_from_reply(&raw.replace("g6g7", "e2e4"), fen).is_none());
+    }
     #[test]
     fn preview_only_legal_lines() {
         let items =

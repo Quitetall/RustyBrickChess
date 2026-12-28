@@ -122,3 +122,8 @@
 .player-catalog-row .link{min-width:0;overflow-wrap:anywhere}
 .player-catalog-row .prepare-player{font-size:.82rem;padding:.32rem .6rem}
 .event-board .open-event-game{width:100%;overflow-wrap:anywhere}
+
+.table-link{display:block;text-decoration:none;color:var(--live);padding:.5rem .75rem;border:1px solid var(--line);border-radius:var(--radius-s);font-size:.9rem;text-align:center}
+.table-link:hover{background:var(--raised)}
+.gateway-actions{display:flex;flex-wrap:wrap;gap:.35rem;min-width:0}
+.gateway-actions span{overflow-wrap:anywhere}

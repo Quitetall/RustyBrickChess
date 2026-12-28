@@ -23,6 +23,7 @@ mod pieces;
 mod provider_api;
 mod providers;
 mod short_command;
+mod table;
 mod vision;
 
 use axum::{
@@ -69,6 +70,8 @@ pub fn router(state: api::AppState) -> Router {
     let static_dir = static_dir();
     let index = static_dir.join("index.html").display().to_string();
     Router::new()
+        .merge(table::routes(state.offline.clone()))
+        .route("/api/training/daily-puzzle", post(table::daily_puzzle))
         .route("/api/health", get(api::health))
         .route("/api/storage", post(api::storage::storage))
         .route("/api/stats", get(api::stats))

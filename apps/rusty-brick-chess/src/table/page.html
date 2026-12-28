@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Table · RustyBrickChess</title>
+    <link rel="stylesheet" href="/table.css" />
+    <script defer src="/table.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong>♜ RustyBrickChess</strong
+      ><a id="back" href="/" hidden>Back to workstation</a
+      ><span id="connection" role="status">Connecting…</span>
+    </header>
+    <main>
+      <section id="stage">
+        <div class="bar">
+          <strong id="variant">Chess table</strong
+          ><button id="flip">Flip</button>
+        </div>
+        <div id="board" aria-label="Chessboard"></div>
+        <div id="pocket"></div>
+        <div class="bar">
+          <strong id="turn"></strong><span id="role"></span>
+        </div>
+      </section>
+      <aside>
+        <section id="setup" hidden>
+          <h1>Open a table</h1>
+          <label
+            >Rules<select id="rules">
+              <option value="chess">Standard</option>
+              <option value="atomic">Atomic</option>
+              <option value="kingofthehill">King of the Hill</option>
+              <option value="antichess">Antichess</option>
+              <option value="3check">Three-check</option>
+              <option value="horde">Horde</option>
+              <option value="racingkings">Racing Kings</option>
+              <option value="crazyhouse">Crazyhouse</option>
+            </select></label
+          >
+          <label
+            >Starting position<input
+              id="start"
+              placeholder="Default for these rules, or FEN"
+          /></label>
+          <label
+            >Players<select id="mode">
+              <option value="">Pass and play</option>
+              <option value="lan">Invite over LAN</option>
+            </select></label
+          >
+          <div id="lan" hidden>
+            <label
+              >This computer’s private IPv4 address<input
+                id="address"
+                placeholder="192.168.1.20"
+                autocomplete="off"
+            /></label>
+            <label
+              >Your seat<select id="side">
+                <option value="0">White</option>
+                <option value="1">Black</option>
+              </select></label
+            >
+            <p>
+              Trusted networks only. HTTP is unencrypted. Anyone with an invite
+              can use its seat and see the shared study. Links expire after four
+              hours. Closing this page leaves the table running.
+            </p>
+          </div>
+          <details>
+            <summary>Restore a device snapshot</summary>
+            <input type="file" id="restore" accept=".json" />
+            <p>
+              Replays the moves and shared notes into a new local table. No
+              previous invitations are restored.
+            </p>
+          </details>
+          <button id="create" class="primary">Start game</button>
+          <p>
+            Untimed. Reopen this table from Play. Save a copy before ending the
+            table or closing the server.
+          </p>
+        </section>
+        <section id="active" hidden>
+          <details id="invites" hidden>
+            <summary>Invite a player or spectators</summary>
+            <label>Opponent<input id="invite" readonly /></label
+            ><label>View only<input id="watch" readonly /></label>
+            <p>Copy the full link privately. Close table to revoke access.</p>
+          </details>
+          <h2>Game</h2>
+          <div id="moves"></div>
+          <form id="move-form">
+            <input
+              id="uci"
+              aria-label="Move in UCI"
+              placeholder="e2e4 or e7e8q"
+              autocomplete="off"
+            /><button>Move</button>
+          </form>
+          <div id="promote"></div>
+          <div class="actions">
+            <button id="draw">Offer draw</button
+            ><button id="resign">Resign</button>
+          </div>
+          <details id="hardware">
+            <summary>Electronic board</summary>
+            <p>
+              Use a bridge that types UCI or FEN followed by Enter, or connect a
+              newline-delimited serial bridge at 115200 baud. Only legal moves
+              are applied.
+            </p>
+            <form id="sensor-form">
+              <input
+                id="sensor"
+                aria-label="Board scan"
+                placeholder="FEN or UCI"
+                autocomplete="off"
+              /><button>Read</button>
+            </form>
+            <button id="serial">Connect serial</button>
+            <p id="device" role="status"></p>
+          </details>
+          <details>
+            <summary>Share a study</summary>
+            <div id="publish" hidden>
+              <select id="studies" aria-label="Study"></select
+              ><button id="share">Share PGN</button
+              ><button id="unshare">Unshare</button>
+            </div>
+            <p id="shared"></p>
+            <button id="pull">Download shared PGN</button>
+            <div id="study-view" hidden>
+              <label>Chapter<select id="chapter"></select></label>
+              <div id="diagram"></div>
+              <div class="bar">
+                <button id="prev">Previous</button><span id="ply"></span
+                ><button id="next">Next</button>
+              </div>
+              <button id="follow">Follow presenter</button
+              ><button id="present" hidden>Present position</button>
+            </div>
+            <ol id="notes"></ol>
+            <form id="note-form">
+              <textarea
+                id="note"
+                placeholder="Suggest a line or add a note"
+                maxlength="500"
+                aria-label="Study note"
+              ></textarea
+              ><button>Post</button>
+            </form>
+            <button id="save-notes" hidden>
+              Save annotated copy in Studies
+            </button>
+          </details>
+          <details>
+            <summary>Sync &amp; export</summary>
+            <p>
+              Save a portable snapshot. Load the PGN on another device to keep
+              the game, or reconnect with the same link for live updates.
+            </p>
+            <label id="sync-label" hidden
+              >Apply newer snapshot<input
+                type="file"
+                id="sync"
+                accept=".json" /></label
+            ><button id="snapshot">Download device snapshot</button
+            ><button id="download">Game PGN</button
+            ><button id="save" hidden>Save to library</button>
+            <input readonly id="fen" aria-label="Current FEN" />
+          </details>
+          <details id="plugins" hidden>
+            <summary>Local extensions</summary>
+            <p>
+              Load an RBC JSON extension to mark squares, watch positions or
+              suggest a move. Extensions cannot execute code or access files.
+            </p>
+            <input type="file" id="plugin" accept=".json" /><button id="sample">
+              Example extension
+            </button>
+            <div id="extensions"></div>
+            <p role="status" id="plugin-result"></p>
+          </details>
+          <button id="close" hidden>Close table</button>
+        </section>
+        <p id="error" role="alert"></p>
+      </aside>
+    </main>
+  </body>
+</html>

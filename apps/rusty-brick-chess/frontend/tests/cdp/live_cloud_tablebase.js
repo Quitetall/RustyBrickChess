@@ -106,6 +106,10 @@ withBrowser(async ({ base, evaluate, click, clickSquare, clickText, destination,
   await setField(".daily-resistance","optimal","change");
   await click(".daily-reply");
   await waitFor(()=>evaluate('!!document.querySelector(".daily-trace")?.textContent.trim()'),"Optimal reply was not played");
+  await click(".daily nav button:nth-child(3)");
+  await waitFor(()=>evaluate('!!document.querySelector(".daily-download")'),"daily puzzle button");
+  await click(".daily-download");
+  await waitFor(()=>evaluate('[...document.querySelectorAll(".lesson-row")].some(b=>b.textContent.includes("Lichess"))'),"online puzzle did not reach the offline lesson library",25000);
   console.log("RBC_CLOUD_TABLEBASE_PASS");
 }).catch(error => {
   console.error(error);

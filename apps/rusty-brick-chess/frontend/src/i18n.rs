@@ -1597,6 +1597,56 @@ const STRINGS: &[(&str, &str, &str)] = &[
         "Start the tournament or use Step to create the first boards.",
         "Inicia el torneo o avanza un paso para crear los primeros tableros.",
     ),
+    (
+        "plus.table",
+        "LAN, variants & electronic boards ↗",
+        "Red local, variantes y tableros electrónicos ↗",
+    ),
+    ("plus.sharestudy", "Shared table ↗", "Mesa compartida ↗"),
+    (
+        "plus.todaydownload",
+        "Download today’s Lichess puzzle into Lessons",
+        "Descargar el problema diario de Lichess en Lecciones",
+    ),
+    (
+        "plus.coach",
+        "Coach me one move at a time",
+        "Entréname jugada a jugada",
+    ),
+    (
+        "plus.lesson",
+        "Draft a guided lesson",
+        "Crear borrador de lección",
+    ),
+    (
+        "plus.researchprompt",
+        "Research this position using the available games and variations. Compare candidate moves, identify the sample size and distinguish evidence from guesses. Ask for missing context.",
+        "Investiga la posición con las partidas y variantes disponibles. Compara jugadas, indica el tamaño de la muestra y separa pruebas de conjeturas. Pide contexto si falta.",
+    ),
+    (
+        "plus.coachprompt",
+        "Coach me through the current position. Ask one question about the main threat, wait for my answer, then offer a hint before revealing the move.",
+        "Guíame en esta posición. Pregunta por la amenaza principal, espera mi respuesta y da una pista antes de revelar la jugada.",
+    ),
+    (
+        "plus.lessonprompt",
+        "Draft a lesson for this position. Respond with only a JSON object containing title, hint, explanation and line (an array of legal UCI moves including replies). Do not change the board.",
+        "Crea una lección de esta posición. Devuelve solo un objeto JSON con title, hint, explanation y line (lista de jugadas UCI legales con respuestas). No cambies el tablero.",
+    ),
+    ("plus.load", "Load in LAMU", "Cargar en LAMU"),
+    ("plus.unload", "Unload from LAMU", "Descargar de LAMU"),
+    ("plus.loaded", "Loaded", "Cargado"),
+    ("plus.unloaded", "Unloaded", "Descargado"),
+    (
+        "plus.reviewlesson",
+        "Review lesson draft",
+        "Revisar borrador de lección",
+    ),
+    (
+        "plus.runtime",
+        "KnightLM installation and status",
+        "Instalación y estado de KnightLM",
+    ),
     ("plus.pause", "Pause and save", "Pausar y guardar"),
     ("plus.retention", "Repeat accuracy", "Aciertos al repetir"),
     (

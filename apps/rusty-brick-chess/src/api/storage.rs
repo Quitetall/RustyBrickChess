@@ -318,7 +318,8 @@ pub async fn network_policy(
     if offline.load(std::sync::atomic::Ordering::Acquire)
         && matches!(
             route,
-            "/api/accounts/link"
+            "/api/training/daily-puzzle"
+                | "/api/accounts/link"
                 | "/api/accounts/import"
                 | "/api/import/chesscom"
                 | "/api/import/lichess"

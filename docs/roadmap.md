@@ -76,4 +76,6 @@ P0 through P2.1 are the baseline on main at 2098ad5e. P2.2 is under review in [#
 
 ## Boundaries
 
+See [Chess tables and optional extensions](app/table.md) for the P4 workflows and limits.
+
 The local chess workflow includes play, engine review, study, practice, database work and recovery. Each must work with no accounts, remote connections, model weights or AI process. Preserve the [optional model contract](contract/seam.md) across releases. RBC owns chess state and permissions. KnightLM owns model research. LAMU supplies optional inference. No model install or provider enrollment belongs in first-run chess setup.

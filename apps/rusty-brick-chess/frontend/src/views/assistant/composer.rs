@@ -35,7 +35,7 @@ impl Palette {
 /// Slash commands are prompts the app ships, not model features: picking one
 /// inserts text a person could have typed. Each is the command and the keys of
 /// its description and its prompt.
-const COMMANDS: [(&str, &str, &str); 5] = [
+const COMMANDS: [(&str, &str, &str); 8] = [
     (
         "/analyse",
         "assistant.cmd_analyse",
@@ -52,6 +52,9 @@ const COMMANDS: [(&str, &str, &str); 5] = [
         "assistant.cmd_explain",
         "assistant.prompt_explain",
     ),
+    ("/research", "plus.research", "plus.researchprompt"),
+    ("/coach", "plus.coach", "plus.coachprompt"),
+    ("/lesson", "plus.lesson", "plus.lessonprompt"),
     ("/drills", "assistant.cmd_drills", "assistant.prompt_drills"),
 ];
 
@@ -90,6 +93,9 @@ pub(super) fn composer(
     let palette_items = RwSignal::new(Vec::<(String, String)>::new());
     let temperature = RwSignal::new(0.2f32);
     // Empty means "whatever the session is configured with".
+    let runtime = crate::views::play::knightlm::Runtime::new(tasks, language);
+    let gateway_busy = RwSignal::new(false);
+    let gateway_note = RwSignal::new(String::new());
     let model_override = RwSignal::new(String::new());
     // `provider:<id>` of a provider registered in Settings; empty is the Model URL.
     let provider = RwSignal::new(String::new());
@@ -268,7 +274,29 @@ pub(super) fn composer(
                     .map_or("", |(.., prompt)| {
                         i18n::t(&language.get_untracked(), prompt)
                     });
-                draft.set(addition.to_string());
+                if key == "/research" {
+                    let report = ctx.library.research.get_untracked();
+                    if let Some(query) = report {
+                        let epoch = ctx.settings.database_epoch.get_untracked();
+                        let seed = addition.to_string();
+                        draft.set(seed.clone());
+                        tasks.spawn(async move{
+                            let answer=api::research(&query).await;
+                            if ctx.settings.database_epoch.get_untracked()!=epoch||draft.try_get_untracked().as_ref()!=Some(&seed){return}
+                            match answer{
+                                Ok(report)=>{
+                                    let sample=serde_json::json!({"filter":query,"sampled":report.sampled,"limited":report.limited,"total":report.total,"lines":report.groups.iter().take(10).collect::<Vec<_>>()});
+                                    draft.set(format!("{seed}\n\n{sample}"));
+                                }
+                                Err(e)=>error.set(e)
+                            }
+                        });
+                    } else {
+                        draft.set(addition.to_string());
+                    }
+                } else {
+                    draft.set(addition.to_string());
+                }
             }
             Some(Palette::Mention) => {
                 let label = palette_items
@@ -714,6 +742,22 @@ pub(super) fn composer(
                             }>
                             "KnightLM (LAMU)"
                         </button>
+                        <details class="gateway-runtime">
+                        <summary on:click=move |_|runtime.poll()>{move||i18n::t(&language.get(),"plus.runtime")}</summary>
+                        {runtime.panel(Signal::derive(move||language.get()))}
+                        </details>
+                        <div class="gateway-actions">
+                        {[(rbc_wire::LamuAction::Load,"plus.load"),(rbc_wire::LamuAction::Unload,"plus.unload")].into_iter().map(|(action,k)|view!{
+                            <button type="button" class="gateway-action" disabled=move||in_flight.with(Option::is_some)||model_override.get()!=rbc_wire::LAMU_KNIGHTLM_MODEL||gateway_busy.get()||provider.with(|v|!v.is_empty())
+                            on:click=move |_|{
+                                let model=model_override.get_untracked();gateway_busy.set(true);gateway_note.set(String::new());
+                                tasks.spawn(async move{
+                                    let outcome=ai_api::manage_lamu_model(action,&model).await;
+                                    gateway_busy.try_set(false);gateway_note.try_set(outcome.map_or_else(|e|e,|()|format!("{} · {model}",i18n::t(&language.get_untracked(),if action==rbc_wire::LamuAction::Load{"plus.loaded"}else{"plus.unloaded"}))));
+                                });
+                            }>{move||i18n::t(&language.get(),k)}</button>
+                        }).collect_view()}
+                        <span role="status">{move||gateway_note.get()}</span></div>
                         <label class="composer-temperature">
                             {move || i18n::t(&language.get(), "assistant.temperature")}
                             <input

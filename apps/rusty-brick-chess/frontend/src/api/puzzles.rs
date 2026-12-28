@@ -108,3 +108,7 @@ pub async fn research(q: &rbc_wire::research::Query) -> Result<rbc_wire::researc
         .await
         .map_err(|e| e.to_string())
 }
+
+pub async fn daily_puzzle() -> Result<rbc_wire::plans::Pack, String> {
+    post_empty("/api/training/daily-puzzle").json().await
+}
