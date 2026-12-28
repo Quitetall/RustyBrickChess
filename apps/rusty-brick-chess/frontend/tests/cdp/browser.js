@@ -260,13 +260,29 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       throw error;
     }
   } finally {
-    ws?.close();
     if (browser.exitCode === null && browser.signalCode === null) {
       const exited = once(browser, "exit");
-      if (browser.kill()) await exited;
+      // Let Chrome flush the profile and close its helpers before removing it.
+      // A browser exiting during startup may have no usable CDP connection.
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({id: 0, method: "Browser.close"}));
+      } else {
+        browser.kill();
+      }
+      const fallback = setTimeout(() => browser.kill("SIGKILL"), 5000);
+      try { await exited; } finally { clearTimeout(fallback); }
     }
-    // Chrome helpers may finish a profile write after the parent exits.
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    ws?.close();
+    // Retry the entire tree, re-enumerating any late writes to Default/.
+    for (let retry = 0; ; retry++) {
+      try {
+        rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (retry >= 8 || !["ENOTEMPTY","EBUSY","EPERM"].includes(error.code)) throw error;
+        await sleep(100 * (retry + 1));
+      }
+    }
   }
 }
 
