@@ -79,7 +79,7 @@ withBrowser(async ({command,view,destination,click,clickSquare,setField,evaluate
  else await move("e1e8");
  await ready(".daily-next");
  await evaluate(`fetch("/api/games",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pgn:'[White "You"]\\n[Black "Rival"]\\n[Result "0-1"]\\n\\n1. e4 e5 2. Nf3 0-1'})}).then(r=>r.json())`);
- await tap(".installed-pack summary");await tap(".pack-remove");await tap(".pack-remove");
+ await tab(2);await tap(".installed-pack summary");await tap(".pack-remove");await tap(".pack-remove");
  await waitFor(()=>evaluate('document.querySelectorAll(".lesson-row").length===1'),"pack removal did not preserve personal lesson",5000);
  await tab(3);await ready(".daily-generate");
  await setField(".endgame-material","KBNvK","change");await tap(".daily-generate");
