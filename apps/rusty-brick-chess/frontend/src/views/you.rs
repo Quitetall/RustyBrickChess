@@ -126,6 +126,7 @@ pub fn insights(ctx: AppState) -> impl IntoView {
     let tasks = Tasks::new();
     let page = load_page(ctx, tasks);
     view! {
+        {super::research::panel(ctx,tasks)}
         {move || match page.you.get(){
             Some(Ok(you)) if !you.recent.is_empty()=>view!{<div class="personal-insights">{form(page,&you)}{openings(page)}</div>}.into_any(),
             Some(Err(error))=>view!{<p role="alert">{error}</p>}.into_any(),

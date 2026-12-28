@@ -432,7 +432,7 @@ pub fn database(ctx: AppState) -> impl IntoView {
                         {move || i18n::t(&language.get(), "db.import_file")}
                         <input
                             type="file"
-                            accept=".pgn,application/x-chess-pgn,text/plain"
+                            accept=".pgn,.pgn.gz,.pgn.zst,application/x-chess-pgn,text/plain" title=move||i18n::t(&language.get(),"plus.archive")
                             multiple
                             on:change=on_file_pick
                         />

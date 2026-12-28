@@ -108,4 +108,5 @@ pub mod book;
 pub mod marks;
 pub mod plans;
 pub mod repetition;
+pub mod research;
 pub mod storage;

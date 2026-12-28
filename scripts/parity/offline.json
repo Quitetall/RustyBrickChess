@@ -23,6 +23,8 @@
   "cdp_openings_v2",
   "cdp_opening_sources",
   "cdp_train",
+  "cdp_library_import",
+  "cdp_library_player_stats",
   "cdp_library_bulk",
   "cdp_library_paging",
   "cdp_library_collections",

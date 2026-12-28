@@ -162,3 +162,18 @@ pub async fn openings(
     }
     Ok(Json(state.with_db(move |db| db.explore(&q.fen)).await?))
 }
+
+pub async fn research(
+    State(state): State<AppState>,
+    on: OnOpenDatabase,
+    Json(body): Json<rbc_wire::research::Query>,
+) -> Result<Json<rbc_wire::research::Report>, ApiError> {
+    Ok(Json(
+        state
+            .with_db(move |db| {
+                let _on = on.hold(db)?;
+                db.research(&body)
+            })
+            .await?,
+    ))
+}

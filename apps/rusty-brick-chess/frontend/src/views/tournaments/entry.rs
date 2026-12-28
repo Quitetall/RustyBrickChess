@@ -53,6 +53,10 @@ pub(super) fn form(page: Page) -> impl IntoView {
     let format = RwSignal::new("double-round-robin".to_string());
     let rounds = RwSignal::new(String::new());
     let concurrency = RwSignal::new(1u32);
+    let openings = RwSignal::new(String::new());
+    let budget = RwSignal::new(String::new());
+    let units = RwSignal::new("depth".to_string());
+    let plies = RwSignal::new(300u32);
     let cap = RwSignal::new(String::new());
     let chosen = RwSignal::new(Vec::<String>::new());
     let creating = RwSignal::new(false);
@@ -152,7 +156,23 @@ pub(super) fn form(page: Page) -> impl IntoView {
             typed => typed.to_string(),
         };
         let format = format.get_untracked();
+        let unit = units.get_untracked();
+        let value = number::<u32>(&budget.get_untracked());
+        if unit != "depth" && value.is_none() {
+            page.message.set(t("plus.needlimit")().into());
+            return;
+        }
         let mut body = CreateTournament {
+            move_ms: value.filter(|_| unit == "ms"),
+            nodes: value.filter(|_| unit == "nodes"),
+            openings: openings
+                .get_untracked()
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            max_plies: Some(plies.get_untracked()),
             name: name.clone(),
             rounds: (format == "swiss")
                 .then(|| number(&rounds.get_untracked()))
@@ -206,6 +226,7 @@ pub(super) fn form(page: Page) -> impl IntoView {
                     prop:value=move || format.get()
                     on:change=move |event| format.set(event_target_value(&event))
                 >
+                    <option value="single-round-robin">{t("plus.single")}</option>
                     <option value="double-round-robin">{t("play.format_rr")}</option>
                     <option value="swiss">{t("play.format_swiss")}</option>
                     <option value="knockout">{t("play.format_knockout")}</option>
@@ -247,6 +268,15 @@ pub(super) fn form(page: Page) -> impl IntoView {
                 />
             </label>
         </div>
+        <details class="event-rules"><summary>{t("plus.rules")}</summary>
+        <label>{t("plus.enginebudget")}<select class="event-unit" on:change=move|e|units.set(event_target_value(&e))>
+            <option value="depth">{t("plus.depth")}</option><option value="ms">{t("plus.ms")}</option><option value="nodes">{t("plus.nodes")}</option>
+        </select></label>
+        <input class="event-budget" hidden=move||units.get()=="depth" type="number" aria-label=t("plus.enginebudget") on:input=move|e|budget.set(event_target_value(&e))/>
+        <label>{t("plus.drawlimit")}<input class="event-limit" type="number" min="1" max="1000" prop:value=move||plies.get().to_string() on:change=on_number_commit(plies,1,1000)/></label>
+        <label>{t("plus.starts")}<textarea class="event-fens" rows="4" prop:value=move||openings.get() on:input=move|e|openings.set(event_target_value(&e))></textarea></label>
+        <button on:click=move |_|openings.update(|s|{if !s.is_empty(){s.push('\n');}s.push_str(&page.ctx.analysis.fen.get_untracked());})>{t("plus.usefen")}</button>
+        </details>
         <fieldset class="tournament-seats">
             <legend>{t("tour.competitors")}</legend>
             {move || {

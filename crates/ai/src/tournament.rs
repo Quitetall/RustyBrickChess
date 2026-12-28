@@ -24,11 +24,14 @@ pub use rbc_wire::{Outcome, SeatRef};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Format {
     /// Pair by score, avoid repeats, `rounds` rounds.
-    Swiss { rounds: u32 },
+    Swiss {
+        rounds: u32,
+    },
     /// Single elimination.
     Knockout,
     /// Every pair twice, colours swapped.
     DoubleRoundRobin,
+    SingleRoundRobin,
 }
 
 impl Format {
@@ -209,6 +212,11 @@ impl Tournament {
                     return Some(knockout_round(number, &advanced));
                 }
                 Some(knockout_round(number, &self.entrants))
+            }
+            Format::SingleRoundRobin => {
+                let schedule = double_round_robin(&self.entrants);
+                let count = schedule.len() / 2;
+                schedule.into_iter().take(count).nth(number as usize - 1)
             }
             Format::DoubleRoundRobin => {
                 let schedule = double_round_robin(&self.entrants);
@@ -659,6 +667,16 @@ impl Budget {
 /// A tournament with its queue, its limits and its persisted identity.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Running {
+    #[serde(default)]
+    pub engine_names: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub openings: Vec<String>,
+    #[serde(default)]
+    pub max_plies: Option<u32>,
+    #[serde(default)]
+    pub move_ms: Option<u32>,
+    #[serde(default)]
+    pub nodes: Option<u32>,
     pub id: String,
     pub name: String,
     pub schedule: Tournament,
@@ -691,6 +709,11 @@ impl Running {
             schedule,
             status: Status::Running,
             concurrency,
+            openings: vec![],
+            max_plies: None,
+            move_ms: None,
+            engine_names: Default::default(),
+            nodes: None,
             budget: Budget::unlimited(),
             last_error: None,
         }

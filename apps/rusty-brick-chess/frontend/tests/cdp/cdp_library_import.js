@@ -55,6 +55,10 @@ withBrowser(async ({ evaluate, click, clickText, setField, view, open }) => {
   await waitFor(async () => await selected() === original && await names() === "Pasted", "switching back lost original database");
   await setField(selector, alternate, "change");
   await waitFor(async () => await selected() === alternate && await names() === "Dropped,FileA,FileB,Mixed", "switching forward lost imported games");
+  const packed=require("node:zlib").gzipSync(pgn("Archive","c4")).toString("base64");
+  await click('[data-library-tools="import"]');
+  await evaluate(`(()=>{const input=document.querySelector(".import input[type=file]");const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${packed}'),c=>c.charCodeAt(0))],"archive.pgn.gz"));input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));return true;})()`);
+  await waitFor(async()=> (await names()).includes("Archive"),"compressed PGN did not import");
   const chosen = await evaluate('[...document.querySelectorAll("[data-game-id]")].find(row => row.children[1].textContent === "Dropped")?.dataset.gameId');
   await click(`[data-game-id="${chosen}"]`);
   await view("analysis");

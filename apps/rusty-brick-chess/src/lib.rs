@@ -494,6 +494,11 @@ pub fn router(state: api::AppState) -> Router {
         )
         .route("/api/players", get(api::players))
         .route("/api/events", get(api::events))
+        .route(
+            "/api/games/archive",
+            post(api::import_archive).layer(DefaultBodyLimit::max(api::PGN_IMPORT_LIMIT)),
+        )
+        .route("/api/research", post(api::research))
         .route("/api/positions", get(api::positions))
         .route("/api/openings", get(api::openings))
         .route("/api/tablebase/files", get(api::table_files))

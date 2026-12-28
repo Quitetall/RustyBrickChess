@@ -674,3 +674,20 @@ mod running {
         assert!(pgn.contains("1. e4 e5 1-0"), "{pgn}");
     }
 }
+
+#[test]
+fn single_round_robin_meets_each_opponent_once() {
+    for n in 2..=9 {
+        let mut t = Tournament::new(Format::SingleRoundRobin, field(n));
+        let mut seen = BTreeSet::new();
+        while let Some(round) = t.start_round() {
+            for g in round.games {
+                let mut pair = [g.white.clone(), g.black.clone()];
+                pair.sort();
+                assert!(seen.insert(pair));
+                assert!(t.record(&g.white, &g.black, Outcome::Draw));
+            }
+        }
+        assert_eq!(seen.len(), n * (n - 1) / 2);
+    }
+}

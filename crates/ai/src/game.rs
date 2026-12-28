@@ -490,9 +490,17 @@ impl Match {
                 .map(|r| r.termination.as_str())
                 .unwrap_or("unterminated")
         ));
+        let fields = self.config.start_fen.split_whitespace().collect::<Vec<_>>();
+        let offset = usize::from(fields.get(1) == Some(&"b"));
+        let first = fields
+            .get(5)
+            .and_then(|n| n.parse::<u64>().ok())
+            .unwrap_or(1);
         for (index, mv) in self.moves.iter().enumerate() {
-            if index % 2 == 0 {
-                out.push_str(&format!("{}. ", index / 2 + 1));
+            if (index + offset).is_multiple_of(2) {
+                out.push_str(&format!("{}. ", first + (index + offset) as u64 / 2));
+            } else if index == 0 {
+                out.push_str(&format!("{first}... "));
             }
             out.push_str(&mv.san);
             if let Some(comment) = &mv.comment {

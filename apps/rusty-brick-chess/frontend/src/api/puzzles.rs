@@ -99,3 +99,12 @@ pub async fn endgame(material: &str) -> Result<String, String> {
         .json()
         .await
 }
+
+pub async fn research(q: &rbc_wire::research::Query) -> Result<rbc_wire::research::Report, String> {
+    post("/api/research", q)
+        .on_game()
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}

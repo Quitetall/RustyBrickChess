@@ -10,6 +10,7 @@
 
 mod health;
 mod plans;
+mod research;
 pub use health::health_report;
 pub mod rating;
 pub mod tournament;

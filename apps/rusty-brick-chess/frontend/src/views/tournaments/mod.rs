@@ -1,6 +1,8 @@
 //! The Tournaments page: model tournaments the server plays, their rounds and
 //! standings, and the leaderboard across every rated game.
 
+mod bench;
+mod broadcast;
 mod detail;
 mod entry;
 mod leaderboard;
@@ -225,11 +227,13 @@ pub fn tournaments(ctx: AppState) -> impl IntoView {
                         <section class="competition-setup">
                             <h3>{page.tr("tour.create")}</h3>
                             {entry::form(page)}
+                            {bench::panel(page)}
                         </section>
                         <section class="competition-event">
                         <h3>{page.tr("play.tournaments")}</h3>
                         {detail::list(page)}
                         {detail::controls(page)}
+                        {broadcast::panel(page)}
                         {detail::rounds(page)}
                         {detail::log(page)}
                         {detail::standings(page)}

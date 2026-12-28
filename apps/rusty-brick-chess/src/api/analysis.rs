@@ -427,6 +427,7 @@ pub(crate) async fn engine_seat_move(
     fen: &str,
     engine: &str,
     elo: Option<u32>,
+    limit: Option<SearchLimit>,
 ) -> Result<String, ApiError> {
     let settings = effective(state).await?;
     let entry = (!engine.trim().is_empty())
@@ -455,7 +456,7 @@ pub(crate) async fn engine_seat_move(
         kind,
         &chosen,
         fen.to_owned(),
-        SearchLimit::Depth(depth),
+        limit.unwrap_or(SearchLimit::Depth(depth)),
         1,
     )
     .await?;

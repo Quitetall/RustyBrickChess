@@ -142,6 +142,7 @@ fn parse_format(
             rounds: rounds.unwrap_or_else(|| Format::swiss_default_rounds(players)),
         },
         "knockout" => Format::Knockout,
+        "single-round-robin" => Format::SingleRoundRobin,
         "double-round-robin" => Format::DoubleRoundRobin,
         other => return Err(ApiError::BadRequest(format!("unknown format {other}"))),
     })
@@ -192,7 +193,34 @@ pub async fn create_tournament(
             "a token cap must be more than zero".into(),
         ));
     }
+    if body.max_plies.is_some_and(|p| !(1..=1000).contains(&p)) || body.openings.len() > 128 {
+        return Err(ApiError::BadRequest(
+            "Use 1–1000 plies and at most 128 starting positions.".into(),
+        ));
+    }
+    if body.move_ms.is_some_and(|n| !(50..=30000).contains(&n))
+        || body.nodes.is_some_and(|n| !(1..=100_000_000).contains(&n))
+        || (body.move_ms.is_some() && body.nodes.is_some())
+    {
+        return Err(ApiError::BadRequest(
+            "Choose either 50–30000 ms or 1–100000000 nodes per engine move.".into(),
+        ));
+    }
+    let mut openings = Vec::new();
+    for fen in &body.openings {
+        use shakmaty::{CastlingMode, Chess, EnPassantMode, Position, fen::Fen};
+        let pos: Chess = fen
+            .parse::<Fen>()
+            .ok()
+            .and_then(|f| f.into_position(CastlingMode::Standard).ok())
+            .filter(|p: &Chess| !p.is_game_over() && p.halfmoves() < 100)
+            .ok_or_else(|| {
+                ApiError::BadRequest("Use legal, playable standard chess positions.".into())
+            })?;
+        openings.push(Fen::from_position(&pos, EnPassantMode::Legal).to_string());
+    }
     let format = parse_format(&body.format, body.rounds, count)?;
+    let mut engine_names = std::collections::BTreeMap::new();
     if seats.iter().any(|seat| seat.provider == "uci") {
         let settings = crate::api::effective(&state).await?;
         for seat in seats.iter().filter(|seat| seat.provider == "uci") {
@@ -201,7 +229,8 @@ pub async fn create_tournament(
                     "Choose a registered UCI profile".into(),
                 ));
             }
-            crate::api::configured(&settings, &seat.model)?;
+            let (engine, _) = crate::api::configured(&settings, &seat.model)?;
+            engine_names.insert(seat.model.clone(), engine.name);
         }
     }
     let registered: Vec<String> = seats
@@ -260,6 +289,11 @@ pub async fn create_tournament(
         })
         .await?;
     let mut running = Running::new(id, body.name.clone(), Tournament::new(format, entrants));
+    running.engine_names = engine_names;
+    running.openings = openings;
+    running.max_plies = body.max_plies;
+    running.move_ms = body.move_ms;
+    running.nodes = body.nodes;
     running.pause();
     if let Some(concurrency) = body.concurrency {
         running.concurrency = concurrency.clamp(1, MAX_CONCURRENCY);
@@ -405,11 +439,29 @@ async fn open_match(
     let white = seat_of(running, &pairing.white);
     let black = seat_of(running, &pairing.black);
     let rated = matches!(white, Player::Model { .. }) && matches!(black, Player::Model { .. });
+    let mut defaults = MatchConfig::default();
+    if let Some(limit) = running.max_plies {
+        defaults.max_plies = limit;
+    }
+    if !running.openings.is_empty() {
+        // Reversed colours replay the same opening for a fair comparison.
+        let seed = |id: &str| {
+            running
+                .schedule
+                .entrants
+                .iter()
+                .position(|e| e.id == id)
+                .unwrap_or_default()
+        };
+        let (a, b) = (seed(&pairing.white), seed(&pairing.black));
+        let pair = a.max(b) * (a.max(b).saturating_sub(1)) / 2 + a.min(b);
+        defaults.start_fen = running.openings[pair % running.openings.len()].clone();
+    }
     let game = Match::new(MatchConfig {
         white,
         black,
         rated,
-        ..MatchConfig::default()
+        ..defaults
     })?;
     let config = game.config().clone();
     let id = match_id.to_owned();
@@ -445,7 +497,15 @@ fn batch_games(running: &Running, batch: &[Pairing]) -> Vec<(Pairing, String)> {
 
 /// Resolve model connections once per game. Engine seats never connect to a provider.
 /// A stored tournament may reference an installed profile, never an executable.
+fn engine_limit(r: &Running) -> Option<knightlm_engine::SearchLimit> {
+    use knightlm_engine::SearchLimit;
+    r.move_ms
+        .map(SearchLimit::MoveTime)
+        .or_else(|| r.nodes.map(SearchLimit::Nodes))
+}
+
 struct Seats {
+    limit: Option<knightlm_engine::SearchLimit>,
     seats: WatchSeats,
     white: Option<Connection>,
     black: Option<Connection>,
@@ -457,7 +517,11 @@ struct Connection {
     served: bool,
 }
 
-async fn seats_of(state: &AppState, game: &Match) -> Result<Seats, ApiError> {
+async fn seats_of(
+    state: &AppState,
+    game: &Match,
+    limit: Option<knightlm_engine::SearchLimit>,
+) -> Result<Seats, ApiError> {
     use rbc_ai::protocol::ModelRef;
     let settings = crate::api::effective(state).await?;
     let resolve = async |player: &Player| -> Result<(ModelRef, Option<Connection>), ApiError> {
@@ -478,6 +542,7 @@ async fn seats_of(state: &AppState, game: &Match) -> Result<Seats, ApiError> {
     let (white, w) = resolve(&game.config().white).await?;
     let (black, b) = resolve(&game.config().black).await?;
     Ok(Seats {
+        limit,
         seats: WatchSeats { white, black },
         white: w,
         black: b,
@@ -502,7 +567,7 @@ async fn play_ply(
         }
         let fen = game.fen();
         let mv = tokio::select! {
-        result=crate::api::engine_seat_move(crate::api::scheduler::Kind::Tournament,state,&fen,engine,None)=>result?,
+        result=crate::api::engine_seat_move(crate::api::scheduler::Kind::Tournament,state,&fen,engine,None,seats.limit)=>result?,
         _=async{while !cancel.is_cancelled(){tokio::time::sleep(std::time::Duration::from_millis(50)).await;}}=>return Err(ApiError::Conflict("Tournament paused".into())),
         };
         if cancel.is_cancelled() {
@@ -667,8 +732,9 @@ async fn step(
     for (index, (pairing, match_id, read, game)) in moving.into_iter().enumerate() {
         games.push((pairing, match_id, read));
         let (state, cancel) = (state.clone(), cancel.clone());
+        let limit = engine_limit(running);
         playing.spawn(async move {
-            let ply = match seats_of(&state, &game).await {
+            let ply = match seats_of(&state, &game, limit).await {
                 Ok(seats) => play_ply(&state, Arc::new(seats), game, cancel).await,
                 Err(error) => Err(error),
             };
@@ -847,9 +913,10 @@ async fn drive(state: &AppState, id: &str, cancel: &Cancellation) -> Result<(), 
                 cancel.cancel();
                 return Ok(());
             }
-            for (pairing, match_id) in started {
+            for (pairing, match_id, limit) in started {
                 in_flight.push(match_id.clone());
                 playing.spawn(play_game(
+                    limit,
                     state.clone(),
                     pairing,
                     match_id,
@@ -894,7 +961,7 @@ async fn open_games(
     path: &str,
     in_flight: &[String],
     cancel: &Cancellation,
-) -> Result<Vec<(Pairing, String)>, ApiError> {
+) -> Result<Vec<(Pairing, String, Option<knightlm_engine::SearchLimit>)>, ApiError> {
     if !same_database(state, path).await? {
         cancel.cancel();
         return Ok(Vec::new());
@@ -909,13 +976,14 @@ async fn open_games(
     for (pairing, match_id) in batch_games(&running, &batch) {
         if !in_flight.contains(&match_id) {
             open_match(state, &running, &match_id, &pairing).await?;
-            games.push((pairing, match_id));
+            games.push((pairing, match_id, engine_limit(&running)));
         }
     }
     Ok(games)
 }
 
 async fn play_game(
+    limit: Option<knightlm_engine::SearchLimit>,
     state: AppState,
     pairing: Pairing,
     match_id: String,
@@ -923,7 +991,7 @@ async fn play_game(
     cancel: Cancellation,
 ) -> Played {
     let mut tokens = 0;
-    let played = play_to_end(&state, &match_id, &path, &cancel, &mut tokens).await;
+    let played = play_to_end(&state, &match_id, &path, &cancel, &mut tokens, limit).await;
     let (outcome, failed) = match played {
         Ok(outcome) => (outcome, None),
         Err(error) => (None, Some(error)),
@@ -948,13 +1016,14 @@ async fn play_to_end(
     path: &str,
     cancel: &Cancellation,
     tokens: &mut u64,
+    limit: Option<knightlm_engine::SearchLimit>,
 ) -> Result<Option<Outcome>, ApiError> {
     let row = stored_match(state, match_id).await?;
     let mut game = stored_game(&row)?;
     let mut read = row.state_json;
     let seats = match game.result() {
         Some(result) => return Ok(Some(result.score)),
-        None => Arc::new(seats_of(state, &game).await?),
+        None => Arc::new(seats_of(state, &game, limit).await?),
     };
     loop {
         if cancel.is_cancelled() {

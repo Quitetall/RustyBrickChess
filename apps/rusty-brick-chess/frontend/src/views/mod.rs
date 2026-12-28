@@ -21,6 +21,7 @@ pub mod play;
 pub mod practice;
 pub mod profiles;
 pub mod puzzle;
+mod research;
 pub mod review;
 mod scheduler;
 pub mod screens;

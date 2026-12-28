@@ -28,7 +28,7 @@ fn ending_key(termination: &str) -> Option<&'static str> {
 }
 
 /// Each entrant's name, by the id pairings and standings use.
-fn names(
+pub(super) fn names(
     detail: &TournamentDetail,
     providers: &[rbc_wire::Provider],
     engines: &[rbc_wire::EngineEntry],
@@ -42,7 +42,11 @@ fn names(
             let name = entrant.seat.as_ref().map_or_else(
                 || competitor_name(&entrant.id, providers),
                 |seat| {
-                    if seat.provider == "uci" {
+                    if seat.provider == "uci"
+                        && let Some(name) = detail.tournament.engine_names.get(&seat.model)
+                    {
+                        name.clone()
+                    } else if seat.provider == "uci" {
                         crate::views::profiles::profiles(engines)
                             .into_iter()
                             .find(|(k, _)| k == &seat.model)
