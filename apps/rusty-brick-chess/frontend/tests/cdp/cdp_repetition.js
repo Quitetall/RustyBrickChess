@@ -34,6 +34,8 @@ withBrowser(async({evaluate,command,destination,view,click,clickSquare,screensho
   assert.ok(await evaluate('document.activeElement.matches("button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible")'),"Train keyboard focus lost");
   await destination("home");
   await view("home");
+  // Compare the endpoints only after the pending write has committed.
+  // Otherwise it may land between the two reads and make both answers valid.
   const queue=async()=>{
     const due=await api("training/due");
     const dashboard=await api("training/dashboard?rating=1500");
@@ -91,22 +93,26 @@ with sqlite3.connect(os.environ["RBC_DB"]) as db:
   await launch("puzzle","puzzles");
   await waitFor(()=>evaluate('document.querySelector("[data-pane=library]:not([hidden]) .puzzle-now")?.textContent.includes("scheduled")'),"wrong scheduled puzzle");
   await move(board,"e2e4");
-  await waitFor(async()=> (await queue()).puzzles===0,"puzzle did not advance");
+  await waitFor(async()=> (await api("training/due")).puzzles===0,"puzzle did not advance");
+  assert.equal((await queue()).puzzles,0);
   await hub(3);
   await launch("mistake","puzzles");
   await ready('.mine-now[data-state="waiting"]');
   await move(board,card.best);
-  await waitFor(async()=> (await queue()).mistakes===0,"mistake did not advance");
+  await waitFor(async()=> (await api("training/due")).mistakes===0,"mistake did not advance");
+  assert.equal((await queue()).mistakes,0);
   await hub(2);
   await launch("chapter","study");
   await ready('.study-practice-pane[data-guess="waiting"]');
   await move(".study-practice-pane","d2d4");
-  await waitFor(async()=> (await queue()).studies===0,"chapter did not advance");
+  await waitFor(async()=> (await api("training/due")).studies===0,"chapter did not advance");
+  assert.equal((await queue()).studies,0);
   await hub(1);
   await launch("recall","openings");
   await ready(".opening-shell .analysis .board");
   await move(".opening-shell .analysis .board","c2c4");
-  await waitFor(async()=> (await queue()).cards===0,"card did not advance");
+  await waitFor(async()=> (await api("training/due")).cards===0,"card did not advance");
+  assert.equal((await queue()).cards,0);
   await hub(0);
   assert.ok((await queue()).next_at);
   await screenshot("caught-up");
