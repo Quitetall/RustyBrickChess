@@ -18,6 +18,10 @@ mod keybinds;
 mod material;
 pub(crate) mod toolbar;
 pub(crate) use material::seat_material;
+#[cfg(feature = "embed")]
+pub(crate) fn balance(w: &Widget) -> i32 {
+    material::material(w)
+}
 mod play;
 mod shapes;
 
@@ -121,6 +125,11 @@ pub fn Board(
     let coords = coords.or_else(|| look.map(|l| l.coords));
     let custom_panel = children.is_some();
     let ctx = use_context::<crate::views::AppState>();
+    #[cfg(feature = "embed")]
+    let widget = use_context::<crate::embed::Controller>()
+        .map(|c| c.widget)
+        .unwrap_or_else(|| RwSignal::new(Widget::new()));
+    #[cfg(not(feature = "embed"))]
     let widget = RwSignal::new(Widget::new());
     let position = move || widget.with(|w| (w.fen(), w.variant().to_string()));
     let menu = position_menu.unwrap_or_default();
@@ -368,9 +377,17 @@ pub fn Board(
 
     // A move made on this board: played, sounded, described and reported.
     let play_by_hand = move |uci: &str| {
+        #[cfg(feature = "embed")]
+        if input_disabled() {
+            return;
+        }
         let events = play_uci(widget, uci);
         status.set(describe(&events));
         report_moves(move_cb, &events);
+        #[cfg(feature = "embed")]
+        if let (Some(cb), Some(over)) = (on_game_over, game_over(&events)) {
+            cb.run(over);
+        }
     };
 
     let attempt = move |from: usize, to: usize| {
@@ -699,6 +716,24 @@ pub fn Board(
         hide_ghost(&ghost_ref);
         drag_from.set(None);
     };
+
+    // A host can replace a game or revoke input during a drag or promotion.
+    #[cfg(feature = "embed")]
+    if let Some(controller) = use_context::<crate::embed::Controller>() {
+        Effect::new(move |_| {
+            if controller.reset_input.get() != 0 {
+                untrack(|| {
+                    promo.set(None);
+                    shape_from.set(None);
+                    drop_role.set(None);
+                    drag.set(None);
+                    dragged.set(false);
+                    drag_from.set(None);
+                    hide_ghost(&ghost_ref);
+                });
+            }
+        });
+    }
 
     // Slide the piece of `uci` to its square. The time (ms) after which the
     // move itself is due, or `None` when nothing slides.

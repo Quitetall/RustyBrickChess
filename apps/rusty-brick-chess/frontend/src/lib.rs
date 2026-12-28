@@ -15,6 +15,8 @@
 mod ai_api;
 mod api;
 mod board;
+#[cfg(feature = "embed")]
+mod embed;
 mod handlers;
 mod handoff;
 mod i18n;
@@ -1014,7 +1016,7 @@ fn global_keys(state: AppState, restoring: RwSignal<bool>) {
     on_cleanup(move || handle.remove());
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "embed")))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     std::panic::set_hook(Box::new(|info| {
@@ -1027,7 +1029,7 @@ pub fn start() {
 /// After a panic the app no longer answers clicks: say so, once, on top of
 /// the page. Signals cannot be read any more, so the language comes from the
 /// page, which the app keeps in step with the setting.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "embed")))]
 fn crash_notice() {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;

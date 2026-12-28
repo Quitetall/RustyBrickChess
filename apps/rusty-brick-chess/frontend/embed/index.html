@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RustyBrickChess · Board kit</title>
+  <style>
+    body {
+      background: #091d1e;
+      color: #edf7f5;
+      font: 16px/1.5 system-ui;
+      margin: 0;
+    }
+    main {
+      margin: auto;
+      width: min(92%, max(760px, 100vh), 1100px);
+      padding: 2vh 0;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header {
+      border-bottom: 1px solid #335254;
+      padding-bottom: 16px;
+    }
+    strong {
+      color: #ff9070;
+    }
+    small,
+    p,
+    footer {
+      color: #afd0cc;
+    }
+    section {
+      display: grid;
+      grid-template-columns: 1.28fr 1fr;
+      gap: 5%;
+      margin: 0 0 12px;
+    }
+    article {
+      min-width: 0;
+    }
+    h2 {
+      margin-bottom: 0;
+      letter-spacing: -0.035em;
+    }
+    p {
+      margin: 4px 0 16px;
+    }
+    button {
+      background: #214749;
+      color: inherit;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    footer {
+      margin-top: 12px;
+    }
+    a {
+      color: #cdea87;
+    }
+    @media (max-width: 720px) {
+      section {
+        display: block;
+      }
+      article {
+        margin-bottom: 32px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <b><strong>♜</strong> RustyBrickChess</b><small>Board kit &nbsp; / &nbsp; Local WASM</small>
+    </header>
+    <section>
+      <article>
+        <h2>Italian Game</h2>
+        <p>Step through the opening or play your own line.</p>
+        <div id="game"></div>
+        <footer><span id="turn"></span><button id="restore">Restore line</button></footer>
+      </article>
+      <article>
+        <h2>Mate in one</h2>
+        <p>White to move. Find the back rank finish.</p>
+        <div id="puzzle"></div>
+        <footer>
+          <span id="result" role="status"></span><button id="retry">Try again</button>
+        </footer>
+      </article>
+    </section>
+    <a href="./README.md">Embedding guide</a>
+  </main>
+  <script type="module">
+    import { mountBoard } from "./index.js";
+    const line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 *";
+    const fen = "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1";
+    const game = document.querySelector("#game"),
+      puzzle = document.querySelector("#puzzle");
+    game.addEventListener("rbc-change", ({ detail: { state } }) => {
+      document.querySelector("#turn").textContent =
+        state.fen.split(" ")[1] === "w" ? "White to move" : "Black to move";
+    });
+    puzzle.addEventListener("rbc-change", ({ detail: { state } }) => {
+      document.querySelector("#result").textContent = !state.ply
+        ? "Ready"
+        : state.moves[0].endsWith("#")
+          ? "Checkmate!"
+          : "Look for a check";
+    });
+    const replay = await mountBoard(game, {
+      pgn: line,
+      theme: "look",
+      moves: true,
+      controls: true,
+    });
+    replay.go(6);
+    const tactic = await mountBoard(puzzle, { fen, theme: "brown" });
+    document.querySelector("#retry").onclick = () => tactic.loadFen(fen);
+    document.querySelector("#restore").onclick = () => {
+      replay.loadPgn(line);
+      replay.go(6);
+    };
+  </script>
+</html>

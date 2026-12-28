@@ -17,6 +17,9 @@ license = "AGPL-3.0-only"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+embed = []
+
 [dependencies]
 shakmaty = "=0.30.2"
 leptos = { version = "0.8", features = ["csr"] }
