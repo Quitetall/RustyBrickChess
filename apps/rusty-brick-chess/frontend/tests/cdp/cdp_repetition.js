@@ -5,7 +5,7 @@ const {execFileSync} = require("node:child_process");
 const {resolve,dirname} = require("node:path");
 const {withBrowser,waitFor}=require("./browser");
 
-withBrowser(async({evaluate,command,destination,view,click,clickSquare,screenshot})=>{
+withBrowser(async({evaluate,command,destination,view,click,clickSquare,screenshot,watchFetch,fetched})=>{
   assert.ok(process.env.RBC_DB && process.env.TMPDIR);
   assert.equal(dirname(resolve(process.env.RBC_DB)),resolve(process.env.TMPDIR));
   const api=(path,body,method="POST")=>evaluate(`(async()=>{
@@ -13,6 +13,27 @@ withBrowser(async({evaluate,command,destination,view,click,clickSquare,screensho
     if(!r.ok)throw Error(r.status+" "+await r.text());
     return r.json();
   })()`);
+  const dashboardRoute = "GET /api/training/dashboard";
+  await view("home");
+  await watchFetch(dashboardRoute);
+  const start = performance.now();
+  await destination("train");
+  await waitFor(()=>evaluate('!!document.querySelector(".train-copy h2")'),"dashboard did not render");
+  assert.equal((await fetched(dashboardRoute)).length,1,"one dashboard request per entry");
+  console.log("train_ready_ms",Math.round(performance.now()-start));
+  for(const width of [1180,768,390]){
+    await command("Emulation.setDeviceMetricsOverride",{width,height:780,deviceScaleFactor:1,mobile:false});
+    assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),"page overflow "+width);
+    assert.equal(await evaluate('document.querySelectorAll(".train-tile [data-train-link]").length'),4);
+    await screenshot("train-"+width);
+  }
+  await command("Emulation.clearDeviceMetricsOverride");
+  await evaluate('document.querySelector(".train-copy button").focus()');
+  await command("Input.dispatchKeyEvent",{type:"keyDown",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+  await command("Input.dispatchKeyEvent",{type:"keyUp",key:"Tab",code:"Tab",windowsVirtualKeyCode:9});
+  assert.ok(await evaluate('document.activeElement.matches("button:focus-visible, summary:focus-visible, a:focus-visible, input:focus-visible")'),"Train keyboard focus lost");
+  await destination("home");
+  await view("home");
   const queue=async()=>{
     const due=await api("training/due");
     const dashboard=await api("training/dashboard?rating=1500");

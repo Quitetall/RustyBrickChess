@@ -352,6 +352,12 @@ mod tests {
         let from = dir.join("games.db");
         let db = Db::open(from.to_str().unwrap()).unwrap();
         db.set_setting("theme", "brown").unwrap();
+        let game = db
+            .import_pgn("[White \"You\"]\n[Black \"Rival\"]\n\n1. f3 *", None)
+            .unwrap()[0];
+        let report = serde_json::json!({"moves":[{"ply":0,"san":"f3","uci":"f2f3","lichess":"mistake","win_before":60.0,"win_after":35.0,"accuracy":10.0,"best_move":"e2e4"}],"lichess_counts":{},"expected_points_counts":{}});
+        db.save_review(game, 12, &report.to_string()).unwrap();
+
         backup(&from, dir).unwrap();
         let id = fs::read_dir(dir)
             .unwrap()
@@ -369,6 +375,9 @@ mod tests {
         }
         recover(dir, &id, dir, "Restored").unwrap();
         let restored = Db::open(dir.join("Restored.db").to_str().unwrap()).unwrap();
+        let deck = restored.exercises(&["You".to_string()]).unwrap();
+        assert_eq!(deck.len(), 1);
+        assert_eq!((deck[0].game_id, deck[0].ply), (game, 0));
         assert_eq!(restored.setting("theme").unwrap().as_deref(), Some("brown"));
         assert_eq!(db.setting("theme").unwrap().as_deref(), Some("green"));
         assert!(snapshot(dir, "../games").is_err());
@@ -378,5 +387,51 @@ mod tests {
         assert!(!dir.join("Damaged.db").exists());
         db.set_setting("lichess_token", "legacy fixture").unwrap();
         assert!(backup(&from, dir).is_err());
+    }
+}
+
+#[test]
+#[ignore = "opt-in synthetic library benchmark"]
+fn library_baseline() {
+    use std::time::Instant;
+    for n in [1000, 100000, 1000000] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let from = dir.join("games.db");
+        let path = from.to_str().unwrap();
+        let db = Db::open(path).unwrap();
+        db.connection_for_test().execute("WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<?1)
+ INSERT INTO games(white,black,result,fen,moves,ply_count) SELECT 'White'||i%250,'Black'||i%300,'*','rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1','e4 e5',2 FROM ids",[n]).unwrap();
+        db.connection_for_test()
+            .execute_batch(
+                "DROP TABLE repetition; UPDATE schema_meta SET value='17' WHERE key='version'",
+            )
+            .unwrap();
+        drop(db);
+        let started = Instant::now();
+        drop(Db::open(path).unwrap());
+        let migrate = started.elapsed();
+        let started = Instant::now();
+        let db = Db::open(path).unwrap();
+        let open = started.elapsed();
+        let started = Instant::now();
+        db.review_queue(&[], "you").unwrap();
+        let queue = started.elapsed();
+        let started = Instant::now();
+        backup(&from, dir).unwrap();
+        let copy = started.elapsed();
+        let snap = inventory(dir).unwrap().0.remove(0);
+        assert_eq!(snap.games, n);
+        let started = Instant::now();
+        recover(dir, &snap.id, dir, "Recovered").unwrap();
+        let restore = started.elapsed();
+        assert_eq!(
+            rbc_db::health_report(&dir.join("Recovered.db")).unwrap()["games"],
+            n
+        );
+        println!(
+            "games={n} bytes={} migrate={migrate:?} reopen={open:?} empty_queue={queue:?} backup={copy:?} restore={restore:?}",
+            snap.bytes
+        );
     }
 }

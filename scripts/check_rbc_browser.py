@@ -102,6 +102,7 @@ def cleanup_live_model(server_pid, port, receipt):
 
 
 def check_suite(suite, args, scratch, expected_assets):
+    started = time.monotonic()
     logs = args.evidence / suite.stem
     logs.mkdir()
     provider_port, cdp_port, lamu_port = free_ports(3)
@@ -203,6 +204,7 @@ def check_suite(suite, args, scratch, expected_assets):
         base = bound.group(1) + "/"
         env["RBC_CDP_URL"] = base
         serve_ready(server, base)
+        (logs / "startup.json").write_text(json.dumps({"ready_ms": round((time.monotonic() - started) * 1000)}))
         if suite.stem == "live_model_controls":
             # Start a private gateway before the UI scans for responsive providers.
             # Keep all runtime state in this fixture and use the installed model registry read-only.

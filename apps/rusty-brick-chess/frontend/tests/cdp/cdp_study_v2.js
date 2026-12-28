@@ -31,6 +31,7 @@ withBrowser(async ({ command, evaluate, click, setField, view, open, clickSquare
   await evaluate('[...document.querySelectorAll(".study-row")].find(r => r.textContent.includes("Ruy study")).click(); true');
   await waitFor(() => evaluate('!!document.querySelector(\'.study-board-slot [data-square="e2"]\')'), "the chapter's board did not load");
 
+  await click('.study-modes [data-mode="edit"]');
   // The line is played on the board, move by move, and saved with it.
   for (const [a, b] of [["e2", "e4"], ["e7", "e5"], ["g1", "f3"], ["b8", "c6"]]) {
     const before = (await content()).moves?.length || 0;

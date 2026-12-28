@@ -247,6 +247,7 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
       if (type === "error" && typeof text === "string" && text.startsWith("panicked at")) panic ??= text.split("\n\nStack:")[0];
     });
     await command("Runtime.enable");
+    try {
     await test({
       base: url, command, on, evaluate, click, clickText, press, setField, view, destination, open,
       squareCenter, clickSquare, drag, watchFetch, fetched, hold, release, screenshot,
@@ -254,6 +255,10 @@ async function withBrowser(test, { url = base, width = 1400, height = 900 } = {}
     // The page's events arrive before this answer, so a late panic is in by then.
     await evaluate("0");
     if (panic) throw new Error("the app panicked during the suite: " + panic);
+    } catch (error) {
+      await screenshot("failure").catch(() => {});
+      throw error;
+    }
   } finally {
     ws?.close();
     if (browser.exitCode === null && browser.signalCode === null) {

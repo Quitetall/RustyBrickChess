@@ -14,3 +14,25 @@ fn reporting_never_creates_or_upgrades() {
     assert_eq!(bytes, std::fs::read(&path).unwrap());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn interrupted_upgrade_preserves_the_previous_version() {
+    let path = std::env::temp_dir().join(format!("rbc-interrupt-{}.db", std::process::id()));
+    let file = path.to_str().unwrap();
+    assert!(!path.exists());
+    {
+        let db = Db::open(file).unwrap();
+        db.connection_for_test().execute_batch("DROP TABLE repetition;
+ UPDATE schema_meta SET value='17' WHERE key='version';
+ CREATE TRIGGER interrupt BEFORE INSERT ON schema_meta WHEN NEW.value='18' BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
+    }
+    assert!(Db::open(file).is_err());
+    assert_eq!(health_report(&path).unwrap()["schema"], 17);
+    {
+        let raw = rusqlite::Connection::open(&path).unwrap();
+        assert!(!raw.table_exists(None, "repetition").unwrap());
+        raw.execute_batch("DROP TRIGGER interrupt").unwrap();
+    }
+    assert_eq!(Db::open(file).unwrap().schema_version().unwrap(), 18);
+    std::fs::remove_file(path).unwrap();
+}

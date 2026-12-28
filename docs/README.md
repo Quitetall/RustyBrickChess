@@ -5,6 +5,7 @@ RustyBrickChess (RBC) is the open-source chess workstation. The chess model rese
 
 | I want to… | Start here |
 | --- | --- |
+| Plan the next milestone | [Roadmap](roadmap.md) and [engineering checks](app/housekeeping.md) |
 | Install RBC or open the app | [Running RBC](app/running.md) |
 | Contribute: set up, pick a path, find work, open a pull request | [CONTRIBUTING](../CONTRIBUTING.md) |
 | See what comes next | [Roadmap](../apps/rusty-brick-chess/ROADMAP.md) |

@@ -154,5 +154,13 @@ with open(${JSON.stringify(path+".log")},"ab",buffering=0) as log:
   await waitFor(()=>evaluate('!window.profileReload && !!document.querySelector(".engine-row")'),"registry did not reload");
   await waitFor(async()=> (await row()).profiles?.[0]?.id===deep.id,"surviving profile missing");
   assert.equal((await row()).options.Threads,"1");
+  const defaults=".engine-defaults select";
+  await waitFor(()=>evaluate('document.querySelectorAll(".engine-defaults select").length===3'),"missing independent defaults");
+  await setField(defaults,"profile:"+deep.id,"change");
+  await waitFor(()=>evaluate('localStorage.getItem("rbc.engine.play")') .then(key=>key==="profile:"+deep.id),"Play default not saved");
+  await evaluate("window.profileReload=true");
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!window.profileReload && !!document.querySelector(".engine-row")'),"reload defaults");
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".engine-defaults select")].map(s=>s.value)'),["profile:"+deep.id,"",""]);
   console.log("RBC_ENGINE_PROFILES_PASS");
 }).catch(err=>{console.error(err);process.exitCode=1});

@@ -26,6 +26,8 @@ withBrowser(async ({ command, evaluate, click, setField, view, open }) => {
     row?.click();
     return !!row;
   })()`), "the study is not listed");
+  await waitFor(()=>evaluate('!!document.querySelector(".study-modes:not([hidden])")'),"chapter modes unavailable");
+  await click('.study-modes [data-mode="edit"]');
   await waitFor(async () => await boards() >= 1, "the chapter's boards are not shown");
   const before = await boards();
   await click(".strip-add");
@@ -33,6 +35,8 @@ withBrowser(async ({ command, evaluate, click, setField, view, open }) => {
   await click(".strip-primary");
   await waitFor(() => evaluate('[...document.querySelectorAll(".strip-board")].some(board => board.textContent.includes("★"))'), "no board is marked primary");
 
+  // Changing the primary board reloads the chapter and remounts its editor.
+  await waitFor(() => evaluate('!!document.querySelector(".notes-editor")'), "chapter editor did not remount");
   // Notes render as markdown in the preview.
   await setField(".notes-editor", "## Notes for the chapter\n\n- first point\n- second **bold** point");
   await click(".notes-save");

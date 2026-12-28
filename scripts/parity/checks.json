@@ -1,0 +1,339 @@
+{
+  "RBCUI-SHELL-01": [
+    "cdp_redesign_shell",
+    "cdp_assistant_layout",
+    "cdp_play_local_layout",
+    "cdp_screens",
+    "cdp_study_layout",
+    "cdp_chess_core"
+  ],
+  "RBCUI-SHELL-02": [
+    "cdp_mistake_extraction",
+    "cdp_home_profile",
+    "cdp_home_you"
+  ],
+  "RBCUI-SHELL-03": [
+    "cdp_redesign_shell"
+  ],
+  "RBCUI-SHELL-04": [
+    "cdp_redesign_shell",
+    "cdp_shell_tabs",
+    "cdp_workspace_archive",
+    "cdp_handoff"
+  ],
+  "RBCUI-SHELL-05": [
+    "cdp_workspace_restore"
+  ],
+  "RBCUI-SHELL-06": [
+    "cdp_workspace_board_lifecycle",
+    "cdp_cross_board",
+    "cdp_board_history",
+    "cdp_board_live",
+    "cdp_board_persist",
+    "cdp_coach_workspace"
+  ],
+  "RBCUI-SHELL-07": [
+    "cdp_ai_approvals",
+    "cdp_ai_target_board"
+  ],
+  "RBCUI-SHELL-08": [
+    "cdp_keyboard_access",
+    "cdp_ai_i18n_a11y",
+    "cdp_board_preferences",
+    "cdp_spanish_walk",
+    "cdp_text_mode"
+  ],
+  "RBCUI-PLAY-01": [
+    "live_model_controls",
+    "cdp_play_ai",
+    "cdp_runtime_recovery",
+    "cdp_runtime_fallbacks"
+  ],
+  "RBCUI-PLAY-02": [
+    "live_model_controls",
+    "cdp_play_competitive"
+  ],
+  "RBCUI-PLAY-03": [
+    "cdp_play_recovery",
+    "cdp_match_ui",
+    "cdp_play_ai",
+    "cdp_resume_race",
+    "cdp_play_stop",
+    "cdp_play_premove",
+    "cdp_premove_drag",
+    "cdp_play_design"
+  ],
+  "RBCUI-PLAY-04": [
+    "cdp_play_match_list",
+    "cdp_play_setup_orientation",
+    "cdp_play_design"
+  ],
+  "RBCUI-PLAY-05": [
+    "cdp_match_ui",
+    "cdp_coach_workspace"
+  ],
+  "RBCUI-PLAY-06": [
+    "cdp_analysis_engine_play",
+    "cdp_sparring",
+    "cdp_play_chess960"
+  ],
+  "RBCUI-PLAY-07": [
+    "cdp_analysis_clocks",
+    "cdp_sound",
+    "cdp_chess_core"
+  ],
+  "RBCUI-PLAY-08": [
+    "cdp_watch_controls",
+    "cdp_custom_game",
+    "cdp_play_design"
+  ],
+  "RBCUI-PLAY-09": [
+    "cdp_engine_match",
+    "cdp_screens",
+    "cdp_engine_profiles",
+    "cdp_engine_scheduler"
+  ],
+  "RBCUI-PLAY-10": [
+    "cdp_tournament",
+    "cdp_tournament_run",
+    "cdp_engine_profiles"
+  ],
+  "RBCUI-PLAY-11": [
+    "cdp_leaderboard"
+  ],
+  "RBCUI-BOARD-01": [
+    "cdp_board_gestures",
+    "cdp_play_local_layout",
+    "cdp_sparring",
+    "cdp_board_feel",
+    "cdp_handoff"
+  ],
+  "RBCUI-BOARD-02": [
+    "cdp_board_preferences",
+    "cdp_board_asset_settings",
+    "cdp_keyboard_access",
+    "cdp_chess_core"
+  ],
+  "RBCUI-BOARD-03": [
+    "cdp_board_preferences",
+    "cdp_notation_formats",
+    "cdp_chess_core"
+  ],
+  "RBCUI-AN-01": [
+    "cdp_game_report",
+    "cdp_analysis_clocks",
+    "cdp_analysis_annotations",
+    "cdp_analysis_v2",
+    "cdp_review",
+    "cdp_screens",
+    "cdp_handoff",
+    "cdp_advanced_workspace"
+  ],
+  "RBCUI-AN-02": [
+    "cdp_analysis_tree_edits",
+    "cdp_advanced_workspace"
+  ],
+  "RBCUI-AN-03": [
+    "cdp_analysis_annotations",
+    "cdp_analysis_spanish"
+  ],
+  "RBCUI-AN-04": [
+    "cdp_engine_preview",
+    "cdp_analysis_v2",
+    "cdp_engine_profiles",
+    "cdp_engine_scheduler",
+    "cdp_analysis_cache",
+    "cdp_advanced_workspace",
+    "cdp_guided_review"
+  ],
+  "RBCUI-AN-05": [
+    "live_cloud_tablebase"
+  ],
+  "RBCUI-AN-06": [
+    "cdp_repetition",
+    "cdp_mistake_extraction",
+    "cdp_game_report",
+    "cdp_review_ai",
+    "cdp_coach_workspace",
+    "cdp_chess_core",
+    "cdp_guided_review"
+  ],
+  "RBCUI-AN-07": [
+    "cdp_engine_preview",
+    "cdp_engine_profiles"
+  ],
+  "RBCUI-AN-08": [
+    "live_vision_editor",
+    "cdp_sparring",
+    "cdp_chess960_start",
+    "cdp_chess_core"
+  ],
+  "RBCUI-AN-09": [
+    "cdp_analysis_game_files",
+    "cdp_library_collections",
+    "cdp_analysis_save_pgn",
+    "cdp_library_bulk"
+  ],
+  "RBCUI-AN-10": [
+    "cdp_analysis_dock",
+    "cdp_coach_board"
+  ],
+  "RBCUI-LIB-01": [
+    "cdp_mistake_extraction",
+    "cdp_storage_recovery",
+    "cdp_library_import",
+    "cdp_library_v2",
+    "cdp_library_paging",
+    "cdp_library_bulk"
+  ],
+  "RBCUI-LIB-02": [
+    "cdp_library_collections",
+    "cdp_library_bulk"
+  ],
+  "RBCUI-LIB-03": [
+    "cdp_library_filters",
+    "cdp_library_bulk"
+  ],
+  "RBCUI-LIB-04": [
+    "live_online_accounts"
+  ],
+  "RBCUI-LIB-05": [
+    "cdp_library_player_stats",
+    "cdp_db_switch_fence",
+    "cdp_screens"
+  ],
+  "RBCUI-LIB-06": [
+    "cdp_storage_recovery",
+    "cdp_study_annotations",
+    "cdp_study_authoring",
+    "cdp_study_files",
+    "cdp_study_lifecycle",
+    "cdp_assistant_layout",
+    "cdp_study_layout",
+    "cdp_chess_core",
+    "cdp_handoff"
+  ],
+  "RBCUI-LIB-07": [
+    "cdp_repetition",
+    "cdp_study_annotations",
+    "cdp_study",
+    "cdp_study_v2",
+    "cdp_study_layout"
+  ],
+  "RBCUI-LIB-08": [
+    "cdp_compare"
+  ],
+  "RBCUI-LIB-09": [],
+  "RBCUI-TRAIN-01": [
+    "cdp_repetition",
+    "cdp_mistake_extraction",
+    "cdp_puzzle_training",
+    "cdp_puzzles_v2",
+    "cdp_train",
+    "cdp_guided_review"
+  ],
+  "RBCUI-TRAIN-02": [
+    "cdp_opening_sources",
+    "live_online_accounts",
+    "cdp_openings_v2",
+    "cdp_train",
+    "cdp_chess_core",
+    "cdp_handoff"
+  ],
+  "RBCUI-TRAIN-03": [
+    "cdp_repetition",
+    "cdp_repertoire_tree",
+    "cdp_repertoire_training",
+    "cdp_train"
+  ],
+  "RBCUI-TRAIN-04": [
+    "cdp_guess_practice"
+  ],
+  "RBCUI-TRAIN-05": [
+    "cdp_sparring",
+    "cdp_train",
+    "cdp_engine_profiles"
+  ],
+  "RBCUI-AI-01": [
+    "cdp_ai_rail",
+    "cdp_ai_rail2",
+    "cdp_ai_pin",
+    "cdp_session",
+    "cdp_assistant_layout",
+    "cdp_coach_workspace"
+  ],
+  "RBCUI-AI-02": [
+    "cdp_ai_stream",
+    "cdp_ai_provider",
+    "cdp_ai_target_board"
+  ],
+  "RBCUI-AI-03": [
+    "live_vision_editor",
+    "cdp_composer",
+    "cdp_composer_references"
+  ],
+  "RBCUI-AI-04": [
+    "cdp_ai_context"
+  ],
+  "RBCUI-AI-05": [
+    "cdp_approval_guards",
+    "cdp_ai_approvals",
+    "cdp_ai_scopes",
+    "cdp_cross_board",
+    "cdp_mcp_settings"
+  ],
+  "RBCUI-CFG-01": [
+    "cdp_engine_settings",
+    "cdp_engine_match",
+    "cdp_engine_profiles",
+    "cdp_engine_scheduler",
+    "cdp_analysis_cache"
+  ],
+  "RBCUI-CFG-02": [
+    "cdp_provider_settings",
+    "cdp_runtime_recovery",
+    "cdp_ai_provider",
+    "cdp_screens"
+  ],
+  "RBCUI-CFG-03": [
+    "cdp_preference_profiles",
+    "cdp_board_asset_settings",
+    "cdp_board_preferences",
+    "cdp_settings_colors"
+  ],
+  "RBCUI-CFG-04": [
+    "cdp_preference_profiles",
+    "cdp_sound"
+  ],
+  "RBCUI-CFG-05": [
+    "cdp_preference_profiles",
+    "cdp_board_preferences"
+  ],
+  "RBCUI-CFG-06": [
+    "live_vision_editor",
+    "cdp_sparring"
+  ],
+  "RBCUI-NEW-01": [
+    "cdp_play_local_layout",
+    "cdp_redesign_shell",
+    "cdp_assistant_layout",
+    "cdp_polish",
+    "cdp_screens",
+    "cdp_train",
+    "cdp_study_layout"
+  ],
+  "RBCUI-NEW-02": [
+    "cdp_engine_preview",
+    "cdp_analysis_v2",
+    "cdp_screens",
+    "cdp_handoff"
+  ],
+  "RBCUI-NEW-03": [
+    "cdp_play_local_layout",
+    "cdp_sparring",
+    "cdp_custom_game",
+    "cdp_play_chess960",
+    "cdp_play_design",
+    "cdp_handoff"
+  ]
+}

@@ -358,7 +358,10 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+            assert!(scheduler.cancel(lease.id).is_some());
+            assert!(lease.cancel.load(Ordering::Relaxed));
             drop(lease);
+            assert!(scheduler.snapshot().jobs.is_empty());
         }
     }
     #[tokio::test]
