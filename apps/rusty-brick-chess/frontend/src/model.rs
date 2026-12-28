@@ -65,6 +65,7 @@ pub enum Tab {
     Practice,
     Openings,
     Puzzles,
+    Table,
     Stats,
     Settings,
     /// The New tab page of a blank workspace tab.
@@ -74,6 +75,7 @@ pub enum Tab {
 impl Tab {
     pub fn destination(self) -> Self {
         match self {
+            Self::Table => Self::Play,
             Self::Openings | Self::Puzzles | Self::Practice | Self::Study => Self::Train,
             Self::Database
             | Self::Analysis
@@ -104,6 +106,7 @@ impl Tab {
             Self::Practice => "nav.practice",
             Self::Openings => "nav.openings",
             Self::Puzzles => "nav.puzzles",
+            Self::Table => "table.title",
             Self::Stats => "nav.stats",
             Self::Settings => "nav.settings",
             Self::Blank => "ws.new_tab",
@@ -190,17 +193,19 @@ pub enum WorkspaceKind {
     Database,
     Openings,
     Puzzles,
+    Table,
     Review,
     Assistant,
 }
 
 impl WorkspaceKind {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Analysis,
         Self::New,
         Self::Database,
         Self::Openings,
         Self::Puzzles,
+        Self::Table,
         Self::Review,
         Self::Assistant,
     ];
@@ -212,6 +217,7 @@ impl WorkspaceKind {
             Self::Database => "database",
             Self::Openings => "openings",
             Self::Puzzles => "puzzles",
+            Self::Table => "table",
             Self::Review => "review",
             Self::Assistant => "assistant",
         }
@@ -229,6 +235,7 @@ impl WorkspaceKind {
             Self::Database => Tab::Database,
             Self::Openings => Tab::Openings,
             Self::Puzzles => Tab::Puzzles,
+            Self::Table => Tab::Table,
             Self::Review => Tab::Review,
             Self::Assistant => Tab::Assistant,
         }
@@ -236,7 +243,7 @@ impl WorkspaceKind {
 
     /// The kind of tab that holds `page`, for the pages that have one tab each.
     pub fn of_page(page: Tab) -> Option<Self> {
-        [Self::Database, Self::Openings, Self::Puzzles]
+        [Self::Database, Self::Openings, Self::Puzzles, Self::Table]
             .into_iter()
             .find(|kind| kind.tab() == page)
     }
@@ -657,6 +664,7 @@ pub fn tab_name(tab: Tab) -> &'static str {
         Tab::Review => "review",
         Tab::Assistant => "assistant",
         Tab::Play => "play",
+        Tab::Table => "table",
         Tab::Study => "study",
         Tab::Compare => "compare",
         Tab::Practice => "practice",
@@ -680,6 +688,7 @@ pub fn tab_from_name(name: &str) -> Option<Tab> {
         "review" => Tab::Review,
         "assistant" => Tab::Assistant,
         "play" => Tab::Play,
+        "table" => Tab::Table,
         // The old Play AI page is part of Play now.
         "play-ai" => Tab::Play,
         "study" => Tab::Study,

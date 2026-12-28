@@ -127,3 +127,56 @@
 .table-link:hover{background:var(--raised)}
 .gateway-actions{display:flex;flex-wrap:wrap;gap:.35rem;min-width:0}
 .gateway-actions span{overflow-wrap:anywhere}
+
+/* Table host uses the shared Play board and the current appearance. */
+.table-workspace{display:grid;grid-template-columns:minmax(0,min(100%,calc(100dvh - 184px))) minmax(340px,420px);justify-content:center;align-items:start;gap:clamp(.8rem,2vw,2rem);min-height:0;overflow:auto}
+.table-stage{min-width:0;--board-reserve:184px}
+.table-stage>header,.table-stage>footer,.table-panel>header,.table-row,.table-uci,.table-tabs{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.table-stage>header,.table-stage>footer{min-height:43px}
+.table-stage .layout,.table-stage .board-wrap,.table-stage .board{width:100%;max-width:100%}
+.table-stage footer button{display:flex;align-items:center;gap:.45rem}
+.table-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;max-height:calc(100dvh - 108px);overflow:auto;min-width:0}
+.table-panel,.table-setup,.table-network,.table-panel>div,.table-shared,.table-panel label{display:grid;gap:.8rem}
+.table-panel h2,.table-panel h3,.table-panel p,.table-panel ol,.table-panel output{margin:0}
+.table-panel [hidden],.table-panel :is(div,ol,output):empty,.table-stage [hidden]{display:none!important}
+.table-panel button,.table-stage button.table-flip{border:1px solid var(--line);color:var(--ink);background:var(--raised);border-radius:var(--radius-s);padding:.55rem .75rem;cursor:pointer}
+.table-panel .primary{background:var(--act);color:var(--act-ink);padding:.85rem;font-weight:700}
+.table-panel .table-stop{background:transparent;color:var(--ink-2)}
+.table-panel button:disabled{opacity:.5;cursor:default}
+.table-panel button:hover:not(:disabled){border-color:var(--live)}
+.table-panel :is(input,select,textarea){background:var(--sunk);border:1px solid var(--line);color:var(--ink);font:inherit;width:100%;min-width:0;border-radius:var(--radius-s);padding:.6rem}
+.table-panel label:has(input[type=checkbox]){display:flex;align-items:center}
+.table-panel input[type=checkbox]{width:auto}
+.table-panel label,.table-panel small,.table-stage header span{color:var(--ink-2);font-size:.9rem}
+.table-panel :is(input[type=file],select){max-width:100%}
+.table-panel :is(label,div,form){min-width:0;overflow-wrap:anywhere}
+.table-panel summary{cursor:pointer;padding:.5rem 0}
+.table-tabs{padding:.25rem;background:var(--sunk);border-radius:var(--radius-s);flex-wrap:wrap}
+.table-tabs button{flex:1 1 auto;font-size:.9rem;background:transparent;border-color:transparent}
+.table-tabs button[aria-pressed=true]{background:var(--raised);border-color:var(--live)}
+.table-row button{flex:1}
+.table-uci input{flex:1}
+.table-moves{font:1rem/1.8 monospace;padding:.85rem;background:var(--sunk);border-radius:var(--radius-s);max-height:14rem;overflow:auto}
+.table-error{color:var(--bad)}.table-notice{color:var(--live)}
+.table-panel svg{width:1rem;height:1rem;vertical-align:middle}
+@media(max-width:860px){.table-workspace{grid-template-columns:minmax(0,560px);gap:.6rem}.table-panel{max-height:none}.table-stage{--board-reserve:120px}.table-stage>header,.table-stage>footer{min-height:36px}}
+
+.table-panel nav.table-tabs{flex-direction:row;gap:.15rem}
+.table-panel .table-tabs button{font-weight:600;padding:.6rem .5rem}
+.table-panel .table-moves{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;line-height:1.4;font-size:.95rem}
+.table-moves button{background:transparent;border-color:transparent;padding:.25rem .45rem}
+.table-moves [aria-pressed=true]{background:var(--raised);border-color:var(--live)}
+.table-row svg{vertical-align:middle}
+.table-panel details[open] summary{margin-bottom:.5rem}
+.table-panel details[open] input{margin:.45rem 0}
+.table-stage footer .table-flip{margin-left:auto}
+.table-panel .table-url{font-family:monospace}
+.table-panel .table-play{display:flex;align-items:center;gap:.35rem}
+
+.table-stage{--board-max:100%}
+.table-stage .layout{margin-inline:auto}
+@media(max-width:860px){
+ .table-workspace{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto}
+ .table-workspace>.table-stage,.table-workspace>.table-panel{flex:none;width:min(100%,560px)}
+ .table-workspace>.table-panel{overflow:visible}
+}

@@ -22,6 +22,7 @@ shakmaty = "=0.30.2"
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["PointerEvent", "MouseEvent", "Window", "Performance", "PerformanceEntry", "PerformanceNavigationTiming", "NavigationType", "Navigator", "Clipboard", "Element", "NodeList", "HtmlElement", "HtmlDivElement", "DomRect", "CssStyleDeclaration", "MediaQueryList", "HtmlDetailsElement", "EventTarget", "Document", "HtmlAudioElement", "HtmlMediaElement", "File", "FileList", "FileReader", "HtmlInputElement", "Blob", "Storage", "CustomEvent", "Event", "console", "DragEvent", "DataTransfer", "Url", "HtmlAnchorElement", "HtmlSelectElement", "EventSource", "MessageEvent", "AbortController", "AbortSignal"] }
 gloo-net = "0.6"

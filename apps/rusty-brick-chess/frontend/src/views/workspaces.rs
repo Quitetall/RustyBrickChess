@@ -221,6 +221,7 @@ pub fn workspaces_bar(state: AppState) -> impl IntoView {
                    <option value="analysis">{move || tr("nav.analysis")}</option>
                    <option value="database">{move || tr("nav.library")}</option>
                    <option value="openings">{move || tr("nav.openings")}</option>
+                   <option value="table">{move ||tr("table.title")}</option>
                    <option value="puzzles">{move || tr("nav.puzzles")}</option>
                </select>
                </details>

@@ -1264,6 +1264,7 @@ dependencies = [
  "sha2",
  "shakmaty",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

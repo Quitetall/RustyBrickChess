@@ -27,7 +27,7 @@ impl Screen {
     pub fn for_tab(tab: Tab, practice: PracticeMode) -> Self {
         match tab {
             Tab::Home | Tab::Blank => Self::Home,
-            Tab::Play => Self::Play,
+            Tab::Play | Tab::Table => Self::Play,
             Tab::Train => Self::Train,
             Tab::Practice if practice == PracticeMode::Engine => Self::Competition,
             Tab::Puzzles | Tab::Practice => Self::Trainer,
@@ -89,6 +89,7 @@ pub fn render(ctx: AppState, tab: Tab) -> AnyView {
     match Screen::for_tab(tab, ctx.practice.practice_mode.get_untracked()) {
         Screen::Home if tab == Tab::Blank => newtab::new_tab(ctx).into_any(),
         Screen::Home => home::home(ctx).into_any(),
+        Screen::Play if tab == Tab::Table => super::table::workspace(ctx).into_any(),
         Screen::Play => play::play(ctx).into_any(),
         Screen::Train => super::train::hub(ctx, TRAIN).into_any(),
         Screen::Workbench => home::hub(ctx, tab, WORKBENCH).into_any(),

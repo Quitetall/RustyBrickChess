@@ -151,6 +151,7 @@ impl Navigation {
     }
     fn scope(ctx: AppState) -> &'static str {
         match ctx.shell.tab.get() {
+            Tab::Table => "match",
             Tab::Play if ctx.shell.play_match_id.with(Option::is_some) => "match",
             Tab::Practice
                 if ctx.practice.practice_mode.get() == crate::model::PracticeMode::Engine =>

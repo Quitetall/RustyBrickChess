@@ -377,7 +377,7 @@ pub(super) fn setup_panel(play: Play) -> impl IntoView {
             })}
             {move || (setup.opponent.get() == Opponent::Watch).then(||
                 crate::views::layouts::link(play.ctx,crate::model::Tab::Engines,"settings.engines"))}
-            <a class="table-link" href="/table">{t("plus.table")}</a>
+            <button class="table-link open-table" on:click=move |_|crate::handlers::open_page_tab(play.ctx)(crate::model::WorkspaceKind::Table)>{t("plus.table")}</button>
             {recent_games(play)}
         </div>
     }

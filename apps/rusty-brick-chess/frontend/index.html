@@ -21,6 +21,56 @@
 </head>
 <body>
   <div id="main"></div>
+  <script>
+    // Web Serial is optional. Leptos owns the table, including move validation.
+    (() => {
+      let session;
+      function detach() {
+        const old = session;
+        if (!old) return;
+        old.cancelled = true;
+        old.reader?.cancel().catch(() => {});
+      }
+      window.addEventListener("rbc-detach", detach);
+      window.addEventListener("pagehide", detach);
+      document.addEventListener("click", async event => {
+        const button = event.target.closest?.(".table-serial");
+        if (!button || !navigator.serial) return;
+        if (session) { detach(); return; }
+        const output = document.getElementById("table-device");
+        const job = session = {};
+        try {
+          job.port = await navigator.serial.requestPort();
+          if (job.cancelled) return;
+          await job.port.open({baudRate:115200});
+          if (job.cancelled) return;
+          job.reader = job.port.readable.getReader();
+          button.textContent = button.dataset.disconnect;
+          output.textContent = output.dataset.idle;
+          const decoder = new TextDecoder();
+          let fragment = "";
+          while (!job.cancelled) {
+            const {done,value} = await job.reader.read();
+            if (done || job.cancelled) break;
+            const lines = (fragment + decoder.decode(value,{stream:true})).split("\n");
+            fragment = lines.pop();
+            if (fragment.length > 512) throw new RangeError("512 B");
+            for (const line of lines) {
+              if (job.cancelled) break;
+              output.textContent = line.trim().slice(0, 128);
+              window.dispatchEvent(new CustomEvent("rbc-scan",{detail:line.trim()}));
+            }
+          }
+        } catch (e) { if (!job.cancelled) output.textContent = e.message; }
+        finally {
+          job.reader?.releaseLock();
+          if (job.port) await job.port.close().catch(() => {});
+          button.textContent = button.dataset.connect;
+          session = undefined;
+        }
+      });
+    })();
+  </script>
   <script type="module">
     import init from "./pkg/rbc-frontend.js";
     init().catch((e) => {

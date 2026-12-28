@@ -1567,6 +1567,10 @@ pub(crate) fn switch_tab(s: AppState) -> impl Fn(Tab) + Copy + 'static {
         if tab.get_untracked() == Tab::Analysis && next != Tab::Analysis {
             save_workspace();
         }
+        if next == Tab::Table {
+            open_page_tab(s)(WorkspaceKind::Table);
+            return;
+        }
         if let Some(kind) = WorkspaceKind::of_page(next) {
             if let Some(key) = workspaces
                 .with_untracked(|list| list.iter().find(|w| w.kind == kind).map(|w| w.key))

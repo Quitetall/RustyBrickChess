@@ -90,6 +90,7 @@ fn items(ctx: AppState, query: &str) -> Vec<Item> {
         })
         .collect();
     for (key, tab, action) in [
+        ("table.title", Tab::Play, Action::Go(Tab::Table)),
         ("plus.prep", Tab::Database, Action::Prepare),
         ("plus.research", Tab::Database, Action::Go(Tab::Stats)),
         ("plan.today", Tab::Train, Action::Daily(false)),
