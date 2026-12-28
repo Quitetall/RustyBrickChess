@@ -46,3 +46,13 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+# Upstream Leptos 0.8 backport #4987 prunes dead subscribers on repeated
+# view disposal. Remove once a crates.io patch includes it. Keep the executor
+# and hydration context singletons on the same source as the graph.
+[patch.crates-io]
+reactive_graph = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+any_spawner = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+hydration_context = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+or_poisoned = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }
+throw_error = { git = "https://github.com/leptos-rs/leptos", rev = "8298e2bce93183cb698adfd42fba06848817b80e" }

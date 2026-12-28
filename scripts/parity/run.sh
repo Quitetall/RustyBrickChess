@@ -9,7 +9,7 @@ export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$out"
 case "$lane" in
  verify)
-    for phase in offline browser native; do
+    for phase in offline metrics browser native; do
       timeout 90 python3 -B "scripts/parity/$phase.py" "$out"
     done
     exit ;;
@@ -17,6 +17,8 @@ case "$lane" in
     dest=hosted-linux
     if [[ $lane == handoffs ]]; then export RBC_HANDOFFS=hosted; dest=hosted-handoffs; fi
     exec bash scripts/parity/linux.sh "$out/$dest" ;;
+ performance)
+    exec timeout 900 cargo test --locked --manifest-path apps/rusty-brick-chess/Cargo.toml --lib baseline -- --ignored --nocapture --test-threads=1 ;;
  storage)
     timeout 600 cargo test --locked -p rbc-db
     exec timeout 600 cargo test --locked --manifest-path apps/rusty-brick-chess/Cargo.toml --lib api::storage ;;

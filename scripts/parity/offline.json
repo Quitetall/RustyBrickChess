@@ -1,6 +1,7 @@
 [
   "cdp_repetition",
   "cdp_keyboard_access",
+  "cdp_ai_i18n_a11y",
   "cdp_shell_tabs",
   "cdp_mistake_extraction",
   "cdp_storage_recovery",

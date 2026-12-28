@@ -64,8 +64,7 @@ dependencies = [
 [[package]]
 name = "any_spawner"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1384d3fe1eecb464229fcf6eebb72306591c56bf27b373561489458a7c73027d"
+source = "git+https://github.com/leptos-rs/leptos?rev=8298e2bce93183cb698adfd42fba06848817b80e#8298e2bce93183cb698adfd42fba06848817b80e"
 dependencies = [
  "futures",
  "thiserror 2.0.21",
@@ -681,8 +680,7 @@ dependencies = [
 [[package]]
 name = "hydration_context"
 version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "285b05858fe7d58c5eff059f7b46c228fd86996d996c59eb35fc0340d174f640"
+source = "git+https://github.com/leptos-rs/leptos?rev=8298e2bce93183cb698adfd42fba06848817b80e#8298e2bce93183cb698adfd42fba06848817b80e"
 dependencies = [
  "futures",
  "or_poisoned",
@@ -1096,8 +1094,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 [[package]]
 name = "or_poisoned"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c04f5d74368e4d0dfe06c45c8627c81bd7c317d52762d118fb9b3076f6420fd"
+source = "git+https://github.com/leptos-rs/leptos?rev=8298e2bce93183cb698adfd42fba06848817b80e#8298e2bce93183cb698adfd42fba06848817b80e"
 
 [[package]]
 name = "parking"
@@ -1279,8 +1276,7 @@ dependencies = [
 [[package]]
 name = "reactive_graph"
 version = "0.2.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bcec36a2d1b9a53a4129b3270b19e3df6f6b88c2e7c97ed9404dc9307f137d7"
+source = "git+https://github.com/leptos-rs/leptos?rev=8298e2bce93183cb698adfd42fba06848817b80e#8298e2bce93183cb698adfd42fba06848817b80e"
 dependencies = [
  "any_spawner",
  "async-lock",
@@ -1730,8 +1726,7 @@ dependencies = [
 [[package]]
 name = "throw_error"
 version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc0ed6038fcbc0795aca7c92963ddda636573b956679204e044492d2b13c8f64"
+source = "git+https://github.com/leptos-rs/leptos?rev=8298e2bce93183cb698adfd42fba06848817b80e#8298e2bce93183cb698adfd42fba06848817b80e"
 dependencies = [
  "pin-project-lite",
 ]

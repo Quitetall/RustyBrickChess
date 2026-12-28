@@ -6,6 +6,23 @@ const { withBrowser, waitFor } = require("./browser");
 withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await command("Page.navigate", { url: base + "?cold-launch" });
   await view("home");
+  await command("Performance.enable");
+  await evaluate("window.preReload=true");
+  await command("Page.reload");
+  await waitFor(()=>evaluate('!window.preReload && !!document.querySelector(".app:not([inert]) main[data-view=home]")'),"warm launch failed");
+  const warm=await evaluate("performance.now()");
+  const transitions=await evaluate(`(async()=>{
+    const times=[];
+    for(const name of ["train","home","workbench","home","train","home"]){
+      const start=performance.now();
+      document.querySelector('[data-destination="'+name+'"]').click();
+      await new Promise(requestAnimationFrame);
+      if(document.querySelector("main").dataset.view!==name) throw Error("transition "+name);
+      times.push(performance.now()-start);
+    }
+    return times;
+  })()`);
+  console.log("navigation",JSON.stringify({warm,transitions}));
   const tabs = () => evaluate(`[...document.querySelectorAll(".ws-tab")].map(t => t.querySelector(".ws-name")?.textContent.trim() ?? "(renaming)")`);
   const activeKind = () => evaluate(`document.querySelector(".ws-tab.active .ws-kind")?.className.replace("ws-kind kind-", "") || ""`);
   const key = (k, extra = {}) => evaluate(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", Object.assign({key: ${JSON.stringify(k)}, bubbles: true, cancelable: true}, ${JSON.stringify(extra)})))`);
@@ -190,6 +207,57 @@ withBrowser(async ({ base, command, evaluate, click, view, screenshot }) => {
   await screenshot("tab-hover");
   await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 600 });
 
+  // Repeat a real open/switch/close cycle, leaving the original workspace intact.
+  const sample=async()=>{
+    await command("HeapProfiler.collectGarbage");
+    const {metrics}=await command("Performance.getMetrics");
+    const {usedSize,backingStorageSize}=await command("Runtime.getHeapUsage");
+    const {nodes,jsEventListeners}=await command("Memory.getDOMCounters");
+    const wasmBytes=await evaluate('import("/pkg/rbc-frontend.js").then(m=>m.default()).then(w=>w.memory.buffer.byteLength)');
+    return {usedSize,backingStorageSize,wasmBytes,nodes,jsEventListeners,
+      task:metrics.find(m=>m.name==="TaskDuration").value};
+  };
+  const frame=()=>evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
+  const switchTimes=[],samples=[];
+  await click(".ws-plus");
+  await view("newtab");
+  await click('[data-newtab="puzzles"]');
+  await view("puzzles");
+  const baseCount=(await tabs()).length;
+  for(let round=0;round<30;round++){
+    for(let i=0;i<4;i++){
+      await click(".ws-plus");
+      await view("newtab");
+      await click('[data-newtab="analysis"]');
+      await view("analysis");
+    }
+    assert.equal((await tabs()).length,baseCount+4);
+    for(const index of [0,1,2,3,4]){
+      switchTimes.push(await evaluate(`(async()=>{
+        const tab=document.querySelectorAll(".ws-name")[${index}];
+        const start=performance.now();
+        tab.click();
+        await new Promise(requestAnimationFrame);
+        if(tab.getAttribute("aria-selected")!=="true") throw Error("workspace selection");
+        return performance.now()-start;
+      })()`));
+    }
+    for(let i=0;i<4;i++) await click(".ws-tab.active .ws-close");
+    await frame();
+    assert.equal((await tabs()).length,baseCount);
+    samples.push(await sample());
+  }
+  assert.ok(samples.at(-1).jsEventListeners<=samples[0].jsEventListeners+10,"workspace listeners accumulating");
+  assert.ok(samples.at(-1).nodes<=samples[0].nodes+100,"workspace DOM accumulating");
+  // WASM pages are high-water capacity. Allow transient growth after warm-up,
+  // but fail the multi-MB slope seen when dead view subscribers accumulated.
+  assert.ok(samples.at(-1).wasmBytes<=samples[9].wasmBytes+2*1024*1024,"WASM capacity keeps growing");
+  const beforeIdle=await sample();
+  await evaluate("new Promise(resolve=>setTimeout(resolve,1500))");
+  const afterIdle=await sample();
+  const jobs=await evaluate('fetch("/api/engines/scheduler").then(r=>r.json()).then(s=>s.jobs.length)');
+  assert.equal(jobs,0);
+  console.log("workspaces",JSON.stringify({switchTimes,samples,idleTaskMs:1000*(afterIdle.task-beforeIdle.task),jobs}));
   console.log("RBC_SHELL_TABS_PASS");
 }).catch(error => {
   console.error(error);

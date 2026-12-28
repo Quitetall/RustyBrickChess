@@ -5,6 +5,14 @@ withBrowser(async ({view,open,destination,evaluate,click,screenshot,command,setF
   const seen = new Set();
   const screen = async name => {
     await waitFor(()=>evaluate(`document.querySelector("main").dataset.screen === "${name}"`),"wrong screen: "+name);
+    if(!seen.has(name)){
+      const {nodes}=await command("Accessibility.getFullAXTree");
+      const visible=nodes.filter(node=>!node.ignored);
+      assert.ok(visible.some(node=>node.role.value==="main"),"missing main landmark on "+name);
+      const unnamed=visible.filter(node=>["button","tab","radio","checkbox","searchbox"].includes(node.role.value)&&!node.name?.value?.trim());
+      assert.deepEqual(unnamed.map(n=>n.role.value),[],"unnamed accessibility controls on "+name);
+      console.log("access",name,visible.length);
+    }
     seen.add(name);
   };
   await view("home");

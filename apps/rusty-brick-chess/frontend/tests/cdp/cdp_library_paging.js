@@ -38,6 +38,22 @@ withBrowser(async ({ command, evaluate, click, clickText, setField, view, open }
   assert.ok(!listed.includes(outsider), "the next page ignored the player filter");
   assert.equal(await evaluate('!!document.querySelector(".lib-more")'), false, "Show more stays with every game listed");
 
+  const scroll=await evaluate(`(async()=>{
+    let box=document.querySelector(".lib-table");
+    while(box && (box.scrollHeight<=box.clientHeight || !/auto|scroll/.test(getComputedStyle(box).overflowY))) box=box.parentElement;
+    if(!box) throw Error("Library has no scroll container");
+    const frames=[];
+    let last=await new Promise(requestAnimationFrame);
+    for(let i=1;i<=60;i++){
+      box.scrollTop=(box.scrollHeight-box.clientHeight)*i/60;
+      const t=await new Promise(requestAnimationFrame);
+      frames.push(t-last);
+      last=t;
+    }
+    return {pixels:box.scrollTop,frames};
+  })()`);
+  assert.ok(scroll.pixels>0);
+  console.log("scroll",JSON.stringify(scroll));
   await click(`[data-game-id="${oldest}"]`);
   await view("analysis");
   await waitFor(() => evaluate('document.querySelector(".recorded-board .panel-title")?.textContent.includes("Pager")'), "game 105 did not open");
