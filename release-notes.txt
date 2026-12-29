@@ -1,0 +1,27 @@
+## RustyBrickChess 0.1.0 · Club preview
+
+Play a friend, explore a game with Stockfish 19, build a repertoire or run a training session. No account, model or API key is required.
+
+### Install
+
+- **Windows x64** — open the setup EXE.
+- **macOS on Apple silicon** — open the DMG and drag RustyBrickChess to Applications.
+- **Debian or Ubuntu x64** — open the DEB with your software installer.
+
+These are unsigned test builds. Your operating system may block installation. They do not update automatically. Back up important databases before testing.
+
+### What to try
+
+Start a local game in Play. Open Review after the last move, explore a different continuation in Analysis, then save the game to your Library. The chess table also supports local network games, replay and study handoffs. Use a trusted network and keep invitation links private.
+
+This build fixes dropped consecutive board readings, repeated saves after switching tabs and position changes that could discard history. Electronic board input was tested with simulated serial data. Physical hardware compatibility is still unverified.
+
+### Optional tools
+
+The WASM board kit includes an example, TypeScript declarations, styles and artwork notices. The AI coach requires a separately configured provider. LAMU, KnightLM and QUEEN weights are not bundled.
+
+### Verification and source
+
+The club build at `8613aa6c38fc1c20d0ace8ceca49330bc60dada9` passed 60 parity checks, including automated native tests on Linux, Windows and macOS. The desktop version is 0.1.0. Check the installer against SHA256SUMS.
+
+The assets include the corresponding RustyBrickChess source (AGPL-3.0), [Stockfish 19](https://github.com/official-stockfish/Stockfish/tree/sf_19) source and license (GPL-3.0), and its default NNUE network. The release contains the three tested desktop installers only.

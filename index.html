@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Download RustyBrickChess · Club preview</title>
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+<header><a class="brand" href="./"><img src="assets/icon.png" alt="" width="34" height="34">RustyBrickChess</a><nav><a href="#install">All downloads</a><a href="./board/">Board kit &#x2197;&#xfe0e;</a></nav></header>
+<main>
+<section class="hero">
+<div class="intro">
+<p class="tag">Club preview &nbsp; / &nbsp; 0.1.0-prealpha.10</p>
+<h1>From first move<br>to postgame.</h1>
+<p>Play a friend, review a game with Stockfish, or practice your openings. Your games stay on your computer. No account or AI required.</p>
+<a class="cta" id="primary" href="#install">Choose your computer <span>↓</span></a>
+<p id="hint" aria-live="polite">Windows, macOS and Linux</p>
+<a href="#install" id="other" hidden>Choose another platform</a>
+</div>
+<div class="gallery">
+<div class="frame"><img id="preview" src="assets/play.png" alt="A local game with clocks and move history"></div>
+<div class="modes" role="group" aria-label="Preview the app">
+<button aria-pressed="true" data-src="play" data-alt="A local game with clocks and move history">Play</button>
+<button aria-pressed="false" data-src="simple" data-alt="Position analysis with evaluation and move controls">Analyze</button>
+<button aria-pressed="false" data-src="train" data-alt="Training hub with puzzles and opening exercises">Train</button>
+</div></div>
+</section>
+<section id="install"><h2>Install RustyBrickChess</h2>
+<p>Download the file for your computer and open it to install. These preview builds are unsigned. If your device blocks installation, check with its administrator.</p>
+<div class="platforms">
+<article><h3>Windows</h3><small>x64 · EXE · 84 MB</small>
+<a data-os="win" href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/RustyBrickChess_0.1.0_x64-setup.exe" download>Download for Windows <span>↓</span></a>
+<p>Run the setup file and follow the prompts. Launch from Start.</p></article>
+<article><h3>macOS</h3><small>Apple silicon · DMG · 94 MB</small>
+<a data-os="mac" href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/RustyBrickChess_0.1.0_aarch64.dmg" download>Download for Mac <span>↓</span></a>
+<p>Open the disk image and drag RustyBrickChess into Applications. Requires an Apple M-series chip.</p></article>
+<article><h3>Linux</h3><small>Debian / Ubuntu · x64 · DEB · 94 MB</small>
+<a data-os="linux" href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/RustyBrickChess_0.1.0_amd64.deb" download>Download for Linux <span>↓</span></a>
+<p>Open the package in your software installer and select Install. Other distributions need a compatible build.</p></article>
+</div></section>
+<section class="more"><h2>First game</h2>
+<p>Open <b>Play</b>, choose <b>Person</b> and start a game on the same device. After the last move, choose <b>Review game</b> to find the turning points.</p>
+<details><summary>Can I use an AI coach?</summary><p>Optional. To use a local model, set up LAMU separately with a compatible model. In Settings, open Providers and choose Connect LAMU and refresh its models. In the Assistant, choose your provider and model. A protected gateway requires credentials on your computer. Online providers may receive the positions and messages you send.</p></details>
+<details><summary>Can I use the board in another app?</summary><p>Try the <a href="board/">interactive demo</a> or <a download href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/rbc-board-v1.zip">download the WASM kit</a>. The kit includes TypeScript declarations, examples and license notices.</p></details>
+<details><summary>What should I try at chess club?</summary><p><a download href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/club-playtest.md">Download the playtest checklist</a>. Use test games and leave personal account details out of feedback.</p></details>
+</section></main>
+<footer><span>AGPL-3.0 · Build 8613aa6c</span><a download href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/rbc-source.zip">Source code</a><a href="https://github.com/Quitetall/RustyBrickChess/releases/download/v0.1.0-prealpha.10/SHA256SUMS" download>SHA-256 checksums</a><a href="notes.html">Release notes</a></footer>
+<script src="download.js"></script>
+</html>

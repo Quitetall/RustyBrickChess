@@ -1,0 +1,56 @@
+cburnett
+Cburnett chess piece set — GPL-2.0-or-later.
+Author: Colin M. L. Burnett (Cburnett)
+Source: lichess-org/lila public/piece/cburnett
+Used here under AGPL-3.0 (GPL-2.0-or-later is compatible with AGPLv3).
+
+celtic
+Celtic chess piece set — MIT License.
+Author: Maurizio Monge (maurimo)
+Source: https://github.com/maurimo/chess-art (MIT)
+Also shipped by lichess-org/lila under public/piece/fantasy.
+
+chessnut
+Chessnut chess piece set
+Author: Alexis Luengas (LexLuengas)
+License: Apache License 2.0
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/chessnut
+Vendored verbatim as SVG files; rendered by BrickChess.
+
+fantasy
+Fantasy chess piece set — MIT License.
+Author: Maurizio Monge (maurimo)
+Source: https://github.com/maurimo/chess-art (MIT)
+Also shipped by lichess-org/lila under public/piece/fantasy.
+
+letter
+letter chess piece set — AGPL-3.0-or-later.
+Source: lichess-org/lila public/piece/letter
+Used here under AGPL-3.0.
+
+merida
+Merida chess piece set — GPL-2.0-or-later.
+Author: Armando Hernandez Marroquin
+Source: lichess-org/lila public/piece/cburnett
+Used here under AGPL-3.0 (GPL-2.0-or-later is compatible with AGPLv3).
+
+pirouetti
+pirouetti chess piece set — AGPL-3.0-or-later.
+Source: lichess-org/lila public/piece/pirouetti
+Used here under AGPL-3.0.
+
+pixel
+pixel chess piece set — AGPL-3.0-or-later.
+Source: lichess-org/lila public/piece/pixel
+Used here under AGPL-3.0.
+
+rhosgfx
+RhosGFX chess piece set — CC0 1.0 Universal (public domain dedication).
+Author: RhosGFX (https://rhosgfx.itch.io/)
+Also shipped by lichess-org/lila under public/piece/rhosgfx.
+
+spatial
+Spatial chess piece set — MIT License.
+Author: Maurizio Monge (maurimo)
+Source: https://github.com/maurimo/chess-art (MIT)
+Also shipped by lichess-org/lila under public/piece/fantasy.
