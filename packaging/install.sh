@@ -63,7 +63,7 @@ install -d "$BINDIR" "$ASSETS" "$DATADIR"
 install -m 0755 "$BIN" "$BINDIR/rusty-brick-chess"
 
 echo "[3/5] frontend -> $ASSETS"
-cp -r "$APPDIR/frontend/public/." "$ASSETS/"
+cp -R "$APPDIR/frontend/public/." "$ASSETS/"
 
 # The model server's Python code, so playing an AI can download and run the model. The list is
 # packaging/model-runtime.files (checked by scripts/check_model_runtime_files.py); the app finds

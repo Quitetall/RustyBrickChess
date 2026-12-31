@@ -29,7 +29,7 @@ present and with any provider. KnightLM takes the rules binary from this reposit
   [Releases page](https://github.com/Quitetall/RustyBrickChess/releases). GitHub's "Latest" badge may be on
   the `knightlm-tools` wheel, which is not the app.
   There is one file per system (Linux `.AppImage`, `.deb`, `.rpm`; Windows `-setup.exe`, `.msi`; Stockfish 19 is bundled).
-  They are unsigned, so Windows SmartScreen will warn. Release process:
+  These builds are unsigned. Stop if Windows warns and report the alert. Do not use prealpha.10. Release process:
   [releasing](docs/app/releasing.md).
 - **From source:** `./packaging/install.sh` on Linux, `.\packaging\run-rbc.ps1` on Windows. The
   prerequisites and every other way to run it (desktop shell, server from a checkout, environment

@@ -13,8 +13,8 @@ Releases are cut by a human. Nothing publishes itself. This describes what
 3. **The workflow builds drafts.** It runs one `bundle` job per platform: `ubuntu-22.04`,
    `macos-14` and `windows-2022`. Each builds the frontend, downloads and checks the pinned
    Stockfish 19 (`scripts/fetch_bundled_stockfish.sh`, smoke-tested with `uci`), then
-   `tauri-action` builds the installers and attaches them to a **draft** release for the tag,
-   with the body set in the workflow file.
+   builds installers for a **draft** release. Windows uses the pinned Tauri CLI and the
+   Defender check below. Other platforms use `tauri-action`.
 4. **Verify the assets.** Linux: `.AppImage`, `.deb`, `.rpm`, and `rusty-brick-chess-web-linux-x64.tar.gz` (the web server; the `web` job attaches it). Windows: `-setup.exe`, `.msi`.
    Compare against the previous release (`gh release view <tag> --json assets`).
    `python3 scripts/check_release.py <tag> --deep` does steps 3 to 5 in one go: the tag is on
@@ -25,13 +25,34 @@ Releases are cut by a human. Nothing publishes itself. This describes what
    limits true for this build (see below).
 6. **Publish the draft** (GitHub UI, or `gh release edit <tag> --draft=false`).
 
+## Windows release hold and screening
+
+Keep prealpha.10 withdrawn. Defender reported Wacatac.B!ml on its setup file.
+The report is unresolved. Keep the hash hold in `scripts/windows_screen.py` until
+the exact file has been reviewed. Signing establishes publisher identity. It cannot
+clear a malware alert. Never advise a user to ignore either kind of warning.
+
+For both club and regular builds, require a successful Defender scan on a Windows
+host with updated definitions before sharing. The scanner checks Stockfish, the desktop
+binary and each installer. It stops on missing files, stale signatures, scan failure
+or changed bytes. Native tests rescan downloaded packages before execution. A runner
+without working Defender blocks delivery. Use a clean Windows host with Defender
+enabled for verification if the hosted runner lacks it.
+
+Compare the commit and every installer SHA-256 in `windows-defender.json` with the
+tag commit and actual release assets. Keep the receipt alongside club build evidence.
+Do not promote older artifacts without that evidence. The automated hash hold also
+applies to renamed files. A clean scan covers only that engine and definition set.
+For an unexpected alert, pause distribution, retain the hash and build receipts,
+and request [Microsoft review](https://www.microsoft.com/en-us/wdsi/filesubmission)
+with approval before sharing a sample.
+
 ## Known gaps
 
 - **No macOS build.** GitHub assigned no macOS runner, so the `macos-14` job is cancelled and
   the workflow run shows as cancelled even though the Linux and Windows jobs succeed. No macOS
   installer is published; Mac users build from source ([Running RBC](running.md)).
-- **Unsigned.** There is no code signing and no updater. Windows SmartScreen warns; the user
-  chooses "More info > Run anyway".
+- **Unsigned.** There is no code signing and no updater. Stop on Windows security warnings.
 - **Hand-testing.** Only Linux has been run by a person. The Windows installers come from CI.
   Do not claim otherwise in the notes until someone has installed them.
 - Playing the real model is opt-in and not part of the installer; the notes should say it plays

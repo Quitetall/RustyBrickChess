@@ -9,11 +9,11 @@ providers are optional.
 
 Download an installer from the newest **RustyBrickChess** entry on the
 [Releases page](https://github.com/Quitetall/RustyBrickChess/releases) (the entry marked "Latest" is a model, not the app).
-Each has a Linux `.AppImage`, `.deb` and `.rpm`, a Windows `-setup.exe` and `.msi`, and
-`rusty-brick-chess-web-linux-x64.tar.gz`, the web server without the desktop window. There is no macOS build (GitHub assigned no macOS runner); build from
-source on a Mac. The installers are not code-signed (Windows SmartScreen warns: "More info > Run
-anyway"). Only Linux has been run by hand. Linux: `chmod +x` the AppImage and run it, or install
-the `.deb`/`.rpm`. How releases are made: [releasing](releasing.md).
+Package formats vary by release. Windows builds are unsigned. If Windows warns,
+stop the installation and keep the file blocked. Report the release tag, filename,
+and detection name. Omit signed download URLs and personal details. The Windows
+setup file from prealpha.10 is on hold. Do not run a saved copy.
+See [releasing](releasing.md) for verification steps.
 
 ## Prerequisites for building
 

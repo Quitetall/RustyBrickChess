@@ -15,10 +15,10 @@ echo "[2/2] deploying..."
 # and verify every file the browser needs before declaring success.
 cp index.html public/index.html
 rm -rf public/sounds
-cp -r assets/sounds public/sounds
+cp -R assets/sounds public/sounds
 rm -rf public/styles public/fonts
-cp -r styles public/styles
-cp -r fonts public/fonts
+cp -R styles public/styles
+cp -R fonts public/fonts
 test -s public/index.html
 for f in pkg/rbc-frontend.js pkg/rbc-frontend.wasm; do
   if [ ! -s "public/$f" ]; then
