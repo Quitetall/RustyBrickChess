@@ -153,7 +153,7 @@ say ""
 say "  Run:        rustybrickchess --open"
 say "  Or click:   RustyBrickChess in your application menu"
 say "  Data:       $DATA_DIR"
-if ! printf '%s' ":$PATH:" | grep -q ":$BIN_DIR:"; then
+if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   say ""
   say "Note: $BIN_DIR is not on your PATH. Add this to your shell profile:"
   say "  export PATH=\"$BIN_DIR:\$PATH\""

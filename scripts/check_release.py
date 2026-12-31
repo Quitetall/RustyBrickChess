@@ -28,6 +28,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from windows_screen import HELD
+
 REPO = "Quitetall/RustyBrickChess"
 WORKFLOW = "release.yml"
 # (label, glob) for every asset a release must carry; see docs/app/releasing.md step 4.
@@ -74,7 +76,7 @@ def check_assets(tag, names):
     for label, pattern in EXPECTED_ASSETS:
         hits = [n for n in names if fnmatch.fnmatch(n, pattern)]
         if len(hits) == 1:
-            rows.append(("PASS", f"{label}: {hits[0]}"))
+            rows.append(("PASS", f"{label} present: {hits[0]}"))
         elif not hits:
             rows.append(("FAIL", f"{label}: missing (expected {pattern})"))
         else:
@@ -111,6 +113,15 @@ def check_jobs(jobs):
         else:
             rows.append(("FAIL", f"job {name}: {concl}"))
     return rows
+
+
+def check_windows_hold(assets):
+    for asset in assets:
+        if asset["name"].lower().endswith((".exe", ".msi")):
+            digest = (asset.get("digest") or "").lower()
+            if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest) or digest[7:] in HELD:
+                return "FAIL", f"Windows installer held or missing SHA-256: {asset['name']}"
+    return "PASS", "No held Windows digest found"
 
 
 def check_notes(body):
@@ -268,6 +279,7 @@ def main(argv=None):
 
     names = [x["name"] for x in rel["assets"]]
     rows += check_assets(a.tag, names)
+    rows.append(check_windows_hold(rel["assets"]))
     rows.append(check_notes(rel["body"]))
 
     if a.deep:

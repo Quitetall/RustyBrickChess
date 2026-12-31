@@ -1,11 +1,15 @@
 """Unit tests for the pure checks in check_release.py (no network)."""
 
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release as cr  # noqa: E402
+import windows_screen as ws  # noqa: E402
 
 GOOD = [
     "RustyBrickChess-0.1.0-1.x86_64.rpm",
@@ -60,6 +64,58 @@ class Checks(unittest.TestCase):
         )
         self.assertEqual(statuses(cr.check_jobs([{"name": "bundle (ubuntu-22.04)", "conclusion": None}])), ["UNKNOWN"])
         self.assertEqual(statuses(cr.check_jobs([])), ["UNKNOWN"])
+
+    def test_windows_hold_follows_file_content(self):
+        for digest in (None, "", "sha256:bad", "sha256:" + next(iter(ws.HELD)).upper()):
+            self.assertEqual(cr.check_windows_hold([{"name": "renamed.EXE", "digest": digest}])[0], "FAIL")
+        self.assertEqual(cr.check_windows_hold([{"name": "ok.msi", "digest": "sha256:" + "a" * 64}])[0], "PASS")
+
+    def test_installer_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaises(ValueError):
+                ws.candidates(root, "test")
+            setup = root / "bundle/nsis/RBC-setup.exe"
+            setup.parent.mkdir(parents=True)
+            setup.touch()
+            self.assertEqual(ws.candidates(root, "native"), [setup])
+            self.assertEqual(ws.candidates(root, "test")[-1], setup)
+            with self.assertRaises(ValueError):
+                ws.candidates(root, "release")
+            msi = root / "bundle/msi/RBC.msi"
+            msi.parent.mkdir()
+            msi.touch()
+            self.assertEqual(ws.candidates(root, "release")[-2:], [setup, msi])
+            (root / "extra.exe").touch()
+            with self.assertRaises(ValueError):
+                ws.candidates(root, "native")
+
+    def test_scan_failure_cannot_produce_a_receipt(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(ws, "defender") as status,
+            patch.object(ws, "scan") as scan,
+        ):
+            path = Path(folder) / "fixture.exe"
+            with self.assertRaises(ValueError):
+                ws.screen([path])
+            path.write_bytes(b"test fixture")
+            with patch.object(ws, "HELD", {ws.digest(path)}), self.assertRaises(ValueError):
+                ws.screen([path])
+            status.assert_not_called()
+            status.side_effect = RuntimeError("unavailable")
+            with self.assertRaises(RuntimeError):
+                ws.screen([path])
+            scan.assert_not_called()
+            status.side_effect = None
+            scan.side_effect = subprocess.CalledProcessError(2, "scan")
+            with self.assertRaises(subprocess.CalledProcessError):
+                ws.screen([path])
+            scan.side_effect = lambda p: p.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                ws.screen([path])
+            scan.side_effect = None
+            self.assertEqual(ws.screen([path])["sha256"], {path.name: ws.digest(path)})
 
     def test_notes(self):
         self.assertEqual(cr.check_notes("")[0], "FAIL")

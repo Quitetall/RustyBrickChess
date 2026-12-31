@@ -119,7 +119,8 @@ jobs:
           os="${PLATFORM%%-*}"
           if [ "$os" = macos ]; then
             brew list coreutils >/dev/null 2>&1 || brew install coreutils
-            export PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+            coreutils=$(brew --prefix coreutils)
+            export PATH="$coreutils/libexec/gnubin:$PATH"
           fi
           scripts/fetch_bundled_stockfish.sh "$os"
           engine=apps/rusty-brick-chess/src-tauri/bundled-engine/stockfish
@@ -141,6 +142,11 @@ jobs:
           RBC_EXTENSION: ${{ matrix.extension }}
         run: compgen -G "rbc-desktop-target/release/bundle/$RBC_BUNDLE/*.$RBC_EXTENSION"
 
+      - name: Screen Windows binaries and installer before upload
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python scripts/windows_screen.py test
+
       - name: Record candidate asset hashes
         working-directory: apps/rusty-brick-chess/frontend/public
         run: |
@@ -156,6 +162,7 @@ jobs:
             rbc-desktop-target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
             rbc-build-receipt.txt
             rbc-engine-receipt.txt
+            windows-defender.json
           if-no-files-found: error
           retention-days: 14
 
@@ -219,6 +226,11 @@ jobs:
           app=/Applications/RustyBrickChess.app/Contents
           exe="$app/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
           python3 -u scripts/rbc_native_parity.py "$exe" evidence "$app/Resources/frontend"
+      - name: Screen downloaded installer before execution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python scripts/windows_screen.py native
+
       - name: Install and exercise the Windows app
         if: runner.os == 'Windows'
         shell: pwsh

@@ -11,6 +11,25 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  windows-screen:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise Defender on a harmless fixture
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path installer,evidence
+          Set-Content installer/fixture-setup.exe 'RBC scanner test, plain text only'
+          python scripts/windows_screen.py native
+          if ($LASTEXITCODE -ne 0) { throw 'Windows screening unavailable or failed' }
+          $receipt = Get-Content evidence/windows-defender.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($receipt.sha256['fixture-setup.exe'] -ne (Get-FileHash installer/fixture-setup.exe).Hash) {
+            throw 'Wrong scan receipt'
+          }
   cpu:
     runs-on: ubuntu-latest
     steps:
